@@ -102,7 +102,16 @@ func setup(p_color: String, p_obstacle: String = "", p_special: String = "") -> 
 	_sprite.rotation = 0.0
 	_anim_time = randf_range(0.0, TAU)
 
-	var tex_key: String = special_type if not special_type.is_empty() else (obstacle_type if obstacle_type in ["STONE", "CORE"] else color_id)
+	var tex_key: String
+	if not special_type.is_empty():
+		tex_key = special_type
+	elif is_boss_core and obstacle_type == "CORE":
+		# Boss Core uses the vibrant glossy orb matching its active color instead of dark CORE texture
+		tex_key = color_id if TEXTURES.has(color_id) else "BLUE"
+	elif obstacle_type in ["STONE", "CORE"]:
+		tex_key = obstacle_type
+	else:
+		tex_key = color_id
 	var tex: Texture2D = TEXTURES.get(tex_key, TEXTURES["BLUE"]) as Texture2D
 	_sprite.texture = tex
 	var base_w: float = float(maxi(1, tex.get_width()))
@@ -252,10 +261,15 @@ func _draw() -> void:
 		draw_arc(Vector2.ZERO, 10.0, 0.0, TAU, 16, Color("#F8FAFC"), 3.0)
 	elif obstacle_type == "CORE":
 		if is_boss_core:
-			# Giant Boss Core: glowing active color ring + fiery red countdown ring around perimeter
+			# Giant Boss Core: matching vibrant color orb + luminous inner emblem + red countdown ring
 			var cc: Color = COLOR_PALETTE.get(color_id, Color("#38BDF8"))
+			# Inner glowing Boss emblem rings over the colored orb
+			draw_arc(Vector2.ZERO, 44.0, 0.0, TAU, 36, Color(1.0, 0.99, 0.92, 0.72), 5.5, true)
+			draw_circle(Vector2.ZERO, 18.0, Color(1.0, 0.99, 0.92, 0.85))
+			draw_circle(Vector2.ZERO, 10.0, cc.lightened(0.45))
+			# Matching outer color halo ring
 			draw_arc(Vector2.ZERO, 88.0, 0.0, TAU, 48, Color(cc.r, cc.g, cc.b, 0.45), 14.0, true)
-			draw_arc(Vector2.ZERO, 84.0, 0.0, TAU, 48, cc.lightened(0.25), 6.0, true)
+			draw_arc(Vector2.ZERO, 84.0, 0.0, TAU, 48, cc.lightened(0.28), 6.0, true)
 			# Dark track for countdown ring
 			draw_arc(Vector2.ZERO, 102.0, 0.0, TAU, 48, Color(0.18, 0.04, 0.08, 0.70), 12.0, true)
 			# Glowing red countdown arc draining clockwise
