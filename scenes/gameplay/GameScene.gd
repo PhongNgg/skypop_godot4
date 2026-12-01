@@ -412,6 +412,17 @@ func _unhandled_input(event: InputEvent) -> void:
 		var drag: InputEventScreenDrag = event as InputEventScreenDrag
 		_update_aim(drag.position)
 
+func _find_closest_hit_cell(world_pos: Vector2, hit_radius: float) -> Vector2i:
+	var best_cell := Vector2i(-999, -999)
+	var best_d2: float = hit_radius * hit_radius
+	for cell: Vector2i in grid.cells.keys():
+		var cw: Vector2 = board_pivot.to_global(grid.cell_to_local(cell))
+		var d2: float = world_pos.distance_squared_to(cw)
+		if d2 <= best_d2:
+			best_d2 = d2
+			best_cell = cell
+	return best_cell
+
 func _update_aim(target_pos: Vector2) -> void:
 	var dir: Vector2 = (target_pos - shooter_pos).normalized()
 	if dir.y > -0.21:
@@ -422,7 +433,8 @@ func _update_aim(target_pos: Vector2) -> void:
 	_aim_points = AimCalculator.compute_trajectory(shooter_pos, _aim_dir, grid, board_pivot, layout.left_wall, layout.right_wall, layout.top_wall, bounces)
 	if _aim_points.size() >= 2:
 		var end_world: Vector2 = _aim_points[_aim_points.size() - 1]
-		var snap_cell: Vector2i = grid.find_nearest_empty_cell(board_pivot.to_local(end_world))
+		var hit_cell: Vector2i = _find_closest_hit_cell(end_world, 82.0)
+		var snap_cell: Vector2i = grid.find_nearest_empty_cell(board_pivot.to_local(end_world), hit_cell)
 		_aim_target_world = board_pivot.to_global(grid.cell_to_local(snap_cell))
 		_has_aim_target = true
 	else:
@@ -587,6 +599,14 @@ func _process(delta: float) -> void:
 
 	_redraw_overlays()
 
+	# Update aim preview continuously while rotating shape moves
+	if not _game_over and is_shape_mode and _is_aiming and _aim_points.size() >= 2:
+		var end_world: Vector2 = _aim_points[_aim_points.size() - 1]
+		var hit_cell_aim: Vector2i = _find_closest_hit_cell(end_world, 82.0)
+		var snap_cell_aim: Vector2i = grid.find_nearest_empty_cell(board_pivot.to_local(end_world), hit_cell_aim)
+		_aim_target_world = board_pivot.to_global(grid.cell_to_local(snap_cell_aim))
+		_has_aim_target = true
+
 	if _flying_bubble == null:
 		return
 
@@ -605,48 +625,66 @@ func _process(delta: float) -> void:
 			"rad": 22.0 if _flying_bubble.special_type == "FIRE" else 14.0,
 		})
 
-	var pos: Vector2 = _flying_bubble.position + _flying_vel * delta
-	if pos.x <= layout.left_wall:
-		pos.x = layout.left_wall
-		_flying_vel.x = absf(_flying_vel.x)
-		EventBus.sfx_requested.emit("bounce", 1.0)
-	elif pos.x >= layout.right_wall:
-		pos.x = layout.right_wall
-		_flying_vel.x = -absf(_flying_vel.x)
-		EventBus.sfx_requested.emit("bounce", 1.0)
-	_flying_bubble.position = pos
+	# Sub-stepped movement so fast bubbles never tunnel past thin edges of rotating shapes
+	var sub_steps: int = 2
+	var step_dt: float = delta / float(sub_steps)
+	for _s: int in range(sub_steps):
+		var prev_pos: Vector2 = _flying_bubble.position
+		var pos: Vector2 = prev_pos + _flying_vel * step_dt
+		if pos.x <= layout.left_wall:
+			pos.x = layout.left_wall
+			_flying_vel.x = absf(_flying_vel.x)
+			EventBus.sfx_requested.emit("bounce", 1.0)
+		elif pos.x >= layout.right_wall:
+			pos.x = layout.right_wall
+			_flying_vel.x = -absf(_flying_vel.x)
+			EventBus.sfx_requested.emit("bounce", 1.0)
+		_flying_bubble.position = pos
 
-	if _flying_bubble.special_type == "FIRE":
-		_temp_burn_cells.clear()
-		for cell: Vector2i in grid.cells.keys():
-			var gb: Bubble = grid.cells[cell] as Bubble
-			if gb.obstacle_type == "CORE":
-				continue
-			var cw: Vector2 = board_pivot.to_global(grid.cell_to_local(cell))
-			if pos.distance_squared_to(cw) <= 76.0 * 76.0:
-				_temp_burn_cells.append(cell)
-		var burned: bool = not _temp_burn_cells.is_empty()
-		for cell: Vector2i in _temp_burn_cells:
-			_pop_cell(cell, 120, true)
-		if burned:
-			_trigger_shake(10.0)
-			EventBus.sfx_requested.emit("fire", 1.0)
+		if _flying_bubble.special_type == "FIRE":
+			_temp_burn_cells.clear()
+			for cell: Vector2i in grid.cells.keys():
+				var gb: Bubble = grid.cells[cell] as Bubble
+				if gb.obstacle_type == "CORE":
+					continue
+				var cw: Vector2 = board_pivot.to_global(grid.cell_to_local(cell))
+				if pos.distance_squared_to(cw) <= 76.0 * 76.0:
+					_temp_burn_cells.append(cell)
+			var burned: bool = not _temp_burn_cells.is_empty()
+			for cell: Vector2i in _temp_burn_cells:
+				_pop_cell(cell, 120, true)
+			if burned:
+				_trigger_shake(10.0)
+				EventBus.sfx_requested.emit("fire", 1.0)
+			if pos.y <= layout.top_wall:
+				_flying_bubble.play_pop_and_recycle()
+				_flying_bubble = null
+				_drop_orphans()
+				_check_end_state()
+				return
+			continue
+
+		var hit_cell: Vector2i = _find_closest_hit_cell(pos, 74.0)
+		if hit_cell.x != -999:
+			# Use the pre-penetration position for accurate front-face neighbor snapping
+			_resolve_impact(hit_cell, prev_pos.lerp(pos, 0.35))
+			return
+
 		if pos.y <= layout.top_wall:
+			if is_shape_mode:
+				# In rotating CORE modes, bounce off the top ceiling instead of snapping into mid-air
+				pos.y = layout.top_wall
+				_flying_vel.y = absf(_flying_vel.y)
+				_flying_bubble.position = pos
+				EventBus.sfx_requested.emit("bounce", 1.0)
+			else:
+				_resolve_impact(Vector2i(-999, -999), pos)
+				return
+		elif is_shape_mode and pos.y > pod_center.y + 120.0:
+			# Missed shot bounced past the rotating shape cleanly recycles
 			_flying_bubble.play_pop_and_recycle()
 			_flying_bubble = null
-			_drop_orphans()
-			_check_end_state()
-		return
-
-	var collided: bool = pos.y <= layout.top_wall
-	if not collided:
-		for cell: Vector2i in grid.cells.keys():
-			var cw: Vector2 = board_pivot.to_global(grid.cell_to_local(cell))
-			if pos.distance_squared_to(cw) <= 72.0 * 72.0:
-				collided = true
-				break
-	if collided:
-		_resolve_impact()
+			return
 
 func _trigger_boss_core_shift() -> void:
 	if not grid.cells.has(grid.core_cell):
@@ -658,18 +696,19 @@ func _trigger_boss_core_shift() -> void:
 	EventBus.sfx_requested.emit("swap", 1.0)
 	var added: int = 0
 	for cell: Vector2i in grid.cells.keys().duplicate():
-		for n: Vector2i in HexGrid.get_neighbors(cell):
-			if not grid.cells.has(n) and n.y >= 1 and n.y <= 8:
+		for n: Vector2i in grid.get_cell_neighbors(cell):
+			if not grid.cells.has(n) and HexGrid.hex_distance(n, grid.core_cell) <= 6:
 				var nb: Bubble = _spawn_grid_bubble(n, new_col, "")
 				nb.play_snap_bounce()
 				added += 1
 				if added >= 3:
 					return
 
-func _resolve_impact() -> void:
+func _resolve_impact(hit_cell: Vector2i = Vector2i(-999, -999), snap_world_pos: Vector2 = Vector2.ZERO) -> void:
 	var b: Bubble = _flying_bubble
 	_flying_bubble = null
-	var local_pos: Vector2 = board_pivot.to_local(b.position)
+	var ref_world: Vector2 = snap_world_pos if snap_world_pos != Vector2.ZERO else b.position
+	var local_pos: Vector2 = board_pivot.to_local(ref_world)
 
 	if is_shape_mode:
 		var r_vec: Vector2 = b.position - board_pivot.position
@@ -677,7 +716,7 @@ func _resolve_impact() -> void:
 		angular_velocity = clampf(angular_velocity - torque, -1.65, 1.65)
 
 	b.reparent(board_pivot, false)
-	var target_cell: Vector2i = grid.find_nearest_empty_cell(local_pos)
+	var target_cell: Vector2i = grid.find_nearest_empty_cell(local_pos, hit_cell)
 	b.position = grid.cell_to_local(target_cell)
 	b.grid_cell = target_cell
 	grid.cells[target_cell] = b
@@ -738,7 +777,7 @@ func _resolve_impact() -> void:
 	_check_end_state()
 
 func _break_adjacent_ice(cell: Vector2i) -> void:
-	for n: Vector2i in HexGrid.get_neighbors(cell):
+	for n: Vector2i in grid.get_cell_neighbors(cell):
 		if grid.cells.has(n):
 			var nb: Bubble = grid.cells[n] as Bubble
 			if nb.obstacle_type == "ICE" or nb.obstacle_type == "LOCKED":

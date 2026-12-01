@@ -3,7 +3,7 @@ extends PowerUpStrategy
 
 func resolve_cells(grid: HexGrid, impact_cell: Vector2i) -> Array[Vector2i]:
 	var to_pop: Dictionary = {impact_cell: true}
-	for n: Vector2i in HexGrid.get_neighbors(impact_cell):
+	for n: Vector2i in grid.get_cell_neighbors(impact_cell):
 		if grid.cells.has(n):
 			var nb: Object = grid.cells[n]
 			if nb.obstacle_type != "STONE" and nb.obstacle_type != "CORE":
