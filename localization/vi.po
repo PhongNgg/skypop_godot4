@@ -222,3 +222,24 @@ msgstr "Đã bắn: %d  (3★≤%d · 2★≤%d · 1★≤%d)"
 
 msgid "WIN_SHOTS_USED"
 msgstr "Đã dùng %d bóng (3★≤%d · 2★≤%d · 1★≤%d)"
+
+msgid "TIME_SPEED_COMBO"
+msgstr "⚡ TỐC ĐỘ x%d"
+
+msgid "TIME_SPEED_FEVER"
+msgstr "🔥 FEVER x%d!"
+
+msgid "BOSS_HP_LABEL"
+msgstr "👑 BOSS HP: %d / %d"
+
+msgid "BOSS_SHIFT_FX"
+msgstr "BOSS ĐỔI MÀU!"
+
+msgid "BOSS_HIT_DMG"
+msgstr "-%d HP!"
+
+msgid "BOSS_CRIT_DMG"
+msgstr "CHÍ MẠNG -%d HP!"
+
+msgid "BLITZ_WAVE_CLEAR"
+msgstr "QUÉT SẠCH! x%d!"

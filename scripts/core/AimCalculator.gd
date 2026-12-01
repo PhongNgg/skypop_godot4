@@ -39,9 +39,13 @@ static func compute_trajectory(
 			pts.append(pos)
 			break
 		var hit: bool = false
+		var eff_r: float = HIT_RADIUS * board_pivot.scale.x
+		var eff_r2: float = eff_r * eff_r
 		for cell: Vector2i in grid.cells.keys():
-			var cell_world: Vector2 = board_pivot.to_global(grid.cell_to_local(cell))
-			if pos.distance_squared_to(cell_world) <= HIT_RADIUS * HIT_RADIUS:
+			var b_ref = grid.cells[cell]
+			var cw: Vector2 = board_pivot.to_global(grid.cell_to_local(cell))
+			var check_r2: float = (94.0 * 94.0) if (b_ref.obstacle_type == "CORE" and grid.core_anchor_radius > 1) else eff_r2
+			if pos.distance_squared_to(cw) <= check_r2:
 				hit = true
 				break
 		if hit:

@@ -27,6 +27,35 @@ func run_all() -> void:
 					singleton_cnt += 1
 		assert_eq(singleton_cnt, 0, "Shape %s stage %d must have zero isolated singleton bubbles" % [shape, s])
 
+	# Verify Blitz compact 2-ring waves (fast clear ~10-22 bubbles, 0 floating, 0 singletons)
+	for w: int in range(1, 9):
+		var b_shape: String = ShapeGenerator.get_shape_for_stage(w)
+		var b_cells: Array[Dictionary] = ShapeGenerator.generate_blitz_wave_cells(b_shape, colors, w)
+		assert_true(b_cells.size() >= 8 and b_cells.size() <= 22, "Blitz wave %d (%s) must be compact 2-ring (got %d)" % [w, b_shape, b_cells.size()])
+		var gb := HexGrid.new()
+		gb.anchor_mode = "CORE"
+		gb.core_cell = ShapeGenerator.CENTER_CELL
+		for it: Dictionary in b_cells:
+			gb.cells[it["cell"]] = MockBubble.new(str(it["color"]), str(it["obstacle"]))
+		assert_eq(gb.get_floating_cells().size(), 0, "Blitz wave %d must have 0 floating bubbles" % w)
+
+	# Verify Boss giant-core armor shells (dist==1 empty for 2x core, anchored via core_anchor_radius==2, 0 floating)
+	for bs: int in range(1, 9):
+		var boss_shape: String = ShapeGenerator.get_shape_for_stage(bs + 1)
+		var boss_cells: Array[Dictionary] = ShapeGenerator.generate_boss_shape_cells(boss_shape, colors, bs)
+		var gboss := HexGrid.new()
+		gboss.anchor_mode = "CORE"
+		gboss.core_cell = ShapeGenerator.CENTER_CELL
+		gboss.core_anchor_radius = 2
+		var has_dist1 := false
+		for it: Dictionary in boss_cells:
+			var c: Vector2i = it["cell"]
+			if c != ShapeGenerator.CENTER_CELL and HexGrid.hex_distance(c, ShapeGenerator.CENTER_CELL) == 1:
+				has_dist1 = true
+			gboss.cells[c] = MockBubble.new(str(it["color"]), str(it["obstacle"]))
+		assert_true(not has_dist1, "Boss stage %d must leave dist==1 ring open for 2x-size Boss Core" % bs)
+		assert_eq(gboss.get_floating_cells().size(), 0, "Boss stage %d armor shell must anchor cleanly to core_anchor_radius=2" % bs)
+
 	# Verify classic shot-based star tiers (Level 1: 25/35/50, scaling for higher levels)
 	var gm_script := load("res://autoload/GameManager.gd")
 	var gm_inst = gm_script.new()

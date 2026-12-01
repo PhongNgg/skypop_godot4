@@ -53,6 +53,8 @@ var _sparkle_sprite: Sprite2D = null
 var _shine_mat: ShaderMaterial = null
 var _anim_time: float = 0.0
 var _is_glowing_special: bool = false
+var is_boss_core: bool = false
+var boss_countdown_ratio: float = 1.0
 
 func _ensure_visuals() -> void:
 	if _aura_sprite == null:
@@ -107,17 +109,20 @@ func setup(p_color: String, p_obstacle: String = "", p_special: String = "") -> 
 	var s: float = TARGET_VISUAL_DIAMETER / base_w
 	if special_type == "BOMB":
 		s *= 1.08
+	if is_boss_core and obstacle_type == "CORE":
+		s *= 1.92
 	_sprite.scale = Vector2(s, s)
 
 	_is_glowing_special = (not special_type.is_empty()) or (obstacle_type == "CORE")
 	if _is_glowing_special:
 		var fx_c: Color = get_fx_color()
 		_aura_sprite.visible = true
-		_aura_sprite.modulate = Color(fx_c.r, fx_c.g, fx_c.b, 0.72)
-		_aura_sprite.scale = Vector2(1.15, 1.15)
+		_aura_sprite.modulate = Color(fx_c.r, fx_c.g, fx_c.b, 0.78 if is_boss_core else 0.72)
+		var aura_s: float = 2.35 if is_boss_core else 1.15
+		_aura_sprite.scale = Vector2(aura_s, aura_s)
 		_sparkle_sprite.visible = true
-		_sparkle_sprite.position = Vector2(22.0, -24.0)
-		_sparkle_sprite.scale = Vector2(0.55, 0.55)
+		_sparkle_sprite.position = Vector2(46.0, -52.0) if is_boss_core else Vector2(22.0, -24.0)
+		_sparkle_sprite.scale = Vector2(0.85, 0.85) if is_boss_core else Vector2(0.55, 0.55)
 		if _shine_mat != null:
 			_shine_mat.set_shader_parameter("glow_amount", 0.24)
 			_shine_mat.set_shader_parameter("pulse_speed", 3.4)
@@ -142,6 +147,8 @@ func reset_for_pool() -> void:
 	set_process(false)
 	is_dropping = false
 	_is_glowing_special = false
+	is_boss_core = false
+	boss_countdown_ratio = 1.0
 	drop_vel = Vector2.ZERO
 	grid_cell = Vector2i(-1, -1)
 	rotation = 0.0
@@ -168,16 +175,19 @@ func _process(delta: float) -> void:
 
 	if _is_glowing_special:
 		_anim_time += delta
-		var pulse: float = 1.05 + 0.22 * sin(_anim_time * 4.2)
+		var base_aura: float = 2.25 if is_boss_core else 1.05
+		var pulse: float = base_aura + (0.35 if is_boss_core else 0.22) * sin(_anim_time * 4.2)
 		_aura_sprite.scale = Vector2(pulse, pulse)
 		_aura_sprite.modulate.a = 0.48 + 0.32 * (sin(_anim_time * 4.2) * 0.5 + 0.5)
-		var sp_sc: float = 0.35 + 0.40 * pow(sin(_anim_time * 5.0) * 0.5 + 0.5, 1.8)
+		var sp_sc: float = (0.55 if is_boss_core else 0.35) + 0.40 * pow(sin(_anim_time * 5.0) * 0.5 + 0.5, 1.8)
 		_sparkle_sprite.scale = Vector2(sp_sc, sp_sc)
 		_sparkle_sprite.rotation = _anim_time * 1.4
 		if special_type == "RAINBOW":
 			_sprite.rotation += delta * 1.65
 		elif special_type == "FIRE":
 			_sprite.rotation = sin(_anim_time * 6.0) * 0.14
+		if is_boss_core:
+			queue_redraw()
 
 func start_drop() -> void:
 	is_dropping = true
@@ -201,6 +211,17 @@ func play_ripple(push_dir: Vector2, strength: float = 8.0) -> void:
 	_ripple_tween = create_tween()
 	_ripple_tween.tween_property(_sprite, "position", offset, 0.065).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	_ripple_tween.tween_property(_sprite, "position", Vector2.ZERO, 0.18).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+
+func play_boss_hit_flash() -> void:
+	if _shine_mat != null:
+		_shine_mat.set_shader_parameter("hit_flash", 0.95)
+	if _active_tween != null and _active_tween.is_valid():
+		_active_tween.kill()
+	_active_tween = create_tween()
+	_active_tween.tween_property(self, "scale", Vector2(1.16, 0.86), 0.055)
+	_active_tween.tween_property(self, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	if _shine_mat != null:
+		_active_tween.parallel().tween_method(func(v: float) -> void: _shine_mat.set_shader_parameter("hit_flash", v), 0.95, 0.0, 0.22)
 
 func play_pop_and_recycle() -> void:
 	if _active_tween != null and _active_tween.is_valid():
@@ -229,7 +250,23 @@ func _draw() -> void:
 		draw_line(Vector2(24, -24), Vector2(-24, 24), Color("#F1F5F9"), 6.0)
 		draw_circle(Vector2.ZERO, 10.0, Color("#475569"))
 		draw_arc(Vector2.ZERO, 10.0, 0.0, TAU, 16, Color("#F8FAFC"), 3.0)
-	elif obstacle_type == "CORE" and COLOR_PALETTE.has(color_id):
-		var cc: Color = COLOR_PALETTE[color_id]
-		draw_arc(Vector2.ZERO, 46.0, 0.0, TAU, 32, Color(cc.r, cc.g, cc.b, 0.45), 9.0)
-		draw_arc(Vector2.ZERO, 43.0, 0.0, TAU, 32, cc.lightened(0.25), 4.5)
+	elif obstacle_type == "CORE":
+		if is_boss_core:
+			# Giant Boss Core: glowing active color ring + fiery red countdown ring around perimeter
+			var cc: Color = COLOR_PALETTE.get(color_id, Color("#38BDF8"))
+			draw_arc(Vector2.ZERO, 88.0, 0.0, TAU, 48, Color(cc.r, cc.g, cc.b, 0.45), 14.0, true)
+			draw_arc(Vector2.ZERO, 84.0, 0.0, TAU, 48, cc.lightened(0.25), 6.0, true)
+			# Dark track for countdown ring
+			draw_arc(Vector2.ZERO, 102.0, 0.0, TAU, 48, Color(0.18, 0.04, 0.08, 0.70), 12.0, true)
+			# Glowing red countdown arc draining clockwise
+			var ratio: float = clampf(boss_countdown_ratio, 0.0, 1.0)
+			if ratio > 0.01:
+				var warn_pulse: float = (0.65 + 0.35 * sin(_anim_time * 16.0)) if ratio < 0.28 else 1.0
+				var red_glow := Color(1.0, 0.18, 0.24, 0.45 * warn_pulse)
+				var red_core := Color(1.0, 0.32, 0.28, 0.98 * warn_pulse)
+				draw_arc(Vector2.ZERO, 102.0, -PI * 0.5, -PI * 0.5 + TAU * ratio, 48, red_glow, 18.0, true)
+				draw_arc(Vector2.ZERO, 102.0, -PI * 0.5, -PI * 0.5 + TAU * ratio, 48, red_core, 9.0, true)
+		elif COLOR_PALETTE.has(color_id):
+			var cc: Color = COLOR_PALETTE[color_id]
+			draw_arc(Vector2.ZERO, 46.0, 0.0, TAU, 32, Color(cc.r, cc.g, cc.b, 0.45), 9.0)
+			draw_arc(Vector2.ZERO, 43.0, 0.0, TAU, 32, cc.lightened(0.25), 4.5)

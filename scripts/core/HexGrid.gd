@@ -14,6 +14,7 @@ const ORIGIN_Y: float = 210.0
 
 var anchor_mode: String = "TOP" # "TOP" | "CORE"
 var core_cell: Vector2i = Vector2i(5, 4)
+var core_anchor_radius: int = 1 # 1 for TIMED/BLITZ, 2 for double-size BOSS core
 var local_origin: Vector2 = Vector2(ORIGIN_X, ORIGIN_Y)
 var cells: Dictionary = {} # Vector2i(col, row) -> Bubble node
 
@@ -186,6 +187,12 @@ func get_floating_cells() -> Array[Vector2i]:
 		if cells.has(core_cell):
 			anchored[core_cell] = true
 			queue.append(core_cell)
+		# For double-sized Boss Core (core_anchor_radius == 2), inner armor ring anchors directly to the Boss Core
+		if core_anchor_radius > 1:
+			for cell: Vector2i in cells.keys():
+				if not anchored.has(cell) and hex_distance(cell, core_cell) <= core_anchor_radius:
+					anchored[cell] = true
+					queue.append(cell)
 	else:
 		for cell: Vector2i in cells.keys():
 			if cell.y == 0:

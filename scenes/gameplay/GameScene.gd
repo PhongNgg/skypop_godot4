@@ -41,6 +41,11 @@ var shape_name: String = ""
 var blitz_wave: int = 1
 var boss_shift_timer: float = 10.0
 var boss_shift_interval: float = 10.0
+var boss_max_hp: int = 10
+var boss_hp: int = 10
+var speed_combo_level: int = 1
+var speed_combo_timer: float = 0.0
+const SPEED_COMBO_WINDOW: float = 6.0
 var shots_left: int = 50
 var shots_used: int = 0
 var score: int = 0
@@ -75,6 +80,20 @@ var _star_meter_panel: PanelContainer = null
 var _star_meter_icons: Array[TextureRect] = []
 var _star_meter_label: Label = null
 var _last_live_stars: int = 3
+
+var _time_combo_panel: PanelContainer = null
+var _time_combo_label: Label = null
+var _time_combo_bar: ProgressBar = null
+
+var _boss_hp_panel: PanelContainer = null
+var _boss_hp_bar: ProgressBar = null
+var _boss_hp_label: Label = null
+var _boss_timer_label: Label = null
+var _boss_wave_rings: Array[Dictionary] = []
+
+var _blitz_mult_panel: PanelContainer = null
+var _blitz_mult_label: Label = null
+var _blitz_wave_label: Label = null
 
 # Cached Node References
 @onready var bubble_pool: BubblePool = $BubblePool
@@ -120,6 +139,7 @@ func _ready() -> void:
 	add_child(_aim_canvas)
 
 	_build_star_meter_hud()
+	_build_mode_specific_huds()
 	_apply_ui_theme()
 	_apply_adaptive_layout()
 	_load_current_level()
@@ -163,6 +183,144 @@ func _build_star_meter_hud() -> void:
 	hb.add_child(_star_meter_label)
 
 	$HudLayer.add_child(_star_meter_panel)
+
+func _build_mode_specific_huds() -> void:
+	# 1. TIME RUSH: Speed Combo Bar
+	_time_combo_panel = PanelContainer.new()
+	var sb_t := StyleBoxFlat.new()
+	sb_t.bg_color = Color(0.04, 0.16, 0.24, 0.80)
+	sb_t.border_color = Color("#5EEAD4")
+	sb_t.set_border_width_all(2)
+	sb_t.set_corner_radius_all(22)
+	sb_t.content_margin_left = 18
+	sb_t.content_margin_right = 18
+	sb_t.content_margin_top = 6
+	sb_t.content_margin_bottom = 6
+	_time_combo_panel.add_theme_stylebox_override("panel", sb_t)
+	_time_combo_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_time_combo_panel.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	_time_combo_panel.visible = false
+
+	var hb_t := HBoxContainer.new()
+	hb_t.add_theme_constant_override("separation", 14)
+	_time_combo_panel.add_child(hb_t)
+
+	_time_combo_label = Label.new()
+	_time_combo_label.custom_minimum_size = Vector2(210.0, 0.0)
+	_time_combo_label.add_theme_font_size_override("font_size", 24)
+	UiTheme.style_label(_time_combo_label, Color("#5EEAD4"))
+	hb_t.add_child(_time_combo_label)
+
+	_time_combo_bar = ProgressBar.new()
+	_time_combo_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_time_combo_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_time_combo_bar.custom_minimum_size = Vector2(0.0, 22.0)
+	_time_combo_bar.max_value = SPEED_COMBO_WINDOW
+	_time_combo_bar.value = 0.0
+	_time_combo_bar.show_percentage = false
+	var sb_tbg := StyleBoxFlat.new()
+	sb_tbg.bg_color = Color(0.05, 0.10, 0.18, 0.90)
+	sb_tbg.set_corner_radius_all(11)
+	var sb_tfill := StyleBoxFlat.new()
+	sb_tfill.bg_color = Color("#2DD4BF")
+	sb_tfill.set_corner_radius_all(11)
+	_time_combo_bar.add_theme_stylebox_override("background", sb_tbg)
+	_time_combo_bar.add_theme_stylebox_override("fill", sb_tfill)
+	hb_t.add_child(_time_combo_bar)
+	$HudLayer.add_child(_time_combo_panel)
+
+	# 2. BOSS CORE: Red Boss HP Bar + Red Shift Countdown
+	_boss_hp_panel = PanelContainer.new()
+	var sb_b := StyleBoxFlat.new()
+	sb_b.bg_color = Color(0.18, 0.04, 0.10, 0.86)
+	sb_b.border_color = Color("#FB7185")
+	sb_b.set_border_width_all(3)
+	sb_b.set_corner_radius_all(24)
+	sb_b.content_margin_left = 18
+	sb_b.content_margin_right = 18
+	sb_b.content_margin_top = 8
+	sb_b.content_margin_bottom = 8
+	_boss_hp_panel.add_theme_stylebox_override("panel", sb_b)
+	_boss_hp_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_boss_hp_panel.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	_boss_hp_panel.visible = false
+
+	var hb_b := HBoxContainer.new()
+	hb_b.add_theme_constant_override("separation", 14)
+	_boss_hp_panel.add_child(hb_b)
+
+	var bar_wrap := Control.new()
+	bar_wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar_wrap.custom_minimum_size = Vector2(0.0, 38.0)
+	hb_b.add_child(bar_wrap)
+
+	_boss_hp_bar = ProgressBar.new()
+	_boss_hp_bar.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_boss_hp_bar.max_value = 10.0
+	_boss_hp_bar.value = 10.0
+	_boss_hp_bar.show_percentage = false
+	var sb_bbg := StyleBoxFlat.new()
+	sb_bbg.bg_color = Color(0.14, 0.04, 0.07, 0.95)
+	sb_bbg.border_color = Color("#FDA4AF")
+	sb_bbg.set_border_width_all(2)
+	sb_bbg.set_corner_radius_all(18)
+	var sb_bfill := StyleBoxFlat.new()
+	sb_bfill.bg_color = Color("#E11D48")
+	sb_bfill.set_corner_radius_all(16)
+	_boss_hp_bar.add_theme_stylebox_override("background", sb_bbg)
+	_boss_hp_bar.add_theme_stylebox_override("fill", sb_bfill)
+	bar_wrap.add_child(_boss_hp_bar)
+
+	_boss_hp_label = Label.new()
+	_boss_hp_label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_boss_hp_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_boss_hp_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_boss_hp_label.add_theme_font_size_override("font_size", 24)
+	UiTheme.style_label(_boss_hp_label, Color("#FFF1F2"))
+	bar_wrap.add_child(_boss_hp_label)
+
+	_boss_timer_label = Label.new()
+	_boss_timer_label.custom_minimum_size = Vector2(104.0, 38.0)
+	_boss_timer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_boss_timer_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_boss_timer_label.add_theme_font_size_override("font_size", 26)
+	UiTheme.style_label(_boss_timer_label, Color("#FCA5A5"))
+	hb_b.add_child(_boss_timer_label)
+	$HudLayer.add_child(_boss_hp_panel)
+
+	# 3. BLITZ 120s: Bold Multiplier Badge (x1, x2, x3, x4...) prominently on screen
+	_blitz_mult_panel = PanelContainer.new()
+	var sb_z := StyleBoxFlat.new()
+	sb_z.bg_color = Color(0.24, 0.08, 0.02, 0.84)
+	sb_z.border_color = Color("#FDE047")
+	sb_z.set_border_width_all(3)
+	sb_z.set_corner_radius_all(32)
+	sb_z.content_margin_left = 26
+	sb_z.content_margin_right = 26
+	sb_z.content_margin_top = 6
+	sb_z.content_margin_bottom = 6
+	sb_z.shadow_color = Color(1.0, 0.58, 0.12, 0.50)
+	sb_z.shadow_size = 14
+	_blitz_mult_panel.add_theme_stylebox_override("panel", sb_z)
+	_blitz_mult_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_blitz_mult_panel.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	_blitz_mult_panel.visible = false
+
+	var hb_z := HBoxContainer.new()
+	hb_z.alignment = BoxContainer.ALIGNMENT_CENTER
+	hb_z.add_theme_constant_override("separation", 18)
+	_blitz_mult_panel.add_child(hb_z)
+
+	_blitz_mult_label = Label.new()
+	_blitz_mult_label.add_theme_font_size_override("font_size", 54)
+	UiTheme.style_label(_blitz_mult_label, Color("#FEF08A"))
+	hb_z.add_child(_blitz_mult_label)
+
+	_blitz_wave_label = Label.new()
+	_blitz_wave_label.add_theme_font_size_override("font_size", 28)
+	UiTheme.style_label(_blitz_wave_label, Color("#FDBA74"))
+	hb_z.add_child(_blitz_wave_label)
+	$HudLayer.add_child(_blitz_mult_panel)
 
 func _attach_badge(btn: Button, key: String) -> void:
 	var badge := PanelContainer.new()
@@ -255,6 +413,29 @@ func _apply_adaptive_layout() -> void:
 		_star_meter_panel.offset_bottom = layout.safe_top + 142.0
 		_star_meter_panel.offset_left = meter_margin
 		_star_meter_panel.offset_right = -meter_margin
+	if _time_combo_panel != null:
+		var tw_w: float = minf(680.0, layout.viewport_size.x - 96.0)
+		var tw_m: float = (layout.viewport_size.x - tw_w) * 0.5
+		_time_combo_panel.offset_top = layout.safe_top + 98.0
+		_time_combo_panel.offset_bottom = layout.safe_top + 148.0
+		_time_combo_panel.offset_left = tw_m
+		_time_combo_panel.offset_right = -tw_m
+	if _boss_hp_panel != null:
+		var bh_w: float = minf(760.0, layout.viewport_size.x - 72.0)
+		var bh_m: float = (layout.viewport_size.x - bh_w) * 0.5
+		_boss_hp_panel.offset_top = layout.safe_top + 98.0
+		_boss_hp_panel.offset_bottom = layout.safe_top + 156.0
+		_boss_hp_panel.offset_left = bh_m
+		_boss_hp_panel.offset_right = -bh_m
+		_boss_hp_panel.pivot_offset = Vector2(bh_w * 0.5, 29.0)
+	if _blitz_mult_panel != null:
+		var bz_w: float = minf(420.0, layout.viewport_size.x - 160.0)
+		var bz_m: float = (layout.viewport_size.x - bz_w) * 0.5
+		_blitz_mult_panel.offset_top = layout.safe_top + 100.0
+		_blitz_mult_panel.offset_bottom = layout.safe_top + 184.0
+		_blitz_mult_panel.offset_left = bz_m
+		_blitz_mult_panel.offset_right = -bz_m
+		_blitz_mult_panel.pivot_offset = Vector2(bz_w * 0.5, 42.0)
 
 	var pad_bot: float = layout.safe_bottom + float(AdManager.get_banner_safe_height()) + 18.0
 	var dock_h: float = 142.0
@@ -302,8 +483,10 @@ func _load_current_level() -> void:
 	if is_shape_mode:
 		grid.anchor_mode = "CORE"
 		grid.core_cell = ShapeGenerator.CENTER_CELL
+		grid.core_anchor_radius = 2 if game_mode == "BOSS" else 1
 		board_pivot.position = layout.shape_center
 		board_pivot.rotation = 0.0
+		board_pivot.scale = Vector2(0.86, 0.86) if game_mode == "BLITZ" else Vector2.ONE
 		grid.local_origin = Vector2.ZERO
 		grid.local_origin = -grid.cell_to_local(ShapeGenerator.CENTER_CELL)
 		time_left = level_cfg.time_limit
@@ -312,14 +495,20 @@ func _load_current_level() -> void:
 		spin_mode = level_cfg.spin_mode
 		boss_shift_interval = level_cfg.boss_shift_interval
 		boss_shift_timer = boss_shift_interval
+		boss_max_hp = level_cfg.boss_max_hp
+		boss_hp = boss_max_hp
+		speed_combo_level = 1
+		speed_combo_timer = 0.0
 		shots_left = 999
 		blitz_wave = 1
 		var stage_seed: int = GameManager.timed_stage_id if game_mode == "TIMED" else (GameManager.boss_stage_id if game_mode == "BOSS" else blitz_wave)
 		_spawn_shape_wave(level_cfg.shape_name, stage_seed)
 	else:
 		grid.anchor_mode = "TOP"
+		grid.core_anchor_radius = 1
 		board_pivot.position = Vector2.ZERO
 		board_pivot.rotation = 0.0
+		board_pivot.scale = Vector2.ONE
 		grid.local_origin = Vector2(layout.grid_origin_x, layout.top_wall)
 		shots_left = level_cfg.shots_limit
 		for r: int in range(level_cfg.grid_rows.size()):
@@ -354,7 +543,13 @@ func _spawn_shape_wave(p_shape: String, stage_seed: int) -> void:
 		bubble_pool.release(b)
 	grid.cells.clear()
 	shape_name = p_shape
-	var items: Array[Dictionary] = ShapeGenerator.generate_shape_cells(shape_name, available_colors, stage_seed)
+	var items: Array[Dictionary]
+	if game_mode == "BLITZ":
+		items = ShapeGenerator.generate_blitz_wave_cells(shape_name, available_colors, stage_seed)
+	elif game_mode == "BOSS":
+		items = ShapeGenerator.generate_boss_shape_cells(shape_name, available_colors, stage_seed)
+	else:
+		items = ShapeGenerator.generate_shape_cells(shape_name, available_colors, stage_seed)
 	var idx: int = 0
 	for item: Dictionary in items:
 		var col: String = str(item["color"])
@@ -362,6 +557,11 @@ func _spawn_shape_wave(p_shape: String, stage_seed: int) -> void:
 		if obs == "CORE" and game_mode == "BOSS":
 			col = available_colors[randi() % available_colors.size()]
 		var nb: Bubble = _spawn_grid_bubble(item["cell"] as Vector2i, col, obs)
+		if obs == "CORE" and game_mode == "BOSS":
+			nb.is_boss_core = true
+			nb.boss_countdown_ratio = 1.0
+			nb.z_index = 2
+			nb.setup(col, "CORE", "")
 		nb.scale = Vector2(0.01, 0.01)
 		var tw: Tween = create_tween()
 		tw.tween_property(nb, "scale", Vector2.ONE, 0.22).set_delay(float(idx) * 0.008).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -413,15 +613,26 @@ func _unhandled_input(event: InputEvent) -> void:
 		_update_aim(drag.position)
 
 func _find_closest_hit_cell(world_pos: Vector2, hit_radius: float) -> Vector2i:
+	var eff_r: float = hit_radius * board_pivot.scale.x
 	var best_cell := Vector2i(-999, -999)
-	var best_d2: float = hit_radius * hit_radius
+	var best_d2: float = eff_r * eff_r
+	var hit_boss_core: bool = false
 	for cell: Vector2i in grid.cells.keys():
+		var b_ref: Bubble = grid.cells[cell] as Bubble
 		var cw: Vector2 = board_pivot.to_global(grid.cell_to_local(cell))
 		var d2: float = world_pos.distance_squared_to(cw)
-		if d2 <= best_d2:
+		if b_ref.obstacle_type == "CORE" and b_ref.is_boss_core:
+			if d2 <= 96.0 * 96.0:
+				hit_boss_core = true
+		elif d2 <= best_d2:
 			best_d2 = d2
 			best_cell = cell
-	return best_cell
+	# Armor bubbles always intercept first; once pierced, direct hit lands on the giant Boss Core!
+	if best_cell.x != -999:
+		return best_cell
+	if hit_boss_core:
+		return grid.core_cell
+	return Vector2i(-999, -999)
 
 func _update_aim(target_pos: Vector2) -> void:
 	var dir: Vector2 = (target_pos - shooter_pos).normalized()
@@ -434,9 +645,12 @@ func _update_aim(target_pos: Vector2) -> void:
 	if _aim_points.size() >= 2:
 		var end_world: Vector2 = _aim_points[_aim_points.size() - 1]
 		var hit_cell: Vector2i = _find_closest_hit_cell(end_world, 82.0)
-		var match_col: String = "" if not armed_special.is_empty() else current_color
-		var snap_cell: Vector2i = grid.find_nearest_empty_cell(board_pivot.to_local(end_world), hit_cell, match_col)
-		_aim_target_world = board_pivot.to_global(grid.cell_to_local(snap_cell))
+		if game_mode == "BOSS" and hit_cell == grid.core_cell:
+			_aim_target_world = board_pivot.to_global(grid.cell_to_local(grid.core_cell))
+		else:
+			var match_col: String = "" if not armed_special.is_empty() else current_color
+			var snap_cell: Vector2i = grid.find_nearest_empty_cell(board_pivot.to_local(end_world), hit_cell, match_col)
+			_aim_target_world = board_pivot.to_global(grid.cell_to_local(snap_cell))
 		_has_aim_target = true
 	else:
 		_has_aim_target = false
@@ -483,9 +697,10 @@ func _fire_bubble() -> void:
 	_flying_bubble = bubble_pool.acquire(self)
 	_flying_bubble.position = shooter_pos
 	_flying_bubble.setup(current_color, "", armed_special)
-	_flying_bubble.scale = Vector2(0.86, 1.14)
+	var fly_sc: float = board_pivot.scale.x if game_mode == "BLITZ" else 1.0
+	_flying_bubble.scale = Vector2(0.86, 1.14) * fly_sc
 	var tw_fly: Tween = create_tween()
-	tw_fly.tween_property(_flying_bubble, "scale", Vector2.ONE, 0.08).set_trans(Tween.TRANS_SINE)
+	tw_fly.tween_property(_flying_bubble, "scale", Vector2(fly_sc, fly_sc), 0.08).set_trans(Tween.TRANS_SINE)
 
 	_flying_vel = _aim_dir * LAUNCH_SPEED
 	armed_special = ""
@@ -551,6 +766,14 @@ func _process(delta: float) -> void:
 			_flight_trail.remove_at(i)
 		i -= 1
 
+	# Update Boss shift expanding energy wave rings
+	var r_i: int = _boss_wave_rings.size() - 1
+	while r_i >= 0:
+		_boss_wave_rings[r_i]["t"] = float(_boss_wave_rings[r_i]["t"]) + delta
+		if float(_boss_wave_rings[r_i]["t"]) >= float(_boss_wave_rings[r_i]["dur"]):
+			_boss_wave_rings.remove_at(r_i)
+		r_i -= 1
+
 	# Pulse armed booster button subtly
 	for pair: Array in [[btn_bomb, "BOMB"], [btn_rainbow, "RAINBOW"], [btn_fire, "FIRE"], [btn_lightning, "LIGHTNING"]]:
 		var btn: Button = pair[0] as Button
@@ -568,8 +791,21 @@ func _process(delta: float) -> void:
 			angular_velocity = lerpf(angular_velocity, base_spin_speed, delta * 1.6)
 			board_pivot.rotation += angular_velocity * delta
 
-		if game_mode == "BOSS":
+		if game_mode == "TIMED":
+			if speed_combo_timer > 0.0:
+				speed_combo_timer = maxf(0.0, speed_combo_timer - delta)
+				if speed_combo_timer <= 0.0 and speed_combo_level > 1:
+					speed_combo_level = 1
+					_refresh_mode_huds()
+			if _time_combo_bar != null:
+				_time_combo_bar.value = speed_combo_timer
+		elif game_mode == "BOSS":
 			boss_shift_timer -= delta
+			if grid.cells.has(grid.core_cell):
+				var cb: Bubble = grid.cells[grid.core_cell] as Bubble
+				cb.boss_countdown_ratio = clampf(boss_shift_timer / maxf(0.1, boss_shift_interval), 0.0, 1.0)
+			if _boss_timer_label != null:
+				_boss_timer_label.text = "⏱ %ds" % maxi(0, int(ceilf(boss_shift_timer)))
 			if boss_shift_timer <= 0.0:
 				boss_shift_timer = boss_shift_interval
 				_trigger_boss_core_shift()
@@ -693,25 +929,51 @@ func _trigger_boss_core_shift() -> void:
 		return
 	var core_b: Bubble = grid.cells[grid.core_cell] as Bubble
 	var new_col: String = available_colors[randi() % available_colors.size()]
+	core_b.is_boss_core = true
+	core_b.boss_countdown_ratio = 1.0
 	core_b.setup(new_col, "CORE", "")
-	core_b.play_snap_bounce()
-	EventBus.sfx_requested.emit("swap", 1.0)
-	# Spawn up to 3 new Boss bubbles as a connected cluster (never isolated singletons)
+	core_b.play_boss_hit_flash()
+
+	# Dramatic Boss shift feedback: strong screen shake + expanding energy wave rings + shockwave
+	_trigger_shake(18.0)
+	var boss_world: Vector2 = board_pivot.to_global(core_b.position)
+	var wave_col: Color = core_b.get_fx_color()
+	_boss_wave_rings.append({"pos": boss_world, "t": 0.0, "dur": 0.55, "col": Color("#FB7185"), "max_r": 520.0})
+	_boss_wave_rings.append({"pos": boss_world, "t": -0.09, "dur": 0.55, "col": wave_col, "max_r": 460.0})
+	EventBus.fx_shockwave.emit(boss_world / layout.viewport_size)
+	EventBus.sfx_requested.emit("bomb", 1.15)
+	_spawn_floating_text(boss_world + Vector2(0.0, -110.0), tr("BOSS_SHIFT_FX"), Color("#FB7185"), 44)
+
+	# Grow up to 3 new Boss armor bubbles as a connected cluster outside dist==1 (dist 2..4)
 	var seed_cell := Vector2i(-999, -999)
 	for cell: Vector2i in grid.cells.keys():
 		var b_ref: Bubble = grid.cells[cell] as Bubble
 		if b_ref.color_id == new_col and b_ref.obstacle_type != "CORE":
 			for n: Vector2i in grid.get_cell_neighbors(cell):
-				if not grid.cells.has(n) and HexGrid.hex_distance(n, grid.core_cell) <= 5:
+				var hd: int = HexGrid.hex_distance(n, grid.core_cell)
+				if not grid.cells.has(n) and hd >= 2 and hd <= 4:
 					seed_cell = n
 					break
 		if seed_cell.x != -999:
 			break
 	if seed_cell.x == -999:
 		for cell: Vector2i in grid.cells.keys():
+			if cell == grid.core_cell:
+				continue
 			for n: Vector2i in grid.get_cell_neighbors(cell):
-				if not grid.cells.has(n) and HexGrid.hex_distance(n, grid.core_cell) <= 5:
+				var hd: int = HexGrid.hex_distance(n, grid.core_cell)
+				if not grid.cells.has(n) and hd >= 2 and hd <= 4:
 					seed_cell = n
+					break
+			if seed_cell.x != -999:
+				break
+	if seed_cell.x == -999:
+		# If entire armor was stripped, regrow an armor cluster on ring dist==2
+		for r: int in range(1, 8):
+			for c: int in range(HexGrid.max_cols(r)):
+				var cand := Vector2i(c, r)
+				if not grid.cells.has(cand) and HexGrid.hex_distance(cand, grid.core_cell) == 2:
+					seed_cell = cand
 					break
 			if seed_cell.x != -999:
 				break
@@ -725,7 +987,8 @@ func _trigger_boss_core_shift() -> void:
 		var found_next := Vector2i(-999, -999)
 		for sc: Vector2i in spawned:
 			for n: Vector2i in grid.get_cell_neighbors(sc):
-				if not grid.cells.has(n) and HexGrid.hex_distance(n, grid.core_cell) <= 5:
+				var hd: int = HexGrid.hex_distance(n, grid.core_cell)
+				if not grid.cells.has(n) and hd >= 2 and hd <= 4:
 					found_next = n
 					break
 			if found_next.x != -999:
@@ -736,9 +999,78 @@ func _trigger_boss_core_shift() -> void:
 		nbi.play_snap_bounce()
 		spawned.append(found_next)
 
+func _damage_boss_core(b: Bubble) -> void:
+	if not grid.cells.has(grid.core_cell):
+		b.play_pop_and_recycle()
+		return
+	var core_b: Bubble = grid.cells[grid.core_cell] as Bubble
+	var is_crit: bool = (not b.special_type.is_empty()) or (b.color_id == core_b.color_id)
+	var dmg: int = 2 if is_crit else 1
+	boss_hp = maxi(0, boss_hp - dmg)
+	score += dmg * 350
+
+	var hit_world: Vector2 = b.position
+	var boss_world: Vector2 = board_pivot.to_global(core_b.position)
+	var burst := PopBurst.new()
+	burst.position = hit_world
+	burst.start(Color("#FEF08A") if is_crit else Color("#FB7185"), true)
+	fx_layer.add_child(burst)
+
+	core_b.play_boss_hit_flash()
+	_trigger_shake(16.0 if is_crit else 10.0)
+	_boss_wave_rings.append({"pos": boss_world, "t": 0.0, "dur": 0.35, "col": Color("#FEF08A") if is_crit else Color("#FB7185"), "max_r": 290.0})
+	EventBus.sfx_requested.emit("bomb" if is_crit else "pop", 1.25 if is_crit else 0.9)
+	_spawn_floating_text(
+		boss_world + Vector2(0.0, -70.0),
+		(tr("BOSS_CRIT_DMG") % dmg) if is_crit else (tr("BOSS_HIT_DMG") % dmg),
+		Color("#FEF08A") if is_crit else Color("#FCA5A5"),
+		48 if is_crit else 40
+	)
+	if _boss_hp_panel != null:
+		var tw_hp: Tween = create_tween()
+		tw_hp.tween_property(_boss_hp_panel, "scale", Vector2(1.08, 1.08), 0.06)
+		tw_hp.tween_property(_boss_hp_panel, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_BACK)
+
+	b.play_pop_and_recycle()
+	_refresh_hud()
+
+	if boss_hp <= 0:
+		_trigger_boss_defeated()
+
+func _trigger_boss_defeated() -> void:
+	if _game_over:
+		return
+	var boss_world: Vector2 = board_pivot.position
+	EventBus.fx_shockwave.emit(boss_world / layout.viewport_size)
+	_trigger_shake(22.0)
+	for i: int in range(6):
+		var ang: float = float(i) * (TAU / 6.0)
+		var burst := PopBurst.new()
+		burst.position = boss_world + Vector2(cos(ang), sin(ang)) * 75.0
+		burst.start(Color("#FEF08A") if i % 2 == 0 else Color("#F472B6"), true)
+		fx_layer.add_child(burst)
+	# Drop all remaining armor bubbles dramatically as victory celebration
+	for cell: Vector2i in grid.cells.keys().duplicate():
+		if cell == grid.core_cell:
+			continue
+		var ab: Bubble = grid.cells[cell] as Bubble
+		grid.cells.erase(cell)
+		var gp: Vector2 = ab.global_position
+		ab.reparent(self, false)
+		ab.position = gp
+		ab.start_drop()
+		score += 120
+	_check_end_state()
+
 func _resolve_impact(hit_cell: Vector2i = Vector2i(-999, -999), snap_world_pos: Vector2 = Vector2.ZERO) -> void:
 	var b: Bubble = _flying_bubble
 	_flying_bubble = null
+
+	# In BOSS mode, direct hit onto the giant Boss Core deals HP damage instead of sticking
+	if game_mode == "BOSS" and hit_cell == grid.core_cell:
+		_damage_boss_core(b)
+		return
+
 	var ref_world: Vector2 = snap_world_pos if snap_world_pos != Vector2.ZERO else b.position
 	var local_pos: Vector2 = board_pivot.to_local(ref_world)
 
@@ -748,6 +1080,7 @@ func _resolve_impact(hit_cell: Vector2i = Vector2i(-999, -999), snap_world_pos: 
 		angular_velocity = clampf(angular_velocity - torque, -1.65, 1.65)
 
 	b.reparent(board_pivot, false)
+	b.scale = Vector2.ONE
 	var match_col: String = "" if not b.special_type.is_empty() else b.color_id
 	var target_cell: Vector2i = grid.find_nearest_empty_cell(local_pos, hit_cell, match_col)
 	b.position = grid.cell_to_local(target_cell)
@@ -789,8 +1122,12 @@ func _resolve_impact(hit_cell: Vector2i = Vector2i(-999, -999), snap_world_pos: 
 				earned_pts += 100
 			if is_big_cluster:
 				_trigger_shake(9.0)
-			if game_mode == "TIMED" and spin_mode == "REVERSE_ON_POP":
-				base_spin_speed = -base_spin_speed
+			if game_mode == "TIMED":
+				speed_combo_level = mini(5, speed_combo_level + 1)
+				speed_combo_timer = SPEED_COMBO_WINDOW
+				score += (speed_combo_level - 1) * 80
+				if spin_mode == "REVERSE_ON_POP":
+					base_spin_speed = -base_spin_speed
 			var earned: String = combo.register_pop()
 			var pitch: float = pow(2.0, float(clampi(combo.streak, 0, 12)) / 12.0)
 			EventBus.sfx_requested.emit("pop", pitch)
@@ -824,7 +1161,7 @@ func _pop_cell(cell: Vector2i, pts: int, big_fx: bool = false) -> void:
 	if b.obstacle_type == "CORE":
 		return
 	grid.cells.erase(cell)
-	var mult: int = blitz_wave if game_mode == "BLITZ" else 1
+	var mult: int = blitz_wave if game_mode == "BLITZ" else (speed_combo_level if game_mode == "TIMED" else 1)
 	score += pts * mult
 	var burst := PopBurst.new()
 	burst.position = b.global_position
@@ -849,7 +1186,15 @@ func _drop_orphans() -> void:
 	avg_pos /= float(orphans.size())
 	_spawn_floating_text(avg_pos, "+%d" % (orphans.size() * 200), Color("#7DD3FC"), 40)
 	EventBus.sfx_requested.emit("drop", 1.0)
-	if is_shape_mode and orphans.size() >= 4:
+	if game_mode == "TIMED":
+		# Time Rush signature reward: +3s floating popup whenever bubbles are dropped!
+		time_left += 3.0
+		_spawn_floating_text(avg_pos + Vector2(0.0, -56.0), "+3s", Color("#6EE7B7"), 56)
+		var tw_t: Tween = create_tween()
+		shots_label.pivot_offset = shots_label.size * 0.5
+		tw_t.tween_property(shots_label, "scale", Vector2(1.22, 1.22), 0.08)
+		tw_t.tween_property(shots_label, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_BACK)
+	elif is_shape_mode and orphans.size() >= 4:
 		time_left += 3.0
 	SaveManager.add_quest_progress("drop_20", orphans.size())
 
@@ -869,15 +1214,22 @@ func _spawn_lightning_beam(y_pos: float) -> void:
 	tw.tween_callback(line.queue_free)
 
 func _check_end_state() -> void:
-	if grid.non_core_count() == 0:
+	var won_now: bool = (boss_hp <= 0) if game_mode == "BOSS" else (grid.non_core_count() == 0)
+	if won_now:
 		if game_mode == "BLITZ":
 			blitz_wave += 1
 			score += 600 * blitz_wave
-			time_left += 8.0
-			base_spin_speed = minf(0.45, base_spin_speed + 0.04)
+			time_left += 5.0
+			base_spin_speed = minf(0.45, base_spin_speed + 0.03)
 			if blitz_wave >= 4 and not available_colors.has("PURPLE"):
 				available_colors.append("PURPLE")
 			EventBus.sfx_requested.emit("rainbow", 1.0)
+			_trigger_shake(10.0)
+			_spawn_floating_text(board_pivot.position + Vector2(0.0, -40.0), tr("BLITZ_WAVE_CLEAR") % blitz_wave, Color("#FEF08A"), 54)
+			if _blitz_mult_panel != null:
+				var tw_m: Tween = create_tween()
+				tw_m.tween_property(_blitz_mult_panel, "scale", Vector2(1.38, 1.38), 0.10).set_trans(Tween.TRANS_BACK)
+				tw_m.tween_property(_blitz_mult_panel, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_ELASTIC)
 			_spawn_shape_wave(ShapeGenerator.get_shape_for_stage(blitz_wave), blitz_wave)
 			current_color = _pick_next_color()
 			next_color = _pick_next_color()
@@ -1152,10 +1504,36 @@ func _refresh_hud() -> void:
 		else:
 			UiTheme.style_label(shots_label, Color("#FDBA74"))
 	_refresh_star_meter()
+	_refresh_mode_huds()
 	score_label.text = tr("UI_SCORE") % score
 	combo_label.text = (tr("UI_COMBO") % combo.streak) if combo.streak >= 2 else ""
 	_refresh_audio_buttons()
 	_refresh_powerup_buttons()
+
+func _refresh_mode_huds() -> void:
+	if _time_combo_panel != null:
+		_time_combo_panel.visible = (game_mode == "TIMED")
+		if game_mode == "TIMED":
+			_time_combo_label.text = (tr("TIME_SPEED_FEVER") % speed_combo_level) if speed_combo_level >= 3 else (tr("TIME_SPEED_COMBO") % speed_combo_level)
+			UiTheme.style_label(_time_combo_label, Color("#FDE047") if speed_combo_level >= 3 else Color("#5EEAD4"))
+			_time_combo_bar.value = speed_combo_timer
+
+	if _boss_hp_panel != null:
+		_boss_hp_panel.visible = (game_mode == "BOSS")
+		if game_mode == "BOSS":
+			_boss_hp_bar.max_value = float(maxi(1, boss_max_hp))
+			_boss_hp_bar.value = float(boss_hp)
+			_boss_hp_label.text = tr("BOSS_HP_LABEL") % [boss_hp, boss_max_hp]
+			_boss_timer_label.text = "⏱ %ds" % maxi(0, int(ceilf(boss_shift_timer)))
+
+	if _blitz_mult_panel != null:
+		_blitz_mult_panel.visible = (game_mode == "BLITZ")
+		if game_mode == "BLITZ":
+			_blitz_mult_label.text = "x%d" % blitz_wave
+			_blitz_wave_label.text = tr("UI_BLITZ_WAVE") % blitz_wave
+			var mult_cols: Array[Color] = [Color("#7DD3FC"), Color("#5EEAD4"), Color("#FEF08A"), Color("#FB923C"), Color("#F472B6")]
+			var mc: Color = mult_cols[mini(blitz_wave - 1, mult_cols.size() - 1)]
+			UiTheme.style_label(_blitz_mult_label, mc)
 
 func _refresh_star_meter() -> void:
 	if _star_meter_panel == null:
@@ -1215,6 +1593,19 @@ func _draw_pod_and_trail() -> void:
 	)
 
 func _draw_aim_and_flash() -> void:
+	# Boss Core expanding energy shock rings when Boss shifts color or takes damage
+	for wr: Dictionary in _boss_wave_rings:
+		var t: float = float(wr["t"])
+		if t < 0.0:
+			continue
+		var frac: float = clampf(t / maxf(0.01, float(wr["dur"])), 0.0, 1.0)
+		var inv: float = 1.0 - frac
+		var rad: float = lerpf(92.0, float(wr["max_r"]), 1.0 - pow(inv, 2.0))
+		var col: Color = wr["col"] as Color
+		var wpos: Vector2 = wr["pos"] as Vector2
+		_aim_canvas.draw_arc(wpos, rad, 0.0, TAU, 48, Color(col.r, col.g, col.b, inv * 0.45), 22.0 * inv, true)
+		_aim_canvas.draw_arc(wpos, rad, 0.0, TAU, 48, Color(1.0, 0.96, 0.92, inv * 0.92), 8.0 * inv, true)
+
 	# Muzzle flash glow when shooting
 	if _muzzle_flash > 0.02:
 		var mf_sz: float = lerpf(160.0, 72.0, _muzzle_flash)

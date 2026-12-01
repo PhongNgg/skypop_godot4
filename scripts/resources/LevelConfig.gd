@@ -14,6 +14,7 @@ extends Resource
 @export var time_limit: float = 90.0
 @export var spin_speed: float = 0.16
 @export var boss_shift_interval: float = 10.0
+@export var boss_max_hp: int = 10
 @export var star_thresholds: PackedInt32Array = PackedInt32Array([1000, 2200, 3600])
 @export var available_colors: PackedStringArray = PackedStringArray(["RED", "BLUE", "GREEN", "YELLOW"])
 @export var grid_rows: Array = []
