@@ -7,12 +7,15 @@ const IC_SND_ON: Texture2D = preload("res://assets/ui/ic_sound_on.svg")
 const IC_SND_OFF: Texture2D = preload("res://assets/ui/ic_sound_off.svg")
 const PLAY_ORB_TEX: Texture2D = preload("res://assets/sprites/btn_play_orb.png")
 const GLOW_TEX: Texture2D = preload("res://assets/sprites/glow_soft.png")
+const COIN_TEX: Texture2D = preload("res://assets/sprites/icon_coin.png")
 
 @onready var scroll: ScrollContainer = $MapScroll
 @onready var stage_map: Control = $MapScroll/StageMapView
 @onready var top_hud: Control = $UiOverlay/TopHud
 @onready var btn_back: Button = $UiOverlay/TopHud/BtnBack
-@onready var coins_label: Label = $UiOverlay/TopHud/CoinsLabel
+@onready var coin_pill: PanelContainer = $UiOverlay/TopHud/CoinPill
+@onready var coin_icon: TextureRect = $UiOverlay/TopHud/CoinPill/CoinRow/CoinIcon
+@onready var coins_label: Label = $UiOverlay/TopHud/CoinPill/CoinRow/CoinsLabel
 @onready var btn_bgm: Button = $UiOverlay/TopHud/BtnBgm
 @onready var btn_sound: Button = $UiOverlay/TopHud/BtnSound
 @onready var btn_play: Button = $UiOverlay/BtnPlay
@@ -30,12 +33,27 @@ func _ready() -> void:
 	_adjust_for_top_safe_area()
 	_adjust_play_button(AdManager.get_banner_safe_height())
 
+	var sb_coin := StyleBoxFlat.new()
+	sb_coin.bg_color = Color(0.07, 0.13, 0.28, 0.78)
+	sb_coin.border_color = Color("#FDE047")
+	sb_coin.set_border_width_all(3)
+	sb_coin.set_corner_radius_all(38)
+	sb_coin.content_margin_left = 14
+	sb_coin.content_margin_right = 22
+	sb_coin.content_margin_top = 6
+	sb_coin.content_margin_bottom = 6
+	sb_coin.shadow_color = Color(0.0, 0.0, 0.0, 0.38)
+	sb_coin.shadow_size = 10
+	coin_pill.add_theme_stylebox_override("panel", sb_coin)
+	coin_icon.texture = COIN_TEX
 	UiTheme.style_label(coins_label, Color("#FEF08A"))
-	UiTheme.style_button(btn_back, Color("#1E293B"), Color("#94A3B8"), 20)
+
+	UiTheme.style_booster_orb(btn_back, Color("#1E293B"), Color("#94A3B8"), Color(0.35, 0.55, 0.85, 0.35))
 	btn_back.icon = IC_BACK
-	btn_back.expand_icon = true
-	btn_bgm.expand_icon = true
-	btn_sound.expand_icon = true
+	btn_back.text = ""
+	for b: Button in [btn_back, btn_bgm, btn_sound]:
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.expand_icon = true
 
 	# Clean transparent style on Play Orb so only our 3D golden orb & glow are visible
 	var empty_sb := StyleBoxEmpty.new()
@@ -91,16 +109,26 @@ func _adjust_play_button(banner_h: int) -> void:
 	foliage_right.offset_top = -float(banner_h) - 380.0
 
 func _refresh_ui() -> void:
-	btn_back.text = tr("UI_BACK_MENU")
-	coins_label.text = tr("UI_COINS") % int(SaveManager.data.get("coins", 0))
+	btn_back.text = ""
+	coins_label.text = str(int(SaveManager.data.get("coins", 0)))
 	var bgm_on: bool = SaveManager.is_bgm_enabled()
 	var snd_on: bool = SaveManager.is_sound_enabled()
 	btn_bgm.text = ""
 	btn_sound.text = ""
 	btn_bgm.icon = IC_BGM_ON if bgm_on else IC_BGM_OFF
 	btn_sound.icon = IC_SND_ON if snd_on else IC_SND_OFF
-	UiTheme.style_button(btn_bgm, Color("#0369A1") if bgm_on else Color("#475569"), Color("#7DD3FC") if bgm_on else Color("#94A3B8"), 20)
-	UiTheme.style_button(btn_sound, Color("#059669") if snd_on else Color("#DC2626"), Color("#6EE7B7") if snd_on else Color("#FCA5A5"), 20)
+	UiTheme.style_booster_orb(
+		btn_bgm,
+		Color("#0369A1") if bgm_on else Color("#334155"),
+		Color("#7DD3FC") if bgm_on else Color("#94A3B8"),
+		Color(0.22, 0.74, 0.98, 0.42) if bgm_on else Color(0, 0, 0, 0.22)
+	)
+	UiTheme.style_booster_orb(
+		btn_sound,
+		Color("#047857") if snd_on else Color("#991B1B"),
+		Color("#6EE7B7") if snd_on else Color("#FCA5A5"),
+		Color(0.20, 0.88, 0.62, 0.42) if snd_on else Color(0.95, 0.28, 0.28, 0.35)
+	)
 	btn_play.text = ""
 
 func _on_back_pressed() -> void:

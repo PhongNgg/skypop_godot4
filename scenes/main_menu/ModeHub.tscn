@@ -1,7 +1,16 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scenes/main_menu/ModeHub.gd" id="1"]
-[ext_resource type="PackedScene" path="res://scenes/gameplay/GameplayBackdrop.tscn" id="2"]
+[ext_resource type="Texture2D" path="res://assets/backgrounds/world_map_sky_bg.png" id="2"]
+[ext_resource type="Shader" path="res://shaders/god_rays.gdshader" id="3"]
+[ext_resource type="Texture2D" path="res://assets/sprites/map_foliage.png" id="4"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_rays"]
+shader = ExtResource("3")
+shader_parameter/ray_color = Color(1, 0.94, 0.78, 0.22)
+shader_parameter/angle = 0.52
+shader_parameter/speed = 0.2
+shader_parameter/ray_density = 6.0
 
 [node name="ModeHub" type="Control"]
 layout_mode = 3
@@ -12,96 +21,152 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1")
 
-[node name="Backdrop" parent="." instance=ExtResource("2")]
+[node name="SkyBackdrop" type="TextureRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("2")
+expand_mode = 1
+stretch_mode = 6
+
+[node name="GodRays" type="ColorRect" parent="."]
+material = SubResource("ShaderMaterial_rays")
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="SkyCanvas" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="IslandsLayer" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="FoliageLeft" type="TextureRect" parent="."]
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = -28.0
+offset_top = -360.0
+offset_right = 352.0
+offset_bottom = 20.0
+grow_vertical = 0
+pivot_offset = Vector2(40, 340)
+mouse_filter = 2
+texture = ExtResource("4")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="FoliageRight" type="TextureRect" parent="."]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -352.0
+offset_top = -360.0
+offset_right = 28.0
+offset_bottom = 20.0
+grow_horizontal = 0
+grow_vertical = 0
+pivot_offset = Vector2(340, 340)
+mouse_filter = 2
+texture = ExtResource("4")
+expand_mode = 1
+stretch_mode = 5
+flip_h = true
+
+[node name="HeroLogo" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_top = 148.0
+offset_bottom = 264.0
+mouse_filter = 2
 
 [node name="TopHud" type="HBoxContainer" parent="."]
 layout_mode = 1
 anchors_preset = 10
 anchor_right = 1.0
-offset_left = 24.0
+offset_left = 28.0
 offset_top = 48.0
-offset_right = -24.0
-offset_bottom = 134.0
-theme_override_constants/separation = 10
+offset_right = -28.0
+offset_bottom = 136.0
+theme_override_constants/separation = 14
 
-[node name="CoinsLabel" type="Label" parent="TopHud"]
-size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 32
-text = "Coins: 250"
+[node name="CoinPill" type="PanelContainer" parent="TopHud"]
+custom_minimum_size = Vector2(188, 76)
+layout_mode = 2
+size_flags_vertical = 4
+
+[node name="CoinRow" type="HBoxContainer" parent="TopHud/CoinPill"]
+layout_mode = 2
+theme_override_constants/separation = 10
+alignment = 1
+
+[node name="CoinIcon" type="TextureRect" parent="TopHud/CoinPill/CoinRow"]
+custom_minimum_size = Vector2(52, 52)
+layout_mode = 2
+size_flags_vertical = 4
+expand_mode = 1
+stretch_mode = 5
+
+[node name="CoinsLabel" type="Label" parent="TopHud/CoinPill/CoinRow"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 34
+text = "250"
 vertical_alignment = 1
 
-[node name="BtnBgm" type="Button" parent="TopHud"]
-custom_minimum_size = Vector2(118, 72)
-theme_override_font_sizes/font_size = 24
-text = "BGM"
-
-[node name="BtnSound" type="Button" parent="TopHud"]
-custom_minimum_size = Vector2(118, 72)
-theme_override_font_sizes/font_size = 24
-text = "SFX"
+[node name="Spacer" type="Control" parent="TopHud"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
 
 [node name="BtnQuest" type="Button" parent="TopHud"]
-custom_minimum_size = Vector2(160, 72)
-theme_override_font_sizes/font_size = 24
-text = "Quests"
+custom_minimum_size = Vector2(86, 86)
+layout_mode = 2
+size_flags_vertical = 4
 
 [node name="BtnShop" type="Button" parent="TopHud"]
-custom_minimum_size = Vector2(145, 72)
-theme_override_font_sizes/font_size = 24
-text = "Shop"
+custom_minimum_size = Vector2(86, 86)
+layout_mode = 2
+size_flags_vertical = 4
 
-[node name="HeroTitle" type="Label" parent="."]
-layout_mode = 1
-anchors_preset = 10
-anchor_right = 1.0
-offset_left = 40.0
-offset_top = 200.0
-offset_right = -40.0
-offset_bottom = 320.0
-theme_override_font_sizes/font_size = 64
-text = "SkyPop: Cloud Islands"
-horizontal_alignment = 1
-vertical_alignment = 1
+[node name="BtnBgm" type="Button" parent="TopHud"]
+custom_minimum_size = Vector2(86, 86)
+layout_mode = 2
+size_flags_vertical = 4
 
-[node name="ModeCards" type="VBoxContainer" parent="."]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = 68.0
-offset_top = 360.0
-offset_right = -68.0
-offset_bottom = -172.0
-theme_override_constants/separation = 26
-
-[node name="BtnClassic" type="Button" parent="ModeCards"]
-size_flags_vertical = 3
-theme_override_font_sizes/font_size = 36
-text = "CLASSIC"
-
-[node name="BtnTimed" type="Button" parent="ModeCards"]
-size_flags_vertical = 3
-theme_override_font_sizes/font_size = 34
-text = "TIME RUSH"
-
-[node name="BtnBoss" type="Button" parent="ModeCards"]
-size_flags_vertical = 3
-theme_override_font_sizes/font_size = 34
-text = "BOSS CORE"
-
-[node name="BtnBlitz" type="Button" parent="ModeCards"]
-size_flags_vertical = 3
-theme_override_font_sizes/font_size = 34
-text = "BLITZ 120s"
+[node name="BtnSound" type="Button" parent="TopHud"]
+custom_minimum_size = Vector2(86, 86)
+layout_mode = 2
+size_flags_vertical = 4
 
 [node name="PopupHost" type="CanvasLayer" parent="."]
 layer = 10
 
-[connection signal="pressed" from="TopHud/BtnBgm" to="." method="_on_bgm_pressed"]
-[connection signal="pressed" from="TopHud/BtnSound" to="." method="_on_sound_pressed"]
 [connection signal="pressed" from="TopHud/BtnQuest" to="." method="_on_quest_pressed"]
 [connection signal="pressed" from="TopHud/BtnShop" to="." method="_on_shop_pressed"]
-[connection signal="pressed" from="ModeCards/BtnClassic" to="." method="_on_classic_pressed"]
-[connection signal="pressed" from="ModeCards/BtnTimed" to="." method="_on_timed_pressed"]
-[connection signal="pressed" from="ModeCards/BtnBoss" to="." method="_on_boss_pressed"]
-[connection signal="pressed" from="ModeCards/BtnBlitz" to="." method="_on_blitz_pressed"]
+[connection signal="pressed" from="TopHud/BtnBgm" to="." method="_on_bgm_pressed"]
+[connection signal="pressed" from="TopHud/BtnSound" to="." method="_on_sound_pressed"]
