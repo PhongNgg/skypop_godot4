@@ -12,6 +12,20 @@ func run_all() -> void:
 			if str(item["obstacle"]) == "CORE":
 				has_core = true
 		assert_true(has_core, "Shape %s must include anchor CORE" % shape)
+		# Verify every generated shape is 100% connected to CORE and has zero singleton colored bubbles
+		var g_chk := HexGrid.new()
+		g_chk.anchor_mode = "CORE"
+		g_chk.core_cell = ShapeGenerator.CENTER_CELL
+		for item: Dictionary in cells:
+			g_chk.cells[item["cell"]] = MockBubble.new(str(item["color"]), str(item["obstacle"]))
+		assert_eq(g_chk.get_floating_cells().size(), 0, "Shape %s stage %d must have zero floating bubbles" % [shape, s])
+		var singleton_cnt: int = 0
+		for c_key: Vector2i in g_chk.cells.keys():
+			var mb = g_chk.cells[c_key]
+			if mb.obstacle_type != "CORE" and mb.obstacle_type != "STONE":
+				if g_chk.get_color_cluster(c_key, mb.color_id).size() < 2:
+					singleton_cnt += 1
+		assert_eq(singleton_cnt, 0, "Shape %s stage %d must have zero isolated singleton bubbles" % [shape, s])
 
 	# Verify classic shot-based star tiers (Level 1: 25/35/50, scaling for higher levels)
 	var gm_script := load("res://autoload/GameManager.gd")

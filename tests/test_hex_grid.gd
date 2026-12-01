@@ -50,34 +50,54 @@ func _test_time_stage6_cross_edge_snap_and_ice_pop() -> void:
 	for it: Dictionary in items:
 		g.cells[it["cell"]] = MockBubble.new(str(it["color"]), str(it["obstacle"]))
 
-	# 1. Shooting outside row 0 cell (3, 0) BLUE must snap to an immediate neighbor (row -1), NOT jump away
+	# 1. Shooting outside row 0 cell (3, 0) with matching color must snap to an immediate neighbor (row -1), NOT jump away
 	var top_target := Vector2i(3, 0)
+	var top_col: String = g.cells[top_target].color_id
 	var approach_top: Vector2 = g.cell_to_local(top_target) + Vector2(0.0, -72.0)
-	var snapped_top: Vector2i = g.find_nearest_empty_cell(approach_top, top_target)
+	var snapped_top: Vector2i = g.find_nearest_empty_cell(approach_top, top_target, top_col)
 	assert_eq(HexGrid.hex_distance(snapped_top, top_target), 1, "Stage 6 row-0 snap must stay directly adjacent (row -1)")
 	assert_true(snapped_top.y < 0, "CORE mode must allow negative row snapping outside top arm")
-	g.cells[snapped_top] = MockBubble.new("BLUE")
-	var cl_blue: Array[Vector2i] = g.get_color_cluster(snapped_top, "BLUE")
-	assert_true(cl_blue.has(top_target) and cl_blue.size() >= 2, "Snapped BLUE at negative row must connect to (3,0) BLUE cluster")
+	g.cells[snapped_top] = MockBubble.new(top_col)
+	var cl_top: Array[Vector2i] = g.get_color_cluster(snapped_top, top_col)
+	assert_true(cl_top.has(top_target) and cl_top.size() >= 3, "Snapped matching bubble at negative row must connect to (3,0) cluster and pop >= 3")
 	g.cells.erase(snapped_top)
 
-	# 2. Shooting outside col 0 cell (0, 3) YELLOW must snap to col -1 neighbor
+	# 2. Shooting outside col 0 cell (0, 3) must snap to col -1 neighbor
 	var left_target := Vector2i(0, 3)
+	var left_col: String = g.cells[left_target].color_id
 	var approach_left: Vector2 = g.cell_to_local(left_target) + Vector2(-72.0, 0.0)
-	var snapped_left: Vector2i = g.find_nearest_empty_cell(approach_left, left_target)
+	var snapped_left: Vector2i = g.find_nearest_empty_cell(approach_left, left_target, left_col)
 	assert_eq(HexGrid.hex_distance(snapped_left, left_target), 1, "Stage 6 col-0 snap must stay directly adjacent")
 
-	# 3. Shooting matching YELLOW onto (9, 5) + (9, 4)[ICE] must match & pop >= 3 including the ICE bubble
+	# 3. Shooting matching color onto an edge pair containing an ICE bubble must form >= 3 cluster and pop
 	var right_target := Vector2i(9, 5)
+	var right_col: String = g.cells[right_target].color_id
+	g.cells[Vector2i(9, 4)] = MockBubble.new(right_col, "ICE")
 	var approach_right: Vector2 = g.cell_to_local(right_target) + Vector2(72.0, 0.0)
-	var snapped_right: Vector2i = g.find_nearest_empty_cell(approach_right, right_target)
+	var snapped_right: Vector2i = g.find_nearest_empty_cell(approach_right, right_target, right_col)
 	assert_eq(HexGrid.hex_distance(snapped_right, right_target), 1, "Stage 6 right-edge snap must stay directly adjacent")
-	g.cells[snapped_right] = MockBubble.new("YELLOW")
-	var cl_yellow: Array[Vector2i] = g.get_color_cluster(snapped_right, "YELLOW")
-	assert_true(cl_yellow.size() >= 3, "Stage 6 matching YELLOW shot next to YELLOW+ICE must form >= 3 cluster and pop")
+	g.cells[snapped_right] = MockBubble.new(right_col)
+	var cl_right: Array[Vector2i] = g.get_color_cluster(snapped_right, right_col)
+	assert_true(cl_right.size() >= 3, "Stage 6 matching shot next to same-color+ICE must form >= 3 cluster and pop")
 
 	# 4. Negative-row neighbor symmetry check
 	var neg_cell := Vector2i(3, -1)
 	for n: Vector2i in g.get_cell_neighbors(neg_cell):
 		assert_eq(HexGrid.hex_distance(neg_cell, n), 1, "Negative-row neighbor must have hex distance 1")
 		assert_true(g.get_cell_neighbors(n).has(neg_cell), "Neighbor relation must be symmetric at negative rows")
+
+	# 5. Match-assist magnetic snap on rotating seam graze (BOSS / BLITZ / TIME)
+	var gm := HexGrid.new()
+	gm.anchor_mode = "CORE"
+	gm.core_cell = Vector2i(5, 4)
+	gm.local_origin = -gm.cell_to_local(gm.core_cell)
+	gm.cells[Vector2i(5, 4)] = MockBubble.new("CORE", "CORE")
+	gm.cells[Vector2i(4, 4)] = MockBubble.new("RED")
+	gm.cells[Vector2i(4, 5)] = MockBubble.new("RED")
+	gm.cells[Vector2i(5, 5)] = MockBubble.new("BLUE")
+	# Shot RED grazes slightly closer to BLUE (5,5) than RED (4,5) right at the seam
+	var seam_pos: Vector2 = gm.cell_to_local(Vector2i(4, 6)).lerp(gm.cell_to_local(Vector2i(5, 6)), 0.56)
+	var snapped_seam: Vector2i = gm.find_nearest_empty_cell(seam_pos, Vector2i(5, 5), "RED")
+	gm.cells[snapped_seam] = MockBubble.new("RED")
+	var cl_seam: Array[Vector2i] = gm.get_color_cluster(snapped_seam, "RED")
+	assert_true(cl_seam.size() >= 3, "Match-assist snap at seam graze must attach to matching RED cluster and pop >= 3")

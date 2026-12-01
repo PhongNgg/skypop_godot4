@@ -1,8 +1,8 @@
 class_name ShapeGenerator
 extends RefCounted
 
-## Bộ sinh màn chơi vô tận (Endless Procedural) cho chế độ Tính Thời Gian:
-## 8 hình khối đối xứng + hạt giống ngẫu nhiên theo số màn + chướng ngại tăng dần.
+## Bộ sinh màn chơi vô tận (Endless Procedural) cho các chế độ hình xoay (TIME / BOSS / BLITZ):
+## 8 hình khối đối xứng + phân bố màu theo cụm liền kề (không còn bóng đơn lẻ khó nổ).
 
 const SHAPES: Array[String] = ["HEXAGON", "DIAMOND", "STAR", "RING", "HEART", "CROSS", "SPIRAL", "BUTTERFLY"]
 const SPIN_MODES: Array[String] = ["STEADY", "REVERSE_ON_POP", "PENDULUM"]
@@ -47,28 +47,81 @@ static func generate_shape_cells(shape_name: String, colors: Array[String], stag
 				"CROSS":
 					include = (dist <= 1) or (absi(p.x) <= 1 and absi(p.y) <= 4) or (absi(p.y) <= 1 and absi(p.x) <= 4)
 				"SPIRAL":
-					include = (dist <= 1) or (dist <= 4 and ((p.x + p.y * 2 + dist) % 2 == 0))
+					include = (dist <= 2) or (dist <= 4 and ((p.x + p.y * 2 + dist) % 2 == 0))
 				"BUTTERFLY":
 					include = (dist <= 2) or (dist <= 4 and absi(p.x) >= 1 and absi(p.y) <= 3)
 
 			if include:
 				var col: String = colors[0]
 				if pattern_style == 0:
+					# 3 broad wedge sectors + radial bands
 					var sector: int = 0 if (p.x >= 0 and p.y < 0) else (1 if (p.z <= 0 and p.y >= 0) else 2)
 					col = colors[(sector + (dist / 3) + stage_idx) % colors.size()]
 				elif pattern_style == 1:
-					col = colors[(dist + stage_idx) % colors.size()]
+					# Concentric color rings
+					col = colors[((dist - 1) / 2 + stage_idx) % colors.size()] if dist <= 2 else colors[(dist + stage_idx) % colors.size()]
 				else:
-					var sym_hash: int = absi(p.x) * 3 + absi(p.y) * 5 + stage_idx
-					col = colors[sym_hash % colors.size()]
+					# 6 symmetric petal wedges (guarantees connected multi-bubble clusters instead of checkerboard singletons)
+					var ang: float = atan2(float(p.y) * 0.866, float(p.x) + float(p.y) * 0.5)
+					var wedge: int = int(floorf((ang + PI) / (TAU / 6.0))) % 6
+					col = colors[(wedge + (dist / 3) + stage_idx) % colors.size()]
 
 				var obs: String = ""
-				if stage_idx >= 10 and dist == 2 and (absi(p.x) == 2 and p.y == 0):
+				if stage_idx >= 12 and dist == 4 and (absi(p.x) == 4 and p.y == 0):
+					# Place STONE only on outer rim so players can always drop it by popping inner clusters
 					obs = "STONE"
 				elif stage_idx >= 7 and dist == 3 and (p.x == 0 and absi(p.y) == 3):
 					obs = "LOCKED"
-				elif stage_idx >= 4 and dist == 4 and (rng.randf() < 0.16):
+				elif stage_idx >= 4 and dist == 4 and (rng.randf() < 0.14):
 					obs = "ICE"
 
 				out.append({"cell": cell, "color": col, "obstacle": obs})
+
+	# Post-pass 1: keep only cells connected to CENTER_CELL so no shape spawns floating/isolated bubbles (e.g. SPIRAL tips)
+	var by_cell: Dictionary = {}
+	for it: Dictionary in out:
+		by_cell[it["cell"]] = it
+	var connected: Dictionary = {}
+	if by_cell.has(CENTER_CELL):
+		connected[CENTER_CELL] = true
+		var q: Array[Vector2i] = [CENTER_CELL]
+		while not q.is_empty():
+			var cur: Vector2i = q.pop_front()
+			for n: Vector2i in HexGrid.get_neighbors(cur):
+				if by_cell.has(n) and not connected.has(n):
+					connected[n] = true
+					q.append(n)
+	var filtered: Array[Dictionary] = []
+	for it: Dictionary in out:
+		if connected.has(it["cell"]):
+			filtered.append(it)
+	out = filtered
+
+	# Post-pass 2: eliminate isolated singleton bubbles so every colored bubble belongs to a cluster >= 2
+	by_cell.clear()
+	for it: Dictionary in out:
+		by_cell[it["cell"]] = it
+	for it: Dictionary in out:
+		var obs: String = str(it["obstacle"])
+		if obs == "CORE" or obs == "STONE":
+			continue
+		var cell: Vector2i = it["cell"] as Vector2i
+		var col: String = str(it["color"])
+		var has_same: bool = false
+		var fallback_col: String = ""
+		for n: Vector2i in HexGrid.get_neighbors(cell):
+			if not by_cell.has(n):
+				continue
+			var nb: Dictionary = by_cell[n]
+			var n_obs: String = str(nb["obstacle"])
+			if n_obs == "CORE" or n_obs == "STONE":
+				continue
+			if str(nb["color"]) == col:
+				has_same = true
+				break
+			if fallback_col.is_empty():
+				fallback_col = str(nb["color"])
+		if not has_same and not fallback_col.is_empty():
+			it["color"] = fallback_col
+
 	return out

@@ -80,44 +80,87 @@ func _has_occupied_neighbor(cell: Vector2i) -> bool:
 			return true
 	return false
 
-func find_nearest_empty_cell(local_pos: Vector2, hit_cell: Vector2i = Vector2i(-999, -999)) -> Vector2i:
-	# Priority 1: Snap strictly to the closest valid empty neighbor of the exact bubble collided with
+func _would_form_match(candidate: Vector2i, incoming_color: String) -> bool:
+	if incoming_color.is_empty():
+		return false
+	# Count connected same-color bubbles reachable from candidate (excluding candidate itself: >= 2 means >= 3 total!)
+	var visited: Dictionary = {candidate: true}
+	var queue: Array[Vector2i] = []
+	for n: Vector2i in get_cell_neighbors(candidate):
+		if cells.has(n):
+			var b = cells[n]
+			if b.color_id == incoming_color and b.obstacle_type != "STONE" and b.obstacle_type != "CORE":
+				visited[n] = true
+				queue.append(n)
+	var count: int = 1
+	while not queue.is_empty():
+		var cur: Vector2i = queue.pop_front()
+		count += 1
+		if count >= 3:
+			return true
+		for n: Vector2i in get_cell_neighbors(cur):
+			if visited.has(n) or not cells.has(n):
+				continue
+			var b = cells[n]
+			if b.color_id == incoming_color and b.obstacle_type != "STONE" and b.obstacle_type != "CORE":
+				visited[n] = true
+				queue.append(n)
+	return false
+
+func find_nearest_empty_cell(local_pos: Vector2, hit_cell: Vector2i = Vector2i(-999, -999), incoming_color: String = "") -> Vector2i:
+	# Gather valid connected empty candidates near impact (neighbors of hit_cell + close occupied-adjacent cells)
+	var base: Vector2i = local_to_nearest_cell(local_pos)
+	var candidates: Dictionary = {}
 	if cells.has(hit_cell):
-		var best_adj := Vector2i(-999, -999)
-		var best_adj_dist: float = INF
 		for n: Vector2i in get_cell_neighbors(hit_cell):
 			if not cells.has(n):
-				var d: float = local_pos.distance_squared_to(cell_to_local(n))
-				if d < best_adj_dist:
-					best_adj_dist = d
-					best_adj = n
-		if best_adj.x != -999:
-			return best_adj
+				candidates[n] = true
+	for r: int in range(base.y - 2, base.y + 3):
+		for c: int in range(base.x - 2, base.x + 3):
+			var cand := Vector2i(c, r)
+			if not is_cell_allowed(cand) or cells.has(cand):
+				continue
+			if _has_occupied_neighbor(cand) or (anchor_mode == "TOP" and cand.y == 0):
+				candidates[cand] = true
 
-	# Priority 2: Search nearby allowed empty cells that touch an existing bubble (or ceiling in TOP mode)
-	var base: Vector2i = local_to_nearest_cell(local_pos)
-	var best_connected := Vector2i(-999, -999)
-	var best_conn_dist: float = INF
-	var best_any := base
-	var best_any_dist: float = INF
+	if not candidates.is_empty():
+		var best_cell := Vector2i(-999, -999)
+		var best_dist: float = INF
+		var best_match_cell := Vector2i(-999, -999)
+		var best_match_dist: float = INF
+		var has_hit: bool = cells.has(hit_cell)
 
+		for cand: Vector2i in candidates.keys():
+			var d: float = local_pos.distance_to(cell_to_local(cand))
+			# Prefer direct neighbors of hit_cell slightly over farther secondary cells
+			var adj_bonus: float = -10.0 if (has_hit and hex_distance(cand, hit_cell) == 1) else 0.0
+			var score_d: float = d + adj_bonus
+			if score_d < best_dist:
+				best_dist = score_d
+				best_cell = cand
+			if not incoming_color.is_empty() and _would_form_match(cand, incoming_color):
+				if score_d < best_match_dist:
+					best_match_dist = score_d
+					best_match_cell = cand
+
+		# Match-assist snap: if a matching pop slot is within 34px of the closest geometric slot (seam graze on rotating shapes), snap to it!
+		if best_match_cell.x != -999 and best_match_dist <= best_dist + 34.0:
+			return best_match_cell
+		if best_cell.x != -999:
+			return best_cell
+
+	# Fallback search if grid is completely empty
+	var fallback := base
+	var fallback_d2: float = INF
 	for r: int in range(base.y - 3, base.y + 4):
 		for c: int in range(base.x - 3, base.x + 4):
-			var candidate := Vector2i(c, r)
-			if not is_cell_allowed(candidate) or cells.has(candidate):
-				continue
-			var d: float = local_pos.distance_squared_to(cell_to_local(candidate))
-			if d < best_any_dist:
-				best_any_dist = d
-				best_any = candidate
-			var anchored_ok: bool = _has_occupied_neighbor(candidate) or (anchor_mode == "TOP" and candidate.y == 0)
-			if anchored_ok and d < best_conn_dist:
-				best_conn_dist = d
-				best_connected = candidate
-
-	if best_connected.x != -999:
-		return best_connected
-	return best_any
+			var cand := Vector2i(c, r)
+			if is_cell_allowed(cand) and not cells.has(cand):
+				var d2: float = local_pos.distance_squared_to(cell_to_local(cand))
+				if d2 < fallback_d2:
+					fallback_d2 = d2
+					fallback = cand
+	return fallback
 
 func get_color_cluster(start_cell: Vector2i, target_color: String) -> Array[Vector2i]:
 	var visited: Dictionary = {}

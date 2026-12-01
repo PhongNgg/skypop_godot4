@@ -314,7 +314,7 @@ func _load_current_level() -> void:
 		boss_shift_timer = boss_shift_interval
 		shots_left = 999
 		blitz_wave = 1
-		var stage_seed: int = GameManager.timed_stage_id if game_mode == "TIMED" else GameManager.boss_stage_id
+		var stage_seed: int = GameManager.timed_stage_id if game_mode == "TIMED" else (GameManager.boss_stage_id if game_mode == "BOSS" else blitz_wave)
 		_spawn_shape_wave(level_cfg.shape_name, stage_seed)
 	else:
 		grid.anchor_mode = "TOP"
@@ -434,7 +434,8 @@ func _update_aim(target_pos: Vector2) -> void:
 	if _aim_points.size() >= 2:
 		var end_world: Vector2 = _aim_points[_aim_points.size() - 1]
 		var hit_cell: Vector2i = _find_closest_hit_cell(end_world, 82.0)
-		var snap_cell: Vector2i = grid.find_nearest_empty_cell(board_pivot.to_local(end_world), hit_cell)
+		var match_col: String = "" if not armed_special.is_empty() else current_color
+		var snap_cell: Vector2i = grid.find_nearest_empty_cell(board_pivot.to_local(end_world), hit_cell, match_col)
 		_aim_target_world = board_pivot.to_global(grid.cell_to_local(snap_cell))
 		_has_aim_target = true
 	else:
@@ -603,7 +604,8 @@ func _process(delta: float) -> void:
 	if not _game_over and is_shape_mode and _is_aiming and _aim_points.size() >= 2:
 		var end_world: Vector2 = _aim_points[_aim_points.size() - 1]
 		var hit_cell_aim: Vector2i = _find_closest_hit_cell(end_world, 82.0)
-		var snap_cell_aim: Vector2i = grid.find_nearest_empty_cell(board_pivot.to_local(end_world), hit_cell_aim)
+		var match_col_aim: String = "" if not armed_special.is_empty() else current_color
+		var snap_cell_aim: Vector2i = grid.find_nearest_empty_cell(board_pivot.to_local(end_world), hit_cell_aim, match_col_aim)
 		_aim_target_world = board_pivot.to_global(grid.cell_to_local(snap_cell_aim))
 		_has_aim_target = true
 
@@ -694,15 +696,45 @@ func _trigger_boss_core_shift() -> void:
 	core_b.setup(new_col, "CORE", "")
 	core_b.play_snap_bounce()
 	EventBus.sfx_requested.emit("swap", 1.0)
-	var added: int = 0
-	for cell: Vector2i in grid.cells.keys().duplicate():
-		for n: Vector2i in grid.get_cell_neighbors(cell):
-			if not grid.cells.has(n) and HexGrid.hex_distance(n, grid.core_cell) <= 6:
-				var nb: Bubble = _spawn_grid_bubble(n, new_col, "")
-				nb.play_snap_bounce()
-				added += 1
-				if added >= 3:
-					return
+	# Spawn up to 3 new Boss bubbles as a connected cluster (never isolated singletons)
+	var seed_cell := Vector2i(-999, -999)
+	for cell: Vector2i in grid.cells.keys():
+		var b_ref: Bubble = grid.cells[cell] as Bubble
+		if b_ref.color_id == new_col and b_ref.obstacle_type != "CORE":
+			for n: Vector2i in grid.get_cell_neighbors(cell):
+				if not grid.cells.has(n) and HexGrid.hex_distance(n, grid.core_cell) <= 5:
+					seed_cell = n
+					break
+		if seed_cell.x != -999:
+			break
+	if seed_cell.x == -999:
+		for cell: Vector2i in grid.cells.keys():
+			for n: Vector2i in grid.get_cell_neighbors(cell):
+				if not grid.cells.has(n) and HexGrid.hex_distance(n, grid.core_cell) <= 5:
+					seed_cell = n
+					break
+			if seed_cell.x != -999:
+				break
+	if seed_cell.x == -999:
+		return
+
+	var spawned: Array[Vector2i] = [seed_cell]
+	var nb0: Bubble = _spawn_grid_bubble(seed_cell, new_col, "")
+	nb0.play_snap_bounce()
+	while spawned.size() < 3:
+		var found_next := Vector2i(-999, -999)
+		for sc: Vector2i in spawned:
+			for n: Vector2i in grid.get_cell_neighbors(sc):
+				if not grid.cells.has(n) and HexGrid.hex_distance(n, grid.core_cell) <= 5:
+					found_next = n
+					break
+			if found_next.x != -999:
+				break
+		if found_next.x == -999:
+			break
+		var nbi: Bubble = _spawn_grid_bubble(found_next, new_col, "")
+		nbi.play_snap_bounce()
+		spawned.append(found_next)
 
 func _resolve_impact(hit_cell: Vector2i = Vector2i(-999, -999), snap_world_pos: Vector2 = Vector2.ZERO) -> void:
 	var b: Bubble = _flying_bubble
@@ -716,7 +748,8 @@ func _resolve_impact(hit_cell: Vector2i = Vector2i(-999, -999), snap_world_pos: 
 		angular_velocity = clampf(angular_velocity - torque, -1.65, 1.65)
 
 	b.reparent(board_pivot, false)
-	var target_cell: Vector2i = grid.find_nearest_empty_cell(local_pos, hit_cell)
+	var match_col: String = "" if not b.special_type.is_empty() else b.color_id
+	var target_cell: Vector2i = grid.find_nearest_empty_cell(local_pos, hit_cell, match_col)
 	b.position = grid.cell_to_local(target_cell)
 	b.grid_cell = target_cell
 	grid.cells[target_cell] = b
@@ -845,7 +878,11 @@ func _check_end_state() -> void:
 			if blitz_wave >= 4 and not available_colors.has("PURPLE"):
 				available_colors.append("PURPLE")
 			EventBus.sfx_requested.emit("rainbow", 1.0)
-			_spawn_shape_wave(ShapeGenerator.get_shape_for_stage(blitz_wave), blitz_wave * 31)
+			_spawn_shape_wave(ShapeGenerator.get_shape_for_stage(blitz_wave), blitz_wave)
+			current_color = _pick_next_color()
+			next_color = _pick_next_color()
+			queued_color = _pick_next_color()
+			_update_shooter_previews()
 			_refresh_hud()
 			return
 
