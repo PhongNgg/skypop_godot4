@@ -1,0 +1,52 @@
+// =============================================================================
+// Latest Verified Android Library Versions (Late 2026) for Godot 4 Gradle Build
+// Package: com.ngpdroid.skypop | Target SDK: 37 (Android 17)
+// =============================================================================
+// 1. In Godot Editor: Project -> Install Android Build Template.
+// 2. Place `google-services.json` (from Firebase Console) inside `android/build/`.
+// 3. Install GodotX Firebase & Poing Studios AdMob plugins into `addons/`.
+// 4. Merge the dependencies below into `android/build/build.gradle`.
+
+buildscript {
+    dependencies {
+        // Google Services Gradle Plugin (4.6.0) & Firebase Crashlytics Gradle Plugin (3.0.8)
+        classpath 'com.google.gms:google-services:4.6.0'
+        classpath 'com.google.firebase:firebase-crashlytics-gradle:3.0.8'
+    }
+}
+
+android {
+    compileSdk 37
+    defaultConfig {
+        minSdk 24
+        targetSdk 37
+    }
+    compileOptions {
+        // Required for Java 8+ APIs in modern AdMob / Firebase SDKs when minSdk < 26
+        coreLibraryDesugaringEnabled true
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'
+
+    // Firebase Android BoM 35.0.0 (latest late-2026 release)
+    implementation platform('com.google.firebase:firebase-bom:35.0.0')
+    implementation 'com.google.firebase:firebase-crashlytics-ndk'
+    implementation 'com.google.firebase:firebase-analytics'
+
+    // Google Mobile Ads SDK for Android (Legacy 25.5.0; or GMA Next-Gen SDK 1.7.0)
+    implementation 'com.google.android.gms:play-services-ads:25.5.0'
+    // Optional GMA Next-Gen SDK:
+    // implementation 'com.google.android.libraries.ads.mobile.sdk:ads-mobile-sdk:1.7.0'
+
+    // Google User Messaging Platform (UMP) SDK 3.2.0 for GDPR/privacy consent
+    implementation 'com.google.android.ump:user-messaging-platform:3.2.0'
+
+}
+
+// Apply at the bottom of android/build/build.gradle:
+apply plugin: 'com.google.gms.google-services'
+apply plugin: 'com.google.firebase.crashlytics'

@@ -1,0 +1,107 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scenes/main_menu/ModeHub.gd" id="1"]
+[ext_resource type="PackedScene" path="res://scenes/gameplay/GameplayBackdrop.tscn" id="2"]
+
+[node name="ModeHub" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1")
+
+[node name="Backdrop" parent="." instance=ExtResource("2")]
+
+[node name="TopHud" type="HBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_left = 24.0
+offset_top = 48.0
+offset_right = -24.0
+offset_bottom = 134.0
+theme_override_constants/separation = 10
+
+[node name="CoinsLabel" type="Label" parent="TopHud"]
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 32
+text = "Coins: 250"
+vertical_alignment = 1
+
+[node name="BtnBgm" type="Button" parent="TopHud"]
+custom_minimum_size = Vector2(118, 72)
+theme_override_font_sizes/font_size = 24
+text = "BGM"
+
+[node name="BtnSound" type="Button" parent="TopHud"]
+custom_minimum_size = Vector2(118, 72)
+theme_override_font_sizes/font_size = 24
+text = "SFX"
+
+[node name="BtnQuest" type="Button" parent="TopHud"]
+custom_minimum_size = Vector2(160, 72)
+theme_override_font_sizes/font_size = 24
+text = "Quests"
+
+[node name="BtnShop" type="Button" parent="TopHud"]
+custom_minimum_size = Vector2(145, 72)
+theme_override_font_sizes/font_size = 24
+text = "Shop"
+
+[node name="HeroTitle" type="Label" parent="."]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_left = 40.0
+offset_top = 200.0
+offset_right = -40.0
+offset_bottom = 320.0
+theme_override_font_sizes/font_size = 64
+text = "SkyPop: Cloud Islands"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="ModeCards" type="VBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 68.0
+offset_top = 360.0
+offset_right = -68.0
+offset_bottom = -172.0
+theme_override_constants/separation = 26
+
+[node name="BtnClassic" type="Button" parent="ModeCards"]
+size_flags_vertical = 3
+theme_override_font_sizes/font_size = 36
+text = "CLASSIC"
+
+[node name="BtnTimed" type="Button" parent="ModeCards"]
+size_flags_vertical = 3
+theme_override_font_sizes/font_size = 34
+text = "TIME RUSH"
+
+[node name="BtnBoss" type="Button" parent="ModeCards"]
+size_flags_vertical = 3
+theme_override_font_sizes/font_size = 34
+text = "BOSS CORE"
+
+[node name="BtnBlitz" type="Button" parent="ModeCards"]
+size_flags_vertical = 3
+theme_override_font_sizes/font_size = 34
+text = "BLITZ 120s"
+
+[node name="PopupHost" type="CanvasLayer" parent="."]
+layer = 10
+
+[connection signal="pressed" from="TopHud/BtnBgm" to="." method="_on_bgm_pressed"]
+[connection signal="pressed" from="TopHud/BtnSound" to="." method="_on_sound_pressed"]
+[connection signal="pressed" from="TopHud/BtnQuest" to="." method="_on_quest_pressed"]
+[connection signal="pressed" from="TopHud/BtnShop" to="." method="_on_shop_pressed"]
+[connection signal="pressed" from="ModeCards/BtnClassic" to="." method="_on_classic_pressed"]
+[connection signal="pressed" from="ModeCards/BtnTimed" to="." method="_on_timed_pressed"]
+[connection signal="pressed" from="ModeCards/BtnBoss" to="." method="_on_boss_pressed"]
+[connection signal="pressed" from="ModeCards/BtnBlitz" to="." method="_on_blitz_pressed"]

@@ -1,0 +1,218 @@
+msgid ""
+msgstr ""
+"Language: vi\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "APP_TITLE"
+msgstr "SkyPop: Đảo Bóng Mây"
+
+msgid "UI_COINS"
+msgstr "Xu: %d"
+
+msgid "UI_QUESTS"
+msgstr "Nhiệm vụ"
+
+msgid "UI_QUESTS_READY"
+msgstr "Nhiệm vụ (!)"
+
+msgid "UI_SHOP"
+msgstr "Cửa hàng"
+
+msgid "UI_PLAY_LEVEL"
+msgstr "▶ CHƠI MÀN %d"
+
+msgid "UI_BACK_MENU"
+msgstr "← Menu"
+
+msgid "UI_LEVEL"
+msgstr "Màn %d"
+
+msgid "UI_SCORE"
+msgstr "Điểm: %d"
+
+msgid "UI_SHOTS"
+msgstr "Bóng: %d"
+
+msgid "UI_COMBO"
+msgstr "COMBO x%d"
+
+msgid "UI_HARD_CHEST"
+msgstr "RƯƠNG KHÓ\n(Vật phẩm)"
+
+msgid "UI_CLOSE"
+msgstr "Đóng"
+
+msgid "UI_LANG_BTN"
+msgstr "VI"
+
+msgid "PU_BOMB"
+msgstr "Bom (%d)"
+
+msgid "PU_RAINBOW"
+msgstr "Cầu vồng (%d)"
+
+msgid "PU_FIRE"
+msgstr "Lửa (%d)"
+
+msgid "PU_LIGHTNING"
+msgstr "Sét (%d)"
+
+msgid "PU_AIM"
+msgstr "Ngắm (%d)"
+
+msgid "SHOP_TITLE"
+msgstr "CỬA HÀNG VẬT PHẨM"
+
+msgid "SHOP_BOMB_DESC"
+msgstr "Bom nổ diện rộng (Có: %d)"
+
+msgid "SHOP_RAINBOW_DESC"
+msgstr "Bóng Cầu vồng (Có: %d)"
+
+msgid "SHOP_LIGHTNING_DESC"
+msgstr "Bóng Sét quét hàng (Có: %d)"
+
+msgid "SHOP_AIM_DESC"
+msgstr "Thước ngắm 3 phản xạ (Có: %d)"
+
+msgid "SHOP_BUY"
+msgstr "Mua (%d xu)"
+
+msgid "SHOP_FREE_AD"
+msgstr "Xem quảng cáo thưởng (+60 Xu)"
+
+msgid "QUEST_TITLE"
+msgstr "NHIỆM VỤ HÀNG NGÀY"
+
+msgid "QUEST_POP_100"
+msgstr "Làm nổ 100 quả bóng"
+
+msgid "QUEST_DROP_20"
+msgstr "Thả rơi 20 bóng mồ côi"
+
+msgid "QUEST_COMBO_5"
+msgstr "Đạt chuỗi 5 combo liên tiếp"
+
+msgid "QUEST_CLAIMED"
+msgstr "Đã nhận"
+
+msgid "QUEST_CLAIM"
+msgstr "Nhận +%d"
+
+msgid "QUEST_IN_PROGRESS"
+msgstr "Chưa xong"
+
+msgid "WIN_TITLE"
+msgstr "CHIẾN THẮNG! (%d ★)"
+
+msgid "WIN_INFO"
+msgstr "Điểm: %d  |  +%d Xu"
+
+msgid "WIN_AD_X2"
+msgstr "Xem Ads nhận x2 Xu (+%d)"
+
+msgid "WIN_AD_CLAIMED"
+msgstr "Đã nhận x2 Xu!"
+
+msgid "WIN_NEXT"
+msgstr "Màn tiếp theo"
+
+msgid "LOSE_TITLE"
+msgstr "HẾT BÓNG RỒI!"
+
+msgid "LOSE_INFO"
+msgstr "Xem quảng cáo thưởng để nhận thêm 5 bóng?"
+
+msgid "LOSE_AD_EXTRA"
+msgstr "Xem Ads nhận +5 bóng"
+
+msgid "LOSE_RETRY"
+msgstr "Chơi lại màn này"
+
+msgid "END_MENU"
+msgstr "Về bản đồ chặng"
+
+msgid "UI_TIMED_BTN"
+msgstr "⏱ TÍNH GIỜ"
+
+msgid "UI_TIMED_SHORT"
+msgstr "Đấu #%d"
+
+msgid "UI_TIME"
+msgstr "Giờ: %ds"
+
+msgid "LOSE_TIME_TITLE"
+msgstr "HẾT GIỜ RỒI!"
+
+msgid "LOSE_TIME_INFO"
+msgstr "Xem quảng cáo thưởng để cộng thêm 20 giây?"
+
+msgid "LOSE_AD_TIME"
+msgstr "Xem Ads (+20 giây)"
+
+msgid "SHAPE_HEXAGON"
+msgstr "Lục giác"
+
+msgid "SHAPE_DIAMOND"
+msgstr "Hình thoi"
+
+msgid "SHAPE_STAR"
+msgstr "Ngôi sao"
+
+msgid "SHAPE_RING"
+msgstr "Vòng tròn"
+
+msgid "SHAPE_HEART"
+msgstr "Trái tim"
+
+msgid "SHAPE_CROSS"
+msgstr "Chữ thập"
+
+msgid "SHAPE_SPIRAL"
+msgstr "Xoắn ốc"
+
+msgid "SHAPE_BUTTERFLY"
+msgstr "Cánh bướm"
+
+msgid "UI_BOSS_BTN"
+msgstr "👑 LÕI BOSS"
+
+msgid "UI_BLITZ_BTN"
+msgstr "⚡ ĐUA 120s"
+
+msgid "UI_BOSS_SHORT"
+msgstr "Boss #%d"
+
+msgid "UI_BLITZ_WAVE"
+msgstr "Đợt %d"
+
+msgid "BLITZ_FINISH_TITLE"
+msgstr "HẾT 120s! (%d ĐỢT)"
+
+msgid "BLITZ_AGAIN"
+msgstr "Đua lại 120s"
+
+msgid "UI_BGM_ON"
+msgstr "Nhạc: BẬT"
+
+msgid "UI_BGM_OFF"
+msgstr "Nhạc: TẮT"
+
+msgid "UI_SND_ON"
+msgstr "Âm: BẬT"
+
+msgid "UI_SND_OFF"
+msgstr "Âm: TẮT"
+
+msgid "HUB_CLASSIC"
+msgstr "🏝 CHẾ ĐỘ CỔ ĐIỂN\nMàn %d (Bản đồ vô tận)"
+
+msgid "HUB_TIMED"
+msgstr "⏱ TÍNH THỜI GIAN\nHình khối xoay · Chặng %d"
+
+msgid "HUB_BOSS"
+msgstr "👑 LÕI BOSS\nĐổi màu tâm · Chặng %d"
+
+msgid "HUB_BLITZ"
+msgstr "⚡ ĐUA 120 GIÂY\nKỷ lục: %d"

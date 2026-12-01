@@ -1,0 +1,218 @@
+msgid ""
+msgstr ""
+"Language: en\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "APP_TITLE"
+msgstr "SkyPop: Cloud Islands"
+
+msgid "UI_COINS"
+msgstr "Coins: %d"
+
+msgid "UI_QUESTS"
+msgstr "Quests"
+
+msgid "UI_QUESTS_READY"
+msgstr "Quests (!)"
+
+msgid "UI_SHOP"
+msgstr "Shop"
+
+msgid "UI_PLAY_LEVEL"
+msgstr "▶ PLAY LEVEL %d"
+
+msgid "UI_BACK_MENU"
+msgstr "← Menu"
+
+msgid "UI_LEVEL"
+msgstr "Level %d"
+
+msgid "UI_SCORE"
+msgstr "Score: %d"
+
+msgid "UI_SHOTS"
+msgstr "Shots: %d"
+
+msgid "UI_COMBO"
+msgstr "COMBO x%d"
+
+msgid "UI_HARD_CHEST"
+msgstr "HARD CHEST\n(Power-up)"
+
+msgid "UI_CLOSE"
+msgstr "Close"
+
+msgid "UI_LANG_BTN"
+msgstr "EN"
+
+msgid "PU_BOMB"
+msgstr "Bomb (%d)"
+
+msgid "PU_RAINBOW"
+msgstr "Rainbow (%d)"
+
+msgid "PU_FIRE"
+msgstr "Fire (%d)"
+
+msgid "PU_LIGHTNING"
+msgstr "Bolt (%d)"
+
+msgid "PU_AIM"
+msgstr "Aim (%d)"
+
+msgid "SHOP_TITLE"
+msgstr "ITEM SHOP"
+
+msgid "SHOP_BOMB_DESC"
+msgstr "Blast Bomb (Owned: %d)"
+
+msgid "SHOP_RAINBOW_DESC"
+msgstr "Rainbow Orb (Owned: %d)"
+
+msgid "SHOP_LIGHTNING_DESC"
+msgstr "Lightning Bolt (Owned: %d)"
+
+msgid "SHOP_AIM_DESC"
+msgstr "3-Bounce Aim (Owned: %d)"
+
+msgid "SHOP_BUY"
+msgstr "Buy (%d)"
+
+msgid "SHOP_FREE_AD"
+msgstr "Watch Ad (+60 Coins)"
+
+msgid "QUEST_TITLE"
+msgstr "DAILY QUESTS"
+
+msgid "QUEST_POP_100"
+msgstr "Pop 100 bubbles"
+
+msgid "QUEST_DROP_20"
+msgstr "Drop 20 floating bubbles"
+
+msgid "QUEST_COMBO_5"
+msgstr "Reach a 5x combo streak"
+
+msgid "QUEST_CLAIMED"
+msgstr "Claimed"
+
+msgid "QUEST_CLAIM"
+msgstr "Claim +%d"
+
+msgid "QUEST_IN_PROGRESS"
+msgstr "In Progress"
+
+msgid "WIN_TITLE"
+msgstr "VICTORY! (%d ★)"
+
+msgid "WIN_INFO"
+msgstr "Score: %d  |  +%d Coins"
+
+msgid "WIN_AD_X2"
+msgstr "Watch Ad for 2x Coins (+%d)"
+
+msgid "WIN_AD_CLAIMED"
+msgstr "2x Coins Claimed!"
+
+msgid "WIN_NEXT"
+msgstr "Next Level"
+
+msgid "LOSE_TITLE"
+msgstr "OUT OF SHOTS!"
+
+msgid "LOSE_INFO"
+msgstr "Watch a rewarded ad for +5 extra shots?"
+
+msgid "LOSE_AD_EXTRA"
+msgstr "Watch Ad (+5 Shots)"
+
+msgid "LOSE_RETRY"
+msgstr "Retry Level"
+
+msgid "END_MENU"
+msgstr "Back to Map"
+
+msgid "UI_TIMED_BTN"
+msgstr "⏱ TIME RUSH"
+
+msgid "UI_TIMED_SHORT"
+msgstr "Rush #%d"
+
+msgid "UI_TIME"
+msgstr "Time: %ds"
+
+msgid "LOSE_TIME_TITLE"
+msgstr "TIME'S UP!"
+
+msgid "LOSE_TIME_INFO"
+msgstr "Watch a rewarded ad for +20s extra time?"
+
+msgid "LOSE_AD_TIME"
+msgstr "Watch Ad (+20s)"
+
+msgid "SHAPE_HEXAGON"
+msgstr "Hexagon"
+
+msgid "SHAPE_DIAMOND"
+msgstr "Diamond"
+
+msgid "SHAPE_STAR"
+msgstr "Star"
+
+msgid "SHAPE_RING"
+msgstr "Ring"
+
+msgid "SHAPE_HEART"
+msgstr "Heart"
+
+msgid "SHAPE_CROSS"
+msgstr "Cross"
+
+msgid "SHAPE_SPIRAL"
+msgstr "Spiral"
+
+msgid "SHAPE_BUTTERFLY"
+msgstr "Butterfly"
+
+msgid "UI_BOSS_BTN"
+msgstr "👑 BOSS CORE"
+
+msgid "UI_BLITZ_BTN"
+msgstr "⚡ BLITZ 120s"
+
+msgid "UI_BOSS_SHORT"
+msgstr "Boss #%d"
+
+msgid "UI_BLITZ_WAVE"
+msgstr "Wave %d"
+
+msgid "BLITZ_FINISH_TITLE"
+msgstr "BLITZ DONE! (%d WAVES)"
+
+msgid "BLITZ_AGAIN"
+msgstr "Play Blitz Again"
+
+msgid "UI_BGM_ON"
+msgstr "BGM: ON"
+
+msgid "UI_BGM_OFF"
+msgstr "BGM: OFF"
+
+msgid "UI_SND_ON"
+msgstr "SFX: ON"
+
+msgid "UI_SND_OFF"
+msgstr "SFX: OFF"
+
+msgid "HUB_CLASSIC"
+msgstr "🏝 CLASSIC MODE\nLevel %d (Endless Map)"
+
+msgid "HUB_TIMED"
+msgstr "⏱ TIME RUSH\nRotating Shapes · Stage %d"
+
+msgid "HUB_BOSS"
+msgstr "👑 BOSS CORE\nChameleon Core · Stage %d"
+
+msgid "HUB_BLITZ"
+msgstr "⚡ BLITZ 120s\nHigh Score: %d"

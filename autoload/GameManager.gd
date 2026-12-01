@@ -1,0 +1,161 @@
+extends Node
+
+var play_mode: String = "CLASSIC"
+var timed_stage_id: int = 1
+var boss_stage_id: int = 1
+var current_level_id: int = 1
+var current_level_config: LevelConfig = null
+
+func get_safe_top_inset() -> float:
+	var safe: Rect2i = DisplayServer.get_display_safe_area()
+	var win_size: Vector2i = DisplayServer.window_get_size()
+	if win_size.y <= 0:
+		return 48.0
+	var scale_y: float = 1920.0 / float(win_size.y)
+	return maxf(44.0, float(safe.position.y) * scale_y)
+
+func get_biome_config(biome_id: String) -> BiomeConfig:
+	var cfg := BiomeConfig.new()
+	cfg.biome_id = biome_id
+	if biome_id == "sunset_bay":
+		cfg.sky_top = Color("#7C2D12")
+		cfg.sky_mid = Color("#F97316")
+		cfg.sky_bottom = Color("#FDE68A")
+	return cfg
+
+func get_shop_powerups() -> Array[PowerUpConfig]:
+	var defs: Array = [
+		["bomb", "SHOP_BOMB_DESC", "PU_BOMB", 100, Color("#1E293B"), Color("#94A3B8")],
+		["rainbow", "SHOP_RAINBOW_DESC", "PU_RAINBOW", 120, Color("#7C3AED"), Color("#C4B5FD")],
+		["lightning", "SHOP_LIGHTNING_DESC", "PU_LIGHTNING", 130, Color("#0284C7"), Color("#7DD3FC")],
+		["aim_line", "SHOP_AIM_DESC", "PU_AIM", 80, Color("#059669"), Color("#6EE7B7")],
+	]
+	var out: Array[PowerUpConfig] = []
+	for d in defs:
+		var res := PowerUpConfig.new()
+		res.id = str(d[0])
+		res.shop_desc_key = str(d[1])
+		res.hud_key = str(d[2])
+		res.coin_cost = int(d[3])
+		res.bg_color = d[4]
+		res.border_color = d[5]
+		out.append(res)
+	return out
+
+func build_classic_level(level_id: int) -> LevelConfig:
+	var lv: int = maxi(1, level_id)
+	var cfg := LevelConfig.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = lv * 9157 + 421
+	var all_cols: Array[String] = ["RED", "BLUE", "GREEN", "YELLOW", "PURPLE", "PINK"]
+	var col_count: int = 4 if lv <= 4 else (5 if lv <= 14 else 6)
+	var avail := PackedStringArray(all_cols.slice(0, col_count))
+	var is_hard: bool = (lv % 5 == 0)
+	var rows_count: int = mini(9, 4 + (lv / 3) + (1 if is_hard else 0))
+	var grid_rows: Array = []
+	var pattern: int = rng.randi_range(0, 2)
+
+	for r in range(rows_count):
+		var cols: int = HexGrid.max_cols(r)
+		var row_arr: Array[String] = []
+		for c in range(cols):
+			if lv >= 3 and r >= rows_count - 2 and ((c + r) % 4 == 0) and rng.randf() < 0.35:
+				row_arr.append(".")
+				continue
+			var color: String = avail[(r + c / 2 + lv) % avail.size()] if pattern == 0 else avail[rng.randi_range(0, avail.size() - 1)]
+			if is_hard and r == rows_count - 1 and (c == 2 or c == cols - 3):
+				row_arr.append("STONE")
+			elif lv >= 6 and r >= 2 and rng.randf() < (0.12 if is_hard else 0.06):
+				row_arr.append("ICE_" + color)
+			elif lv >= 9 and r >= 3 and rng.randf() < 0.05:
+				row_arr.append("LOCK_" + color)
+			else:
+				row_arr.append(color)
+		grid_rows.append(row_arr)
+
+	var rewards: Array[String] = ["bomb", "rainbow", "lightning", "fire"]
+	cfg.level_id = lv
+	cfg.mode = "CLASSIC"
+	cfg.biome_id = "sky_islands" if (((lv - 1) / 5) % 2 == 0) else "sunset_bay"
+	cfg.is_hard = is_hard
+	cfg.shots_limit = 22 + mini(8, lv / 4) + (4 if is_hard else 0)
+	cfg.star_thresholds = PackedInt32Array([1000 + lv * 180, 2200 + lv * 260, 3600 + lv * 340])
+	cfg.available_colors = avail
+	cfg.grid_rows = grid_rows
+	cfg.chest_reward = rewards[(lv / 5) % rewards.size()] if is_hard else ""
+	return cfg
+
+func start_level(level_id: int) -> void:
+	play_mode = "CLASSIC"
+	current_level_id = maxi(1, level_id)
+	current_level_config = build_classic_level(current_level_id)
+	CrashlyticsManager.set_gameplay_context(play_mode, current_level_config.level_id if current_level_config != null else 1)
+	AdManager.on_level_started()
+	get_tree().change_scene_to_file("res://scenes/gameplay/GameScene.tscn")
+
+func start_timed_mode(stage_id: int = 1) -> void:
+	play_mode = "TIMED"
+	timed_stage_id = maxi(1, stage_id)
+	var cfg := LevelConfig.new()
+	cfg.level_id = timed_stage_id
+	cfg.mode = "TIMED"
+	cfg.shape_name = ShapeGenerator.get_shape_for_stage(timed_stage_id)
+	cfg.spin_mode = ShapeGenerator.get_spin_mode_for_stage(timed_stage_id)
+	cfg.time_limit = maxf(48.0, 90.0 - float(mini(timed_stage_id - 1, 10)) * 3.5)
+	cfg.spin_speed = minf(0.46, 0.15 + float(timed_stage_id - 1) * 0.025)
+	cfg.biome_id = "sky_islands" if (timed_stage_id % 2 == 1) else "sunset_bay"
+	cfg.star_thresholds = PackedInt32Array([1800 + timed_stage_id * 150, 3200 + timed_stage_id * 220, 4800 + timed_stage_id * 300])
+	if timed_stage_id <= 2:
+		cfg.available_colors = PackedStringArray(["GREEN", "YELLOW", "PURPLE"])
+	elif timed_stage_id <= 5:
+		cfg.available_colors = PackedStringArray(["GREEN", "YELLOW", "PURPLE", "BLUE"])
+	elif timed_stage_id <= 9:
+		cfg.available_colors = PackedStringArray(["RED", "BLUE", "GREEN", "YELLOW", "PURPLE"])
+	else:
+		cfg.available_colors = PackedStringArray(["RED", "BLUE", "GREEN", "YELLOW", "PURPLE", "PINK"])
+	current_level_config = cfg
+	CrashlyticsManager.set_gameplay_context(play_mode, current_level_config.level_id if current_level_config != null else 1)
+	AdManager.on_level_started()
+	get_tree().change_scene_to_file("res://scenes/gameplay/GameScene.tscn")
+
+func start_boss_mode(stage_id: int = 1) -> void:
+	play_mode = "BOSS"
+	boss_stage_id = maxi(1, stage_id)
+	var cfg := LevelConfig.new()
+	cfg.level_id = boss_stage_id
+	cfg.mode = "BOSS"
+	cfg.shape_name = ShapeGenerator.get_shape_for_stage(boss_stage_id + 1)
+	cfg.spin_mode = "TORQUE"
+	cfg.time_limit = 110.0
+	cfg.spin_speed = 0.12
+	cfg.boss_shift_interval = maxf(7.0, 12.0 - float(boss_stage_id - 1) * 0.6)
+	cfg.biome_id = "sunset_bay"
+	cfg.star_thresholds = PackedInt32Array([2400, 4200, 6000])
+	cfg.available_colors = PackedStringArray(["RED", "BLUE", "GREEN", "YELLOW", "PURPLE"])
+	current_level_config = cfg
+	CrashlyticsManager.set_gameplay_context(play_mode, current_level_config.level_id if current_level_config != null else 1)
+	AdManager.on_level_started()
+	get_tree().change_scene_to_file("res://scenes/gameplay/GameScene.tscn")
+
+func start_blitz_mode() -> void:
+	play_mode = "BLITZ"
+	var cfg := LevelConfig.new()
+	cfg.level_id = 1
+	cfg.mode = "BLITZ"
+	cfg.shape_name = "HEXAGON"
+	cfg.spin_mode = "TORQUE"
+	cfg.time_limit = 120.0
+	cfg.spin_speed = 0.18
+	cfg.biome_id = "sky_islands"
+	cfg.star_thresholds = PackedInt32Array([3500, 7000, 12000])
+	cfg.available_colors = PackedStringArray(["RED", "BLUE", "GREEN", "YELLOW"])
+	current_level_config = cfg
+	CrashlyticsManager.set_gameplay_context(play_mode, current_level_config.level_id if current_level_config != null else 1)
+	AdManager.on_level_started()
+	get_tree().change_scene_to_file("res://scenes/gameplay/GameScene.tscn")
+
+func go_to_mode_hub() -> void:
+	get_tree().change_scene_to_file("res://scenes/main_menu/ModeHub.tscn")
+
+func go_to_level_map() -> void:
+	get_tree().change_scene_to_file("res://scenes/main_menu/MainMenu.tscn")

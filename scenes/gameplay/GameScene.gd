@@ -1,0 +1,1115 @@
+extends Node2D
+
+var layout: ViewportAdapter = null
+var pod_center: Vector2 = Vector2(540.0, 1522.0)
+var shooter_pos: Vector2 = Vector2(540.0, 1488.0)
+var next_pos: Vector2 = Vector2(540.0, 1564.0)
+var queue_pos: Vector2 = Vector2(768.0, 1522.0)
+
+const LAUNCH_SPEED: float = 1780.0
+const IC_BACK: Texture2D = preload("res://assets/ui/ic_back.svg")
+const IC_BGM_ON: Texture2D = preload("res://assets/ui/ic_bgm_on.svg")
+const IC_BGM_OFF: Texture2D = preload("res://assets/ui/ic_bgm_off.svg")
+const IC_SND_ON: Texture2D = preload("res://assets/ui/ic_sound_on.svg")
+const IC_SND_OFF: Texture2D = preload("res://assets/ui/ic_sound_off.svg")
+const IC_AIM: Texture2D = preload("res://assets/ui/ic_aim.svg")
+
+const BUBBLE_BOMB_TEX: Texture2D = preload("res://assets/sprites/bubble_bomb.png")
+const BUBBLE_RAINBOW_TEX: Texture2D = preload("res://assets/sprites/bubble_rainbow.png")
+const BUBBLE_FIRE_TEX: Texture2D = preload("res://assets/sprites/bubble_fire.png")
+const BUBBLE_LIGHTNING_TEX: Texture2D = preload("res://assets/sprites/bubble_lightning.png")
+const LAUNCHER_POD_TEX: Texture2D = preload("res://assets/sprites/launcher_pod.png")
+const GLOW_TEX: Texture2D = preload("res://assets/sprites/glow_soft.png")
+const SPARKLE_TEX: Texture2D = preload("res://assets/sprites/sparkle_star.png")
+const STAR_TEX: Texture2D = preload("res://assets/sprites/star_gold.png")
+
+const LIGHTNING_SHADER: Shader = preload("res://shaders/lightning_glow.gdshader")
+
+var grid: HexGrid = HexGrid.new()
+var combo: ComboSystem = ComboSystem.new()
+var powerup_registry: PowerUpRegistry = PowerUpRegistry.new()
+var _temp_burn_cells: Array[Vector2i] = []
+var level_cfg: LevelConfig = null
+var available_colors: Array[String] = ["RED", "BLUE", "GREEN", "YELLOW"]
+var game_mode: String = "CLASSIC"
+var is_shape_mode: bool = false
+var time_left: float = 90.0
+var base_spin_speed: float = 0.0
+var angular_velocity: float = 0.0
+var spin_mode: String = "STEADY"
+var shape_name: String = ""
+var blitz_wave: int = 1
+var boss_shift_timer: float = 10.0
+var boss_shift_interval: float = 10.0
+var shots_left: int = 24
+var score: int = 0
+var star_thresholds: PackedInt32Array = PackedInt32Array([1000, 2200, 3500])
+var aim_line_active: bool = false
+var current_color: String = "BLUE"
+var next_color: String = "RED"
+var queued_color: String = "GREEN"
+var armed_special: String = ""
+
+var _is_aiming: bool = false
+var _is_swapping: bool = false
+var _aim_dir: Vector2 = Vector2.UP
+var _aim_points: PackedVector2Array = PackedVector2Array()
+var _aim_target_world: Vector2 = Vector2.ZERO
+var _has_aim_target: bool = false
+var _flying_bubble: Bubble = null
+var _flying_vel: Vector2 = Vector2.ZERO
+var _flight_trail: Array[Dictionary] = []
+var _trail_timer: float = 0.0
+var _game_over: bool = false
+var _elapsed_time: float = 0.0
+var _visual_time: float = 0.0
+var _pod_recoil: float = 0.0
+var _muzzle_flash: float = 0.0
+var _shake_intensity: float = 0.0
+var _badge_labels: Dictionary = {}
+var _pod_canvas: Node2D = null
+var _aim_canvas: Node2D = null
+
+# Cached Node References
+@onready var bubble_pool: BubblePool = $BubblePool
+@onready var board_pivot: Node2D = $BoardPivot
+@onready var fx_layer: Node2D = $FxLayer
+@onready var current_bubble_preview: Bubble = $ShooterLayer/CurrentPreview
+@onready var next_bubble_preview: Bubble = $ShooterLayer/NextPreview
+@onready var queue_bubble_preview: Bubble = $ShooterLayer/QueuePreview
+@onready var top_bar: Control = $HudLayer/TopBar
+@onready var btn_back: Button = $HudLayer/TopBar/BtnBack
+@onready var level_label: Label = $HudLayer/TopBar/LevelLabel
+@onready var score_label: Label = $HudLayer/TopBar/ScoreLabel
+@onready var shots_label: Label = $HudLayer/TopBar/ShotsLabel
+@onready var btn_bgm: Button = $HudLayer/TopBar/BtnBgm
+@onready var btn_sound: Button = $HudLayer/TopBar/BtnSound
+@onready var combo_label: Label = $HudLayer/ComboLabel
+@onready var bottom_dock: PanelContainer = $HudLayer/BottomDock
+@onready var bottom_panel: HBoxContainer = $HudLayer/BottomDock/BottomPowerups
+@onready var btn_bomb: Button = $HudLayer/BottomDock/BottomPowerups/BtnBomb
+@onready var btn_rainbow: Button = $HudLayer/BottomDock/BottomPowerups/BtnRainbow
+@onready var btn_fire: Button = $HudLayer/BottomDock/BottomPowerups/BtnFire
+@onready var btn_lightning: Button = $HudLayer/BottomDock/BottomPowerups/BtnLightning
+@onready var btn_aim: Button = $HudLayer/BottomDock/BottomPowerups/BtnAim
+@onready var popup_layer: CanvasLayer = $PopupLayer
+
+func _ready() -> void:
+	AdManager.show_banner()
+	EventBus.banner_height_changed.connect(_adjust_for_banner)
+	EventBus.settings_changed.connect(_refresh_audio_buttons)
+	EventBus.inventory_updated.connect(_refresh_powerup_buttons)
+	get_viewport().size_changed.connect(_apply_adaptive_layout)
+
+	# Dedicated Z-ordered drawing layers above GameplayBackdrop
+	board_pivot.z_index = 1
+	_pod_canvas = Node2D.new()
+	_pod_canvas.z_index = 2
+	_pod_canvas.draw.connect(_draw_pod_and_trail)
+	add_child(_pod_canvas)
+
+	_aim_canvas = Node2D.new()
+	_aim_canvas.z_index = 4
+	_aim_canvas.draw.connect(_draw_aim_and_flash)
+	add_child(_aim_canvas)
+
+	_apply_ui_theme()
+	_apply_adaptive_layout()
+	_load_current_level()
+	_apply_adaptive_layout()
+	_refresh_hud()
+
+func _attach_badge(btn: Button, key: String) -> void:
+	var badge := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color("#0F172A")
+	sb.border_color = Color("#7DD3FC")
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(16)
+	sb.content_margin_left = 8
+	sb.content_margin_right = 8
+	sb.content_margin_top = 2
+	sb.content_margin_bottom = 2
+	badge.add_theme_stylebox_override("panel", sb)
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	badge.offset_left = -38.0
+	badge.offset_top = -34.0
+	badge.offset_right = 4.0
+	badge.offset_bottom = 4.0
+
+	var lbl := Label.new()
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.add_theme_font_size_override("font_size", 20)
+	UiTheme.style_label(lbl, Color("#FEF08A"))
+	badge.add_child(lbl)
+	btn.add_child(badge)
+	_badge_labels[key] = lbl
+
+func _apply_ui_theme() -> void:
+	UiTheme.style_button(btn_back, Color("#1E293B"), Color("#94A3B8"), 18)
+	UiTheme.style_label(level_label, Color("#FEF08A"))
+	UiTheme.style_label(score_label, Color("#FFFFFF"))
+	UiTheme.style_label(shots_label, Color("#7DD3FC"))
+	UiTheme.style_label(combo_label, Color("#FDE047"))
+	UiTheme.style_frosted_dock(bottom_dock)
+
+	UiTheme.style_booster_orb(btn_bomb, Color("#121D35"), Color("#7DD3FC"), Color(0.22, 0.74, 0.98, 0.45))
+	UiTheme.style_booster_orb(btn_rainbow, Color("#2E1065"), Color("#F9A8D4"), Color(0.92, 0.42, 0.92, 0.45))
+	UiTheme.style_booster_orb(btn_fire, Color("#431407"), Color("#FDBA74"), Color(0.98, 0.52, 0.16, 0.48))
+	UiTheme.style_booster_orb(btn_lightning, Color("#172554"), Color("#FEF08A"), Color(0.98, 0.86, 0.25, 0.48))
+	UiTheme.style_booster_orb(btn_aim, Color("#064E3B"), Color("#6EE7B7"), Color(0.20, 0.88, 0.62, 0.45))
+	for st_name: String in ["normal", "hover", "pressed", "disabled"]:
+		var sb_aim := btn_aim.get_theme_stylebox(st_name) as StyleBoxFlat
+		if sb_aim != null:
+			sb_aim.content_margin_left = 18
+			sb_aim.content_margin_right = 18
+			sb_aim.content_margin_top = 18
+			sb_aim.content_margin_bottom = 18
+
+	btn_back.icon = IC_BACK
+	btn_back.expand_icon = true
+	btn_bgm.expand_icon = true
+	btn_sound.expand_icon = true
+
+	var booster_defs: Array = [
+		[btn_bomb, BUBBLE_BOMB_TEX, "bomb"],
+		[btn_rainbow, BUBBLE_RAINBOW_TEX, "rainbow"],
+		[btn_fire, BUBBLE_FIRE_TEX, "fire"],
+		[btn_lightning, BUBBLE_LIGHTNING_TEX, "lightning"],
+		[btn_aim, IC_AIM, "aim_line"],
+	]
+	for item: Array in booster_defs:
+		var b: Button = item[0] as Button
+		b.text = ""
+		b.icon = item[1] as Texture2D
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.expand_icon = true
+		b.pivot_offset = Vector2(57.0, 57.0)
+		_attach_badge(b, str(item[2]))
+
+func _adjust_for_banner(_banner_h: int) -> void:
+	_apply_adaptive_layout()
+
+func _apply_adaptive_layout() -> void:
+	layout = ViewportAdapter.compute(
+		get_viewport_rect().size,
+		DisplayServer.get_display_safe_area(),
+		DisplayServer.window_get_size(),
+		AdManager.get_banner_safe_height()
+	)
+	top_bar.offset_top = layout.safe_top
+	top_bar.offset_bottom = layout.safe_top + 92.0
+	top_bar.offset_left = layout.content_margin_x * 0.5
+	top_bar.offset_right = -layout.content_margin_x * 0.5
+
+	var pad_bot: float = layout.safe_bottom + float(AdManager.get_banner_safe_height()) + 18.0
+	var dock_h: float = 142.0
+	var dock_w: float = minf(740.0, layout.viewport_size.x - 40.0)
+	var dock_margin: float = (layout.viewport_size.x - dock_w) * 0.5
+	bottom_dock.offset_bottom = -pad_bot
+	bottom_dock.offset_top = -pad_bot - dock_h
+	bottom_dock.offset_left = dock_margin
+	bottom_dock.offset_right = -dock_margin
+
+	# Position metallic dual-bubble launcher pod cleanly right above the frosted booster dock
+	var dock_top_y: float = layout.viewport_size.y - pad_bot - dock_h
+	var pod_y: float = minf(layout.shooter_pos.y + 8.0, dock_top_y - 122.0)
+	pod_center = Vector2(layout.center_x, pod_y)
+	shooter_pos = pod_center + Vector2(0.0, -34.0)
+	next_pos = pod_center + Vector2(0.0, 42.0)
+	queue_pos = pod_center + Vector2(228.0, 0.0)
+
+	if is_shape_mode:
+		board_pivot.position = layout.shape_center
+	else:
+		grid.local_origin = Vector2(layout.grid_origin_x, layout.top_wall)
+		for cell: Vector2i in grid.cells.keys():
+			var b: Bubble = grid.cells[cell] as Bubble
+			b.position = grid.cell_to_local(cell)
+	_update_shooter_previews()
+	_redraw_overlays()
+
+func _load_current_level() -> void:
+	level_cfg = GameManager.current_level_config
+	if level_cfg == null:
+		level_cfg = GameManager.build_classic_level(GameManager.current_level_id)
+		GameManager.current_level_config = level_cfg
+
+	game_mode = level_cfg.mode
+	is_shape_mode = game_mode in ["TIMED", "BOSS", "BLITZ"]
+	star_thresholds = level_cfg.star_thresholds
+	available_colors.clear()
+	for c: String in level_cfg.available_colors:
+		available_colors.append(c)
+
+	if is_shape_mode:
+		grid.anchor_mode = "CORE"
+		grid.core_cell = ShapeGenerator.CENTER_CELL
+		board_pivot.position = layout.shape_center
+		board_pivot.rotation = 0.0
+		grid.local_origin = Vector2.ZERO
+		grid.local_origin = -grid.cell_to_local(ShapeGenerator.CENTER_CELL)
+		time_left = level_cfg.time_limit
+		base_spin_speed = level_cfg.spin_speed
+		angular_velocity = base_spin_speed
+		spin_mode = level_cfg.spin_mode
+		boss_shift_interval = level_cfg.boss_shift_interval
+		boss_shift_timer = boss_shift_interval
+		shots_left = 999
+		blitz_wave = 1
+		var stage_seed: int = GameManager.timed_stage_id if game_mode == "TIMED" else GameManager.boss_stage_id
+		_spawn_shape_wave(level_cfg.shape_name, stage_seed)
+	else:
+		grid.anchor_mode = "TOP"
+		board_pivot.position = Vector2.ZERO
+		board_pivot.rotation = 0.0
+		grid.local_origin = Vector2(layout.grid_origin_x, layout.top_wall)
+		shots_left = level_cfg.shots_limit
+		for r: int in range(level_cfg.grid_rows.size()):
+			var row_arr: Array = level_cfg.grid_rows[r]
+			for c: int in range(mini(row_arr.size(), HexGrid.max_cols(r))):
+				var token: String = str(row_arr[c])
+				if token.is_empty() or token == ".":
+					continue
+				var obs: String = ""
+				var col: String = token
+				if token == "STONE":
+					obs = "STONE"
+				elif token.begins_with("ICE_"):
+					obs = "ICE"
+					col = token.substr(4)
+				elif token.begins_with("LOCK_"):
+					obs = "LOCKED"
+					col = token.substr(5)
+				var nb: Bubble = _spawn_grid_bubble(Vector2i(c, r), col, obs)
+				# Staggered pop-in cascade when level starts
+				nb.scale = Vector2(0.01, 0.01)
+				var tw: Tween = create_tween()
+				tw.tween_property(nb, "scale", Vector2.ONE, 0.24).set_delay(float(r) * 0.032 + float(c) * 0.010).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+	current_color = _pick_next_color()
+	next_color = _pick_next_color()
+	queued_color = _pick_next_color()
+	_update_shooter_previews()
+
+func _spawn_shape_wave(p_shape: String, stage_seed: int) -> void:
+	for b: Bubble in grid.cells.values():
+		bubble_pool.release(b)
+	grid.cells.clear()
+	shape_name = p_shape
+	var items: Array[Dictionary] = ShapeGenerator.generate_shape_cells(shape_name, available_colors, stage_seed)
+	var idx: int = 0
+	for item: Dictionary in items:
+		var col: String = str(item["color"])
+		var obs: String = str(item["obstacle"])
+		if obs == "CORE" and game_mode == "BOSS":
+			col = available_colors[randi() % available_colors.size()]
+		var nb: Bubble = _spawn_grid_bubble(item["cell"] as Vector2i, col, obs)
+		nb.scale = Vector2(0.01, 0.01)
+		var tw: Tween = create_tween()
+		tw.tween_property(nb, "scale", Vector2.ONE, 0.22).set_delay(float(idx) * 0.008).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		idx += 1
+
+func _spawn_grid_bubble(cell: Vector2i, col: String, obs: String = "") -> Bubble:
+	var b: Bubble = bubble_pool.acquire(board_pivot)
+	b.position = grid.cell_to_local(cell)
+	b.grid_cell = cell
+	b.setup(col, obs, "")
+	grid.cells[cell] = b
+	return b
+
+func _pick_next_color() -> String:
+	var rem: Array[String] = grid.get_remaining_colors()
+	if rem.is_empty():
+		return available_colors[randi() % available_colors.size()]
+	return rem[randi() % rem.size()]
+
+func _update_shooter_previews() -> void:
+	current_bubble_preview.position = shooter_pos
+	next_bubble_preview.position = next_pos
+	queue_bubble_preview.position = queue_pos
+	current_bubble_preview.setup(current_color, "", armed_special)
+	next_bubble_preview.setup(next_color, "", "")
+	queue_bubble_preview.setup(queued_color, "", "")
+	current_bubble_preview.scale = Vector2(0.94, 0.94)
+	next_bubble_preview.scale = Vector2(0.76, 0.76)
+	queue_bubble_preview.scale = Vector2(0.72, 0.72)
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _game_over or _flying_bubble != null or _is_swapping:
+		return
+	if event is InputEventScreenTouch:
+		var touch: InputEventScreenTouch = event as InputEventScreenTouch
+		if touch.pressed:
+			# Tap anywhere on the circular launcher pod to swap top & bottom bubbles
+			if touch.position.distance_to(pod_center) < 104.0:
+				_swap_bubbles()
+				return
+			if touch.position.y < pod_center.y - 36.0 and touch.position.y > layout.top_wall - 40.0:
+				_is_aiming = true
+				_update_aim(touch.position)
+		elif _is_aiming:
+			_is_aiming = false
+			_fire_bubble()
+	elif event is InputEventScreenDrag and _is_aiming:
+		var drag: InputEventScreenDrag = event as InputEventScreenDrag
+		_update_aim(drag.position)
+
+func _update_aim(target_pos: Vector2) -> void:
+	var dir: Vector2 = (target_pos - shooter_pos).normalized()
+	if dir.y > -0.21:
+		dir.y = -0.21
+		dir = dir.normalized()
+	_aim_dir = dir
+	var bounces: int = 3 if aim_line_active else 1
+	_aim_points = AimCalculator.compute_trajectory(shooter_pos, _aim_dir, grid, board_pivot, layout.left_wall, layout.right_wall, layout.top_wall, bounces)
+	if _aim_points.size() >= 2:
+		var end_world: Vector2 = _aim_points[_aim_points.size() - 1]
+		var snap_cell: Vector2i = grid.find_nearest_empty_cell(board_pivot.to_local(end_world))
+		_aim_target_world = board_pivot.to_global(grid.cell_to_local(snap_cell))
+		_has_aim_target = true
+	else:
+		_has_aim_target = false
+	_redraw_overlays()
+
+func _swap_bubbles() -> void:
+	if not armed_special.is_empty() or _is_swapping:
+		return
+	_is_swapping = true
+	EventBus.sfx_requested.emit("swap", 1.0)
+	var radius: float = 38.0
+	var tw: Tween = create_tween()
+	tw.tween_method(func(t: float) -> void:
+		var ang_top: float = -PI * 0.5 + t * PI
+		var ang_bot: float = PI * 0.5 + t * PI
+		current_bubble_preview.position = pod_center + Vector2(cos(ang_top) * radius * 0.85, sin(ang_top) * radius + 4.0)
+		next_bubble_preview.position = pod_center + Vector2(cos(ang_bot) * radius * 0.85, sin(ang_bot) * radius + 4.0)
+		var sc_a: float = lerpf(0.94, 0.76, t)
+		var sc_b: float = lerpf(0.76, 0.94, t)
+		current_bubble_preview.scale = Vector2(sc_a, sc_a)
+		next_bubble_preview.scale = Vector2(sc_b, sc_b)
+	, 0.0, 1.0, 0.16).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_callback(func() -> void:
+		var tmp: String = current_color
+		current_color = next_color
+		next_color = tmp
+		_is_swapping = false
+		_update_shooter_previews()
+	)
+
+func _fire_bubble() -> void:
+	_aim_points.clear()
+	_has_aim_target = false
+	_redraw_overlays()
+	if not is_shape_mode and shots_left <= 0:
+		return
+	if not is_shape_mode:
+		shots_left -= 1
+	EventBus.sfx_requested.emit("shoot", 1.0)
+	_pod_recoil = 1.0
+	_muzzle_flash = 1.0
+
+	_flying_bubble = bubble_pool.acquire(self)
+	_flying_bubble.position = shooter_pos
+	_flying_bubble.setup(current_color, "", armed_special)
+	_flying_bubble.scale = Vector2(0.86, 1.14)
+	var tw_fly: Tween = create_tween()
+	tw_fly.tween_property(_flying_bubble, "scale", Vector2.ONE, 0.08).set_trans(Tween.TRANS_SINE)
+
+	_flying_vel = _aim_dir * LAUNCH_SPEED
+	armed_special = ""
+	current_color = next_color
+	next_color = queued_color
+	queued_color = _pick_next_color()
+	_update_shooter_previews()
+
+	# Smooth reload slide + pop-in animation on the launcher pod
+	current_bubble_preview.position = next_pos
+	next_bubble_preview.position = queue_pos
+	queue_bubble_preview.scale = Vector2(0.1, 0.1)
+	var tw_rel: Tween = create_tween()
+	tw_rel.set_parallel(true)
+	tw_rel.tween_property(current_bubble_preview, "position", shooter_pos, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw_rel.tween_property(next_bubble_preview, "position", next_pos, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw_rel.tween_property(queue_bubble_preview, "scale", Vector2(0.72, 0.72), 0.20).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+	_refresh_hud()
+
+func _trigger_shake(amount: float) -> void:
+	_shake_intensity = maxf(_shake_intensity, amount)
+
+func _spawn_floating_text(world_pos: Vector2, text: String, col: Color = Color("#FEF08A"), font_size: int = 38) -> void:
+	var ft := FloatingText.new()
+	ft.position = world_pos
+	fx_layer.add_child(ft)
+	ft.setup(text, col, font_size)
+
+func _ripple_neighbors(center_cell: Vector2i, impact_world: Vector2) -> void:
+	for cell: Vector2i in grid.cells.keys():
+		if cell == center_cell:
+			continue
+		var dist_hex: int = HexGrid.hex_distance(center_cell, cell)
+		if dist_hex <= 2:
+			var nb: Bubble = grid.cells[cell] as Bubble
+			var nb_world: Vector2 = board_pivot.to_global(nb.position)
+			var push: Vector2 = nb_world - impact_world
+			if push.length_squared() > 1.0:
+				nb.play_ripple(push, 10.5 if dist_hex == 1 else 5.0)
+
+func _process(delta: float) -> void:
+	_visual_time += delta
+
+	# Smooth pod recoil & muzzle flash decay
+	if _pod_recoil > 0.0:
+		_pod_recoil = maxf(0.0, _pod_recoil - delta * 6.5)
+	if _muzzle_flash > 0.0:
+		_muzzle_flash = maxf(0.0, _muzzle_flash - delta * 5.2)
+
+	# Smooth camera screen shake
+	if _shake_intensity > 0.2:
+		_shake_intensity = lerpf(_shake_intensity, 0.0, clampf(delta * 14.0, 0.0, 1.0))
+		position = Vector2(randf_range(-_shake_intensity, _shake_intensity), randf_range(-_shake_intensity, _shake_intensity))
+	elif position != Vector2.ZERO:
+		position = Vector2.ZERO
+
+	# Update flight trail particles
+	var i: int = _flight_trail.size() - 1
+	while i >= 0:
+		_flight_trail[i]["life"] = float(_flight_trail[i]["life"]) - delta
+		if float(_flight_trail[i]["life"]) <= 0.0:
+			_flight_trail.remove_at(i)
+		i -= 1
+
+	# Pulse armed booster button subtly
+	for pair: Array in [[btn_bomb, "BOMB"], [btn_rainbow, "RAINBOW"], [btn_fire, "FIRE"], [btn_lightning, "LIGHTNING"]]:
+		var btn: Button = pair[0] as Button
+		if armed_special == str(pair[1]):
+			var s: float = 1.06 + 0.06 * sin(_visual_time * 7.0)
+			btn.scale = Vector2(s, s)
+		else:
+			btn.scale = btn.scale.lerp(Vector2.ONE, clampf(delta * 10.0, 0.0, 1.0))
+
+	if not _game_over and is_shape_mode:
+		_elapsed_time += delta
+		if spin_mode == "PENDULUM":
+			board_pivot.rotation = sin(_elapsed_time * 1.1) * 0.65
+		else:
+			angular_velocity = lerpf(angular_velocity, base_spin_speed, delta * 1.6)
+			board_pivot.rotation += angular_velocity * delta
+
+		if game_mode == "BOSS":
+			boss_shift_timer -= delta
+			if boss_shift_timer <= 0.0:
+				boss_shift_timer = boss_shift_interval
+				_trigger_boss_core_shift()
+
+		time_left = maxf(0.0, time_left - delta)
+		shots_label.text = tr("UI_TIME") % int(ceilf(time_left))
+		if _is_aiming:
+			var bounces: int = 3 if aim_line_active else 1
+			_aim_points = AimCalculator.compute_trajectory(shooter_pos, _aim_dir, grid, board_pivot, layout.left_wall, layout.right_wall, layout.top_wall, bounces)
+			if _aim_points.size() >= 2:
+				var end_world: Vector2 = _aim_points[_aim_points.size() - 1]
+				var snap_cell: Vector2i = grid.find_nearest_empty_cell(board_pivot.to_local(end_world))
+				_aim_target_world = board_pivot.to_global(grid.cell_to_local(snap_cell))
+				_has_aim_target = true
+		if time_left <= 0.0 and _flying_bubble == null:
+			_game_over = true
+			if game_mode == "BLITZ":
+				SaveManager.record_blitz_score(score)
+				var stars: int = 3 if score >= star_thresholds[2] else (2 if score >= star_thresholds[1] else 1)
+				var coins: int = 40 + blitz_wave * 15
+				SaveManager.add_coins(coins)
+				EventBus.sfx_requested.emit("win", 1.0)
+				_show_end_popup(true, stars, coins)
+			else:
+				EventBus.sfx_requested.emit("lose", 1.0)
+				_show_end_popup(false, 0, 0)
+			return
+
+	_redraw_overlays()
+
+	if _flying_bubble == null:
+		return
+
+	# Spawn glossy flight trail particles behind moving bubble
+	_trail_timer += delta
+	if _trail_timer >= 0.016:
+		_trail_timer = 0.0
+		var tc: Color = _flying_bubble.get_fx_color()
+		if _flying_bubble.special_type == "RAINBOW":
+			tc = Color.from_hsv(fmod(_visual_time * 2.4, 1.0), 0.85, 1.0)
+		_flight_trail.append({
+			"pos": _flying_bubble.position + Vector2(randf_range(-8.0, 8.0), randf_range(-8.0, 8.0)),
+			"color": tc,
+			"life": 0.24,
+			"max_life": 0.24,
+			"rad": 22.0 if _flying_bubble.special_type == "FIRE" else 14.0,
+		})
+
+	var pos: Vector2 = _flying_bubble.position + _flying_vel * delta
+	if pos.x <= layout.left_wall:
+		pos.x = layout.left_wall
+		_flying_vel.x = absf(_flying_vel.x)
+		EventBus.sfx_requested.emit("bounce", 1.0)
+	elif pos.x >= layout.right_wall:
+		pos.x = layout.right_wall
+		_flying_vel.x = -absf(_flying_vel.x)
+		EventBus.sfx_requested.emit("bounce", 1.0)
+	_flying_bubble.position = pos
+
+	if _flying_bubble.special_type == "FIRE":
+		_temp_burn_cells.clear()
+		for cell: Vector2i in grid.cells.keys():
+			var gb: Bubble = grid.cells[cell] as Bubble
+			if gb.obstacle_type == "CORE":
+				continue
+			var cw: Vector2 = board_pivot.to_global(grid.cell_to_local(cell))
+			if pos.distance_squared_to(cw) <= 76.0 * 76.0:
+				_temp_burn_cells.append(cell)
+		var burned: bool = not _temp_burn_cells.is_empty()
+		for cell: Vector2i in _temp_burn_cells:
+			_pop_cell(cell, 120, true)
+		if burned:
+			_trigger_shake(10.0)
+			EventBus.sfx_requested.emit("fire", 1.0)
+		if pos.y <= layout.top_wall:
+			_flying_bubble.play_pop_and_recycle()
+			_flying_bubble = null
+			_drop_orphans()
+			_check_end_state()
+		return
+
+	var collided: bool = pos.y <= layout.top_wall
+	if not collided:
+		for cell: Vector2i in grid.cells.keys():
+			var cw: Vector2 = board_pivot.to_global(grid.cell_to_local(cell))
+			if pos.distance_squared_to(cw) <= 72.0 * 72.0:
+				collided = true
+				break
+	if collided:
+		_resolve_impact()
+
+func _trigger_boss_core_shift() -> void:
+	if not grid.cells.has(grid.core_cell):
+		return
+	var core_b: Bubble = grid.cells[grid.core_cell] as Bubble
+	var new_col: String = available_colors[randi() % available_colors.size()]
+	core_b.setup(new_col, "CORE", "")
+	core_b.play_snap_bounce()
+	EventBus.sfx_requested.emit("swap", 1.0)
+	var added: int = 0
+	for cell: Vector2i in grid.cells.keys().duplicate():
+		for n: Vector2i in HexGrid.get_neighbors(cell):
+			if not grid.cells.has(n) and n.y >= 1 and n.y <= 8:
+				var nb: Bubble = _spawn_grid_bubble(n, new_col, "")
+				nb.play_snap_bounce()
+				added += 1
+				if added >= 3:
+					return
+
+func _resolve_impact() -> void:
+	var b: Bubble = _flying_bubble
+	_flying_bubble = null
+	var local_pos: Vector2 = board_pivot.to_local(b.position)
+
+	if is_shape_mode:
+		var r_vec: Vector2 = b.position - board_pivot.position
+		var torque: float = r_vec.cross(_flying_vel.normalized()) * 0.0042
+		angular_velocity = clampf(angular_velocity - torque, -1.65, 1.65)
+
+	b.reparent(board_pivot, false)
+	var target_cell: Vector2i = grid.find_nearest_empty_cell(local_pos)
+	b.position = grid.cell_to_local(target_cell)
+	b.grid_cell = target_cell
+	grid.cells[target_cell] = b
+	b.play_snap_bounce()
+	var impact_world: Vector2 = board_pivot.to_global(b.position)
+	_ripple_neighbors(target_cell, impact_world)
+
+	var popped_count: int = 0
+	var earned_pts: int = 0
+	var strategy: PowerUpStrategy = powerup_registry.get_strategy(b.special_type)
+	if strategy != null:
+		var affected: Array[Vector2i] = strategy.resolve_cells(grid, target_cell)
+		if b.special_type == "LIGHTNING":
+			_spawn_lightning_beam(impact_world.y)
+			EventBus.fx_lightning_flash.emit()
+			_trigger_shake(14.0)
+		elif b.special_type == "BOMB":
+			EventBus.fx_shockwave.emit(impact_world / layout.viewport_size)
+			_trigger_shake(18.0)
+		else:
+			_trigger_shake(10.0)
+		for c: Vector2i in affected:
+			_pop_cell(c, strategy.get_points_per_bubble(), true)
+			popped_count += 1
+			earned_pts += strategy.get_points_per_bubble()
+		EventBus.sfx_requested.emit(strategy.get_sfx_name(), 1.0)
+		if strategy.get_vibrate_ms() > 0:
+			EventBus.vibrate_requested.emit(strategy.get_vibrate_ms())
+	else:
+		var cluster: Array[Vector2i] = grid.get_color_cluster(target_cell, b.color_id)
+		if cluster.size() >= 3:
+			var is_big_cluster: bool = cluster.size() >= 5
+			for c: Vector2i in cluster:
+				_break_adjacent_ice(c)
+				_pop_cell(c, 100, is_big_cluster)
+				popped_count += 1
+				earned_pts += 100
+			if is_big_cluster:
+				_trigger_shake(9.0)
+			if game_mode == "TIMED" and spin_mode == "REVERSE_ON_POP":
+				base_spin_speed = -base_spin_speed
+			var earned: String = combo.register_pop()
+			var pitch: float = pow(2.0, float(clampi(combo.streak, 0, 12)) / 12.0)
+			EventBus.sfx_requested.emit("pop", pitch)
+			if combo.streak >= 2:
+				_spawn_floating_text(impact_world + Vector2(0.0, -48.0), "COMBO x%d!" % combo.streak, Color("#FDE047"), 44)
+			if not earned.is_empty():
+				EventBus.sfx_requested.emit("coin", 1.0)
+		else:
+			combo.register_miss()
+
+	if popped_count > 0:
+		_spawn_floating_text(impact_world, "+%d" % earned_pts, Color("#FFFFFF"), 36)
+		SaveManager.add_quest_progress("pop_100", popped_count)
+		_drop_orphans()
+
+	_refresh_hud()
+	_check_end_state()
+
+func _break_adjacent_ice(cell: Vector2i) -> void:
+	for n: Vector2i in HexGrid.get_neighbors(cell):
+		if grid.cells.has(n):
+			var nb: Bubble = grid.cells[n] as Bubble
+			if nb.obstacle_type == "ICE" or nb.obstacle_type == "LOCKED":
+				nb.setup(nb.color_id, "", "")
+				nb.play_snap_bounce()
+
+func _pop_cell(cell: Vector2i, pts: int, big_fx: bool = false) -> void:
+	if not grid.cells.has(cell):
+		return
+	var b: Bubble = grid.cells[cell] as Bubble
+	if b.obstacle_type == "CORE":
+		return
+	grid.cells.erase(cell)
+	var mult: int = blitz_wave if game_mode == "BLITZ" else 1
+	score += pts * mult
+	var burst := PopBurst.new()
+	burst.position = b.global_position
+	burst.start(b.get_fx_color(), big_fx)
+	fx_layer.add_child(burst)
+	b.play_pop_and_recycle()
+
+func _drop_orphans() -> void:
+	var orphans: Array[Vector2i] = grid.get_floating_cells()
+	if orphans.is_empty():
+		return
+	var avg_pos: Vector2 = Vector2.ZERO
+	for c: Vector2i in orphans:
+		var b: Bubble = grid.cells[c] as Bubble
+		grid.cells.erase(c)
+		var gp: Vector2 = b.global_position
+		avg_pos += gp
+		b.reparent(self, false)
+		b.position = gp
+		b.start_drop()
+		score += 200
+	avg_pos /= float(orphans.size())
+	_spawn_floating_text(avg_pos, "+%d" % (orphans.size() * 200), Color("#7DD3FC"), 40)
+	EventBus.sfx_requested.emit("drop", 1.0)
+	if is_shape_mode and orphans.size() >= 4:
+		time_left += 3.0
+	SaveManager.add_quest_progress("drop_20", orphans.size())
+
+func _spawn_lightning_beam(y_pos: float) -> void:
+	var line := Line2D.new()
+	line.width = 28.0
+	line.default_color = Color("#FEF08A")
+	var mat := ShaderMaterial.new()
+	mat.shader = LIGHTNING_SHADER
+	line.material = mat
+	for i: int in range(15):
+		line.add_point(Vector2(40.0 + float(i) * 72.0, y_pos + randf_range(-24.0, 24.0)))
+	fx_layer.add_child(line)
+	var tw: Tween = create_tween()
+	tw.tween_property(line, "width", 4.0, 0.28)
+	tw.parallel().tween_property(line, "modulate:a", 0.0, 0.28)
+	tw.tween_callback(line.queue_free)
+
+func _check_end_state() -> void:
+	if grid.non_core_count() == 0:
+		if game_mode == "BLITZ":
+			blitz_wave += 1
+			score += 600 * blitz_wave
+			time_left += 8.0
+			base_spin_speed = minf(0.45, base_spin_speed + 0.04)
+			if blitz_wave >= 4 and not available_colors.has("PURPLE"):
+				available_colors.append("PURPLE")
+			EventBus.sfx_requested.emit("rainbow", 1.0)
+			_spawn_shape_wave(ShapeGenerator.get_shape_for_stage(blitz_wave), blitz_wave * 31)
+			_refresh_hud()
+			return
+
+		_game_over = true
+		if is_shape_mode:
+			score += int(time_left) * 40
+		else:
+			score += shots_left * 150
+		var stars: int = 1
+		if score >= star_thresholds[2]:
+			stars = 3
+		elif score >= star_thresholds[1]:
+			stars = 2
+		var reward_coins: int = 40 + stars * 20
+		if game_mode == "TIMED":
+			SaveManager.record_timed_stage(GameManager.timed_stage_id, score)
+		elif game_mode == "BOSS":
+			SaveManager.record_boss_stage(GameManager.boss_stage_id)
+		else:
+			SaveManager.record_level_win(GameManager.current_level_id, stars)
+		SaveManager.add_coins(reward_coins)
+		if not level_cfg.chest_reward.is_empty():
+			SaveManager.add_item(level_cfg.chest_reward, 1)
+		EventBus.sfx_requested.emit("win", 1.0)
+		_show_end_popup(true, stars, reward_coins)
+	elif not is_shape_mode and shots_left <= 0:
+		_game_over = true
+		EventBus.sfx_requested.emit("lose", 1.0)
+		_show_end_popup(false, 0, 0)
+
+func _show_end_popup(won: bool, stars: int, reward_coins: int) -> void:
+	AdManager.hide_banner()
+
+	var dim := ColorRect.new()
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0.03, 0.06, 0.14, 0.0)
+	popup_layer.add_child(dim)
+	var tw_dim: Tween = dim.create_tween()
+	tw_dim.tween_property(dim, "color:a", 0.62, 0.24)
+
+	var panel := PanelContainer.new()
+	UiTheme.style_panel(panel, Color(0.07, 0.11, 0.24, 0.96), Color("#FDE047") if won else Color("#7DD3FC"))
+	panel.set_anchors_preset(Control.PRESET_CENTER)
+	panel.custom_minimum_size = Vector2(layout.popup_width, 640.0 if won else 560.0)
+	panel.offset_left = -layout.popup_width * 0.5
+	panel.offset_top = -320.0 if won else -280.0
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 22)
+	panel.add_child(vb)
+
+	# Animated 3D Golden Stars showcase on victory
+	if won:
+		var stars_row := HBoxContainer.new()
+		stars_row.alignment = BoxContainer.ALIGNMENT_CENTER
+		stars_row.add_theme_constant_override("separation", 20)
+		for s_i: int in range(3):
+			var st := TextureRect.new()
+			st.texture = STAR_TEX
+			st.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			st.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			var sz: float = 112.0 if s_i == 1 else 90.0
+			st.custom_minimum_size = Vector2(sz, sz)
+			st.pivot_offset = Vector2(sz, sz) * 0.5
+			if s_i < stars:
+				st.scale = Vector2(0.01, 0.01)
+				var tw_st: Tween = st.create_tween()
+				tw_st.tween_property(st, "scale", Vector2.ONE, 0.34).set_delay(0.18 + float(s_i) * 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			else:
+				st.modulate = Color(0.22, 0.26, 0.38, 0.55)
+			stars_row.add_child(st)
+		vb.add_child(stars_row)
+
+	var title := Label.new()
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 48)
+	UiTheme.style_label(title, Color("#FEF08A"))
+	if game_mode == "BLITZ":
+		title.text = tr("BLITZ_FINISH_TITLE") % blitz_wave
+	else:
+		title.text = (tr("WIN_TITLE") % stars) if won else (tr("LOSE_TIME_TITLE") if is_shape_mode else tr("LOSE_TITLE"))
+	vb.add_child(title)
+
+	var info := Label.new()
+	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	info.add_theme_font_size_override("font_size", 30)
+	UiTheme.style_label(info, Color("#F8FAFC"))
+	info.text = (tr("WIN_INFO") % [score, reward_coins]) if won else (tr("LOSE_TIME_INFO") if is_shape_mode else tr("LOSE_INFO"))
+	vb.add_child(info)
+
+	if won:
+		var btn_x2 := Button.new()
+		btn_x2.custom_minimum_size = Vector2(0, 86)
+		btn_x2.add_theme_font_size_override("font_size", 30)
+		btn_x2.text = tr("WIN_AD_X2") % reward_coins
+		UiTheme.style_button(btn_x2, Color("#D97706"), Color("#FDE047"), 22)
+		btn_x2.pressed.connect(func() -> void:
+			AdManager.show_rewarded("win_double_coins", func() -> void:
+				SaveManager.add_coins(reward_coins)
+				EventBus.sfx_requested.emit("coin", 1.0)
+				btn_x2.disabled = true
+				btn_x2.text = tr("WIN_AD_CLAIMED")
+			)
+		)
+		vb.add_child(btn_x2)
+
+		var btn_next := Button.new()
+		btn_next.custom_minimum_size = Vector2(0, 92)
+		btn_next.add_theme_font_size_override("font_size", 34)
+		btn_next.text = tr("BLITZ_AGAIN") if game_mode == "BLITZ" else tr("WIN_NEXT")
+		UiTheme.style_button(btn_next, Color("#059669"), Color("#6EE7B7"), 22)
+		btn_next.pressed.connect(func() -> void:
+			var lv_ref: int = GameManager.timed_stage_id if game_mode == "TIMED" else (GameManager.boss_stage_id if game_mode == "BOSS" else GameManager.current_level_id)
+			AdManager.try_show_interstitial(lv_ref, func() -> void:
+				if game_mode == "TIMED":
+					GameManager.start_timed_mode(GameManager.timed_stage_id + 1)
+				elif game_mode == "BOSS":
+					GameManager.start_boss_mode(GameManager.boss_stage_id + 1)
+				elif game_mode == "BLITZ":
+					GameManager.start_blitz_mode()
+				else:
+					GameManager.start_level(GameManager.current_level_id + 1)
+			)
+		)
+		vb.add_child(btn_next)
+	else:
+		var btn_extra := Button.new()
+		btn_extra.custom_minimum_size = Vector2(0, 92)
+		btn_extra.add_theme_font_size_override("font_size", 32)
+		btn_extra.text = tr("LOSE_AD_TIME") if is_shape_mode else tr("LOSE_AD_EXTRA")
+		UiTheme.style_button(btn_extra, Color("#DB2777"), Color("#F9A8D4"), 22)
+		btn_extra.pressed.connect(func() -> void:
+			AdManager.show_rewarded("lose_extra", func() -> void:
+				if is_shape_mode:
+					time_left += 20.0
+				else:
+					shots_left += 5
+				_game_over = false
+				dim.queue_free()
+				panel.queue_free()
+				AdManager.show_banner()
+				_refresh_hud()
+			)
+		)
+		vb.add_child(btn_extra)
+
+		var btn_retry := Button.new()
+		btn_retry.custom_minimum_size = Vector2(0, 88)
+		btn_retry.add_theme_font_size_override("font_size", 32)
+		btn_retry.text = tr("LOSE_RETRY")
+		UiTheme.style_button(btn_retry, Color("#0284C7"), Color("#7DD3FC"), 22)
+		btn_retry.pressed.connect(func() -> void:
+			var lv_ref: int = GameManager.timed_stage_id if game_mode == "TIMED" else (GameManager.boss_stage_id if game_mode == "BOSS" else GameManager.current_level_id)
+			AdManager.try_show_interstitial(lv_ref, func() -> void:
+				if game_mode == "TIMED":
+					GameManager.start_timed_mode(GameManager.timed_stage_id)
+				elif game_mode == "BOSS":
+					GameManager.start_boss_mode(GameManager.boss_stage_id)
+				else:
+					GameManager.start_level(GameManager.current_level_id)
+			)
+		)
+		vb.add_child(btn_retry)
+
+	var btn_menu := Button.new()
+	btn_menu.custom_minimum_size = Vector2(0, 82)
+	btn_menu.add_theme_font_size_override("font_size", 28)
+	btn_menu.text = tr("END_MENU")
+	UiTheme.style_button(btn_menu, Color("#334155"), Color("#94A3B8"), 22)
+	btn_menu.pressed.connect(func() -> void:
+		if game_mode == "CLASSIC":
+			GameManager.go_to_level_map()
+		else:
+			GameManager.go_to_mode_hub()
+	)
+	vb.add_child(btn_menu)
+	popup_layer.add_child(panel)
+	UiTheme.animate_popup_enter(panel)
+
+func _on_powerup_pressed(pid: String) -> void:
+	if _game_over or _flying_bubble != null:
+		return
+	if pid == "aim_line":
+		if aim_line_active:
+			return
+		if SaveManager.consume_item("aim_line"):
+			aim_line_active = true
+			EventBus.sfx_requested.emit("ui_click", 1.0)
+			_refresh_powerup_buttons()
+		return
+	if SaveManager.consume_item(pid):
+		armed_special = pid.to_upper()
+		EventBus.sfx_requested.emit("ui_click", 1.0)
+		_update_shooter_previews()
+		current_bubble_preview.play_snap_bounce()
+
+func _on_bgm_pressed() -> void:
+	SaveManager.toggle_bgm()
+	EventBus.sfx_requested.emit("ui_click", 1.0)
+
+func _on_sound_pressed() -> void:
+	SaveManager.toggle_all_sound()
+	EventBus.sfx_requested.emit("ui_click", 1.0)
+
+func _on_back_pressed() -> void:
+	EventBus.sfx_requested.emit("ui_click", 1.0)
+	if game_mode == "CLASSIC":
+		GameManager.go_to_level_map()
+	else:
+		GameManager.go_to_mode_hub()
+
+func _refresh_audio_buttons() -> void:
+	var bgm_on: bool = SaveManager.is_bgm_enabled()
+	var snd_on: bool = SaveManager.is_sound_enabled()
+	btn_bgm.text = ""
+	btn_sound.text = ""
+	btn_bgm.icon = IC_BGM_ON if bgm_on else IC_BGM_OFF
+	btn_sound.icon = IC_SND_ON if snd_on else IC_SND_OFF
+	UiTheme.style_button(btn_bgm, Color("#0369A1") if bgm_on else Color("#475569"), Color("#7DD3FC") if bgm_on else Color("#94A3B8"), 18)
+	UiTheme.style_button(btn_sound, Color("#059669") if snd_on else Color("#DC2626"), Color("#6EE7B7") if snd_on else Color("#FCA5A5"), 18)
+
+func _refresh_powerup_buttons() -> void:
+	var counts: Dictionary = {
+		"bomb": SaveManager.get_item_count("bomb"),
+		"rainbow": SaveManager.get_item_count("rainbow"),
+		"fire": SaveManager.get_item_count("fire"),
+		"lightning": SaveManager.get_item_count("lightning"),
+		"aim_line": SaveManager.get_item_count("aim_line"),
+	}
+	for key: String in counts.keys():
+		if _badge_labels.has(key):
+			var lbl: Label = _badge_labels[key] as Label
+			lbl.text = "ON" if (key == "aim_line" and aim_line_active) else str(counts[key])
+	btn_bomb.modulate.a = 1.0 if int(counts["bomb"]) > 0 else 0.55
+	btn_rainbow.modulate.a = 1.0 if int(counts["rainbow"]) > 0 else 0.55
+	btn_fire.modulate.a = 1.0 if int(counts["fire"]) > 0 else 0.55
+	btn_lightning.modulate.a = 1.0 if int(counts["lightning"]) > 0 else 0.55
+	btn_aim.modulate.a = 1.0 if (int(counts["aim_line"]) > 0 or aim_line_active) else 0.55
+
+func _refresh_hud() -> void:
+	if game_mode == "TIMED":
+		level_label.text = "%s (%s)" % [tr("UI_TIMED_SHORT") % GameManager.timed_stage_id, tr("SHAPE_" + shape_name)]
+		shots_label.text = tr("UI_TIME") % int(ceilf(time_left))
+	elif game_mode == "BOSS":
+		level_label.text = tr("UI_BOSS_SHORT") % GameManager.boss_stage_id
+		shots_label.text = tr("UI_TIME") % int(ceilf(time_left))
+	elif game_mode == "BLITZ":
+		level_label.text = tr("UI_BLITZ_WAVE") % blitz_wave
+		shots_label.text = tr("UI_TIME") % int(ceilf(time_left))
+	else:
+		level_label.text = tr("UI_LEVEL") % GameManager.current_level_id
+		shots_label.text = tr("UI_SHOTS") % shots_left
+	score_label.text = tr("UI_SCORE") % score
+	combo_label.text = (tr("UI_COMBO") % combo.streak) if combo.streak >= 2 else ""
+	_refresh_audio_buttons()
+	_refresh_powerup_buttons()
+
+func _redraw_overlays() -> void:
+	if _pod_canvas != null:
+		_pod_canvas.queue_redraw()
+	if _aim_canvas != null:
+		_aim_canvas.queue_redraw()
+
+func _draw_pod_and_trail() -> void:
+	# 1. Flight trail particles behind launched bubble
+	for tr_p: Dictionary in _flight_trail:
+		var frac: float = clampf(float(tr_p["life"]) / maxf(0.01, float(tr_p["max_life"])), 0.0, 1.0)
+		var col: Color = tr_p["color"] as Color
+		var rad: float = float(tr_p["rad"]) * frac
+		var pos: Vector2 = tr_p["pos"] as Vector2
+		_pod_canvas.draw_texture_rect(
+			GLOW_TEX,
+			Rect2(pos - Vector2(rad * 2.2, rad * 2.2), Vector2(rad * 4.4, rad * 4.4)),
+			false,
+			Color(col.r, col.g, col.b, frac * 0.65)
+		)
+		_pod_canvas.draw_circle(pos, rad * 0.45, Color(1.0, 0.99, 0.95, frac * 0.85))
+
+	# 2. Glowing cyan aura + 3D metallic dual-bubble Launcher Pod
+	var recoil_vec: Vector2 = -_aim_dir * (_pod_recoil * 14.0)
+	var pod_draw_center: Vector2 = pod_center + recoil_vec
+	var aura_pulse: float = 270.0 + 28.0 * sin(_visual_time * 3.0)
+	_pod_canvas.draw_texture_rect(
+		GLOW_TEX,
+		Rect2(pod_draw_center - Vector2(aura_pulse, aura_pulse) * 0.5, Vector2(aura_pulse, aura_pulse)),
+		false,
+		Color(0.35, 0.86, 1.0, 0.48 + 0.16 * (sin(_visual_time * 3.0) * 0.5 + 0.5))
+	)
+	_pod_canvas.draw_texture_rect(
+		LAUNCHER_POD_TEX,
+		Rect2(pod_draw_center - Vector2(128.0, 115.0), Vector2(440.0, 230.0)),
+		false
+	)
+
+func _draw_aim_and_flash() -> void:
+	# Muzzle flash glow when shooting
+	if _muzzle_flash > 0.02:
+		var mf_sz: float = lerpf(160.0, 72.0, _muzzle_flash)
+		_aim_canvas.draw_texture_rect(
+			SPARKLE_TEX,
+			Rect2(shooter_pos - Vector2(mf_sz, mf_sz) * 0.5, Vector2(mf_sz, mf_sz)),
+			false,
+			Color(0.82, 0.96, 1.0, _muzzle_flash * 0.92)
+		)
+
+	# 3. Animated marching glowing aiming dots + glowing arrowhead + hex landing preview
+	if _aim_points.size() >= 2:
+		var aim_col: Color = current_bubble_preview.get_fx_color()
+		var seg_spacing: float = 34.0
+		var march_offset: float = fmod(_visual_time * 95.0, seg_spacing)
+		var accum: float = 0.0
+		var next_dot_d: float = 42.0 + march_offset
+		var total_dist: float = 0.0
+		for k: int in range(_aim_points.size() - 1):
+			total_dist += _aim_points[k].distance_to(_aim_points[k + 1])
+
+		for k: int in range(_aim_points.size() - 1):
+			var a: Vector2 = _aim_points[k]
+			var b: Vector2 = _aim_points[k + 1]
+			var seg_len: float = a.distance_to(b)
+			if seg_len < 0.01:
+				continue
+			while next_dot_d <= accum + seg_len and next_dot_d < total_dist - 36.0:
+				var t: float = (next_dot_d - accum) / seg_len
+				var p: Vector2 = a.lerp(b, t)
+				var prog: float = clampf(next_dot_d / maxf(1.0, total_dist), 0.0, 1.0)
+				var alpha: float = lerpf(0.96, 0.62, prog)
+				var dot_r: float = lerpf(7.6, 5.4, prog)
+				_aim_canvas.draw_texture_rect(
+					GLOW_TEX,
+					Rect2(p - Vector2(dot_r * 3.4, dot_r * 3.4), Vector2(dot_r * 6.8, dot_r * 6.8)),
+					false,
+					Color(aim_col.r, aim_col.g, aim_col.b, alpha * 0.62)
+				)
+				_aim_canvas.draw_circle(p, dot_r, Color(1.0, 0.99, 0.94, alpha))
+				next_dot_d += seg_spacing
+			accum += seg_len
+
+		# Luminous arrowhead at the tip of trajectory
+		var tip: Vector2 = _aim_points[_aim_points.size() - 1]
+		var prev_pt: Vector2 = _aim_points[_aim_points.size() - 2]
+		var tip_dir: Vector2 = (tip - prev_pt).normalized()
+		if tip_dir.length_squared() > 0.1:
+			var perp: Vector2 = Vector2(-tip_dir.y, tip_dir.x)
+			var arrow_poly := PackedVector2Array([
+				tip + tip_dir * 10.0,
+				tip - tip_dir * 22.0 + perp * 16.0,
+				tip - tip_dir * 13.0,
+				tip - tip_dir * 22.0 - perp * 16.0,
+			])
+			_aim_canvas.draw_colored_polygon(arrow_poly, Color(1.0, 0.99, 0.94, 0.96))
+
+		# Glowing landing cell halo preview
+		if _has_aim_target:
+			var pulse_r: float = 38.0 + 4.0 * sin(_visual_time * 7.0)
+			_aim_canvas.draw_texture_rect(
+				GLOW_TEX,
+				Rect2(_aim_target_world - Vector2(72.0, 72.0), Vector2(144.0, 144.0)),
+				false,
+				Color(aim_col.r, aim_col.g, aim_col.b, 0.62)
+			)
+			_aim_canvas.draw_arc(_aim_target_world, pulse_r, 0.0, TAU, 32, Color(1.0, 0.99, 0.92, 0.88), 4.2, true)
+			_aim_canvas.draw_circle(_aim_target_world, 28.0, Color(aim_col.r, aim_col.g, aim_col.b, 0.30))

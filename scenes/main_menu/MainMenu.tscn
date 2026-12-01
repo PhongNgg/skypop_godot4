@@ -1,0 +1,159 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scenes/main_menu/MainMenu.gd" id="1"]
+[ext_resource type="Script" path="res://scenes/main_menu/StageMapView.gd" id="2"]
+[ext_resource type="Texture2D" path="res://assets/backgrounds/world_map_sky_bg.png" id="3"]
+[ext_resource type="Shader" path="res://shaders/god_rays.gdshader" id="4"]
+[ext_resource type="Texture2D" path="res://assets/sprites/map_foliage.png" id="5"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_rays"]
+shader = ExtResource("4")
+shader_parameter/ray_color = Color(1, 0.95, 0.8, 0.2)
+shader_parameter/angle = 0.52
+shader_parameter/speed = 0.2
+shader_parameter/ray_density = 6.0
+
+[node name="MainMenu" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1")
+
+[node name="SkyBackdrop" type="TextureRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("3")
+expand_mode = 1
+stretch_mode = 6
+
+[node name="GodRays" type="ColorRect" parent="."]
+material = SubResource("ShaderMaterial_rays")
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="MapScroll" type="ScrollContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+horizontal_scroll_mode = 0
+
+[node name="StageMapView" type="Control" parent="MapScroll"]
+layout_mode = 2
+script = ExtResource("2")
+
+[node name="UiOverlay" type="CanvasLayer" parent="."]
+layer = 2
+
+[node name="FoliageLeft" type="TextureRect" parent="UiOverlay"]
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = -28.0
+offset_top = -380.0
+offset_right = 372.0
+offset_bottom = 20.0
+grow_vertical = 0
+pivot_offset = Vector2(40, 360)
+mouse_filter = 2
+texture = ExtResource("5")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="FoliageRight" type="TextureRect" parent="UiOverlay"]
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -372.0
+offset_top = -380.0
+offset_right = 28.0
+offset_bottom = 20.0
+grow_horizontal = 0
+grow_vertical = 0
+pivot_offset = Vector2(360, 360)
+mouse_filter = 2
+texture = ExtResource("5")
+expand_mode = 1
+stretch_mode = 5
+flip_h = true
+
+[node name="PlayAura" type="TextureRect" parent="UiOverlay"]
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -152.0
+offset_top = -318.0
+offset_right = 152.0
+offset_bottom = -14.0
+grow_horizontal = 2
+grow_vertical = 0
+pivot_offset = Vector2(152, 152)
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="TopHud" type="HBoxContainer" parent="UiOverlay"]
+anchors_preset = 10
+anchor_right = 1.0
+offset_left = 24.0
+offset_top = 48.0
+offset_right = -24.0
+offset_bottom = 134.0
+theme_override_constants/separation = 12
+
+[node name="BtnBack" type="Button" parent="UiOverlay/TopHud"]
+custom_minimum_size = Vector2(145, 72)
+theme_override_font_sizes/font_size = 26
+text = "← Modes"
+
+[node name="CoinsLabel" type="Label" parent="UiOverlay/TopHud"]
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 34
+text = "Coins: 250"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="BtnBgm" type="Button" parent="UiOverlay/TopHud"]
+custom_minimum_size = Vector2(128, 72)
+theme_override_font_sizes/font_size = 24
+text = "BGM"
+
+[node name="BtnSound" type="Button" parent="UiOverlay/TopHud"]
+custom_minimum_size = Vector2(128, 72)
+theme_override_font_sizes/font_size = 24
+text = "SFX"
+
+[node name="BtnPlay" type="Button" parent="UiOverlay"]
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -98.0
+offset_top = -260.0
+offset_right = 98.0
+offset_bottom = -64.0
+theme_override_font_sizes/font_size = 38
+flat = true
+
+[connection signal="pressed" from="UiOverlay/TopHud/BtnBack" to="." method="_on_back_pressed"]
+[connection signal="pressed" from="UiOverlay/TopHud/BtnBgm" to="." method="_on_bgm_pressed"]
+[connection signal="pressed" from="UiOverlay/TopHud/BtnSound" to="." method="_on_sound_pressed"]
+[connection signal="pressed" from="UiOverlay/BtnPlay" to="." method="_on_play_pressed"]

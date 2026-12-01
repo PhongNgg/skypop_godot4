@@ -1,0 +1,18 @@
+extends Node
+
+signal bubble_popped(count: int, world_pos: Vector2, color_id: String)
+signal bubbles_dropped(count: int)
+signal combo_updated(combo_count: int)
+signal powerup_earned(powerup_id: String, amount: int)
+signal powerup_selected(powerup_id: String)
+signal shots_updated(shots_left: int)
+signal score_updated(new_score: int, star_thresholds: PackedInt32Array)
+signal coins_updated(new_coins: int)
+signal inventory_updated()
+signal settings_changed()
+signal sfx_requested(sfx_name: String, pitch_scale: float)
+signal vibrate_requested(duration_ms: int)
+signal fx_shockwave(screen_uv: Vector2)
+signal fx_lightning_flash()
+signal fx_combo_fever(active: bool)
+signal banner_height_changed(height_px: int)
