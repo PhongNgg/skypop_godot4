@@ -216,3 +216,9 @@ msgstr "👑 BOSS CORE\nChameleon Core · Stage %d"
 
 msgid "HUB_BLITZ"
 msgstr "⚡ BLITZ 120s\nHigh Score: %d"
+
+msgid "UI_STAR_SHOTS"
+msgstr "Used: %d  (3★≤%d · 2★≤%d · 1★≤%d)"
+
+msgid "WIN_SHOTS_USED"
+msgstr "Shots used: %d (3★≤%d · 2★≤%d · 1★≤%d)"

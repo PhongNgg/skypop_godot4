@@ -9,7 +9,8 @@ extends Resource
 @export var is_hard: bool = false
 @export var shape_name: String = "HEXAGON"
 @export var spin_mode: String = "STEADY"
-@export var shots_limit: int = 24
+@export var shots_limit: int = 50
+@export var star_shot_limits: PackedInt32Array = PackedInt32Array([25, 35, 50])
 @export var time_limit: float = 90.0
 @export var spin_speed: float = 0.16
 @export var boss_shift_interval: float = 10.0

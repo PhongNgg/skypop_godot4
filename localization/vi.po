@@ -216,3 +216,9 @@ msgstr "👑 LÕI BOSS\nĐổi màu tâm · Chặng %d"
 
 msgid "HUB_BLITZ"
 msgstr "⚡ ĐUA 120 GIÂY\nKỷ lục: %d"
+
+msgid "UI_STAR_SHOTS"
+msgstr "Đã bắn: %d  (3★≤%d · 2★≤%d · 1★≤%d)"
+
+msgid "WIN_SHOTS_USED"
+msgstr "Đã dùng %d bóng (3★≤%d · 2★≤%d · 1★≤%d)"

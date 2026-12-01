@@ -74,16 +74,29 @@ func build_classic_level(level_id: int) -> LevelConfig:
 		grid_rows.append(row_arr)
 
 	var rewards: Array[String] = ["bomb", "rainbow", "lightning", "fire"]
+	var star3_shots: int = 25 + mini(10, (lv - 1) / 3) + (5 if is_hard else 0)
+	var star2_shots: int = int(roundf(float(star3_shots) * 1.4))
+	var star1_shots: int = star3_shots * 2
+
 	cfg.level_id = lv
 	cfg.mode = "CLASSIC"
 	cfg.biome_id = "sky_islands" if (((lv - 1) / 5) % 2 == 0) else "sunset_bay"
 	cfg.is_hard = is_hard
-	cfg.shots_limit = 22 + mini(8, lv / 4) + (4 if is_hard else 0)
+	cfg.star_shot_limits = PackedInt32Array([star3_shots, star2_shots, star1_shots])
+	cfg.shots_limit = star1_shots
 	cfg.star_thresholds = PackedInt32Array([1000 + lv * 180, 2200 + lv * 260, 3600 + lv * 340])
 	cfg.available_colors = avail
 	cfg.grid_rows = grid_rows
 	cfg.chest_reward = rewards[(lv / 5) % rewards.size()] if is_hard else ""
 	return cfg
+
+static func compute_classic_stars(shots_used: int, limits: PackedInt32Array) -> int:
+	if limits.size() >= 3:
+		if shots_used <= limits[0]:
+			return 3
+		if shots_used <= limits[1]:
+			return 2
+	return 1
 
 func start_level(level_id: int) -> void:
 	play_mode = "CLASSIC"

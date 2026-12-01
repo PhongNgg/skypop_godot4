@@ -41,9 +41,11 @@ var shape_name: String = ""
 var blitz_wave: int = 1
 var boss_shift_timer: float = 10.0
 var boss_shift_interval: float = 10.0
-var shots_left: int = 24
+var shots_left: int = 50
+var shots_used: int = 0
 var score: int = 0
 var star_thresholds: PackedInt32Array = PackedInt32Array([1000, 2200, 3500])
+var star_shot_limits: PackedInt32Array = PackedInt32Array([25, 35, 50])
 var aim_line_active: bool = false
 var current_color: String = "BLUE"
 var next_color: String = "RED"
@@ -69,6 +71,10 @@ var _shake_intensity: float = 0.0
 var _badge_labels: Dictionary = {}
 var _pod_canvas: Node2D = null
 var _aim_canvas: Node2D = null
+var _star_meter_panel: PanelContainer = null
+var _star_meter_icons: Array[TextureRect] = []
+var _star_meter_label: Label = null
+var _last_live_stars: int = 3
 
 # Cached Node References
 @onready var bubble_pool: BubblePool = $BubblePool
@@ -113,11 +119,50 @@ func _ready() -> void:
 	_aim_canvas.draw.connect(_draw_aim_and_flash)
 	add_child(_aim_canvas)
 
+	_build_star_meter_hud()
 	_apply_ui_theme()
 	_apply_adaptive_layout()
 	_load_current_level()
 	_apply_adaptive_layout()
 	_refresh_hud()
+
+func _build_star_meter_hud() -> void:
+	_star_meter_panel = PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.06, 0.11, 0.24, 0.72)
+	sb.border_color = Color(0.62, 0.84, 1.0, 0.42)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(20)
+	sb.content_margin_left = 18
+	sb.content_margin_right = 18
+	sb.content_margin_top = 4
+	sb.content_margin_bottom = 4
+	_star_meter_panel.add_theme_stylebox_override("panel", sb)
+	_star_meter_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_star_meter_panel.set_anchors_preset(Control.PRESET_TOP_WIDE)
+
+	var hb := HBoxContainer.new()
+	hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	hb.add_theme_constant_override("separation", 8)
+	_star_meter_panel.add_child(hb)
+
+	_star_meter_icons.clear()
+	for _i: int in range(3):
+		var icon := TextureRect.new()
+		icon.texture = STAR_TEX
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.custom_minimum_size = Vector2(30.0, 30.0)
+		icon.pivot_offset = Vector2(15.0, 15.0)
+		hb.add_child(icon)
+		_star_meter_icons.append(icon)
+
+	_star_meter_label = Label.new()
+	_star_meter_label.add_theme_font_size_override("font_size", 22)
+	UiTheme.style_label(_star_meter_label, Color("#FEF08A"))
+	hb.add_child(_star_meter_label)
+
+	$HudLayer.add_child(_star_meter_panel)
 
 func _attach_badge(btn: Button, key: String) -> void:
 	var badge := PanelContainer.new()
@@ -203,6 +248,13 @@ func _apply_adaptive_layout() -> void:
 	top_bar.offset_bottom = layout.safe_top + 92.0
 	top_bar.offset_left = layout.content_margin_x * 0.5
 	top_bar.offset_right = -layout.content_margin_x * 0.5
+	if _star_meter_panel != null:
+		var meter_w: float = minf(560.0, layout.viewport_size.x - 120.0)
+		var meter_margin: float = (layout.viewport_size.x - meter_w) * 0.5
+		_star_meter_panel.offset_top = layout.safe_top + 98.0
+		_star_meter_panel.offset_bottom = layout.safe_top + 142.0
+		_star_meter_panel.offset_left = meter_margin
+		_star_meter_panel.offset_right = -meter_margin
 
 	var pad_bot: float = layout.safe_bottom + float(AdManager.get_banner_safe_height()) + 18.0
 	var dock_h: float = 142.0
@@ -240,6 +292,9 @@ func _load_current_level() -> void:
 	game_mode = level_cfg.mode
 	is_shape_mode = game_mode in ["TIMED", "BOSS", "BLITZ"]
 	star_thresholds = level_cfg.star_thresholds
+	star_shot_limits = level_cfg.star_shot_limits
+	shots_used = 0
+	_last_live_stars = 3
 	available_colors.clear()
 	for c: String in level_cfg.available_colors:
 		available_colors.append(c)
@@ -407,6 +462,7 @@ func _fire_bubble() -> void:
 		return
 	if not is_shape_mode:
 		shots_left -= 1
+		shots_used += 1
 	EventBus.sfx_requested.emit("shoot", 1.0)
 	_pod_recoil = 1.0
 	_muzzle_flash = 1.0
@@ -760,10 +816,13 @@ func _check_end_state() -> void:
 		else:
 			score += shots_left * 150
 		var stars: int = 1
-		if score >= star_thresholds[2]:
-			stars = 3
-		elif score >= star_thresholds[1]:
-			stars = 2
+		if game_mode == "CLASSIC":
+			stars = GameManager.compute_classic_stars(shots_used, star_shot_limits)
+		else:
+			if score >= star_thresholds[2]:
+				stars = 3
+			elif score >= star_thresholds[1]:
+				stars = 2
 		var reward_coins: int = 40 + stars * 20
 		if game_mode == "TIMED":
 			SaveManager.record_timed_stage(GameManager.timed_stage_id, score)
@@ -837,7 +896,13 @@ func _show_end_popup(won: bool, stars: int, reward_coins: int) -> void:
 	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	info.add_theme_font_size_override("font_size", 30)
 	UiTheme.style_label(info, Color("#F8FAFC"))
-	info.text = (tr("WIN_INFO") % [score, reward_coins]) if won else (tr("LOSE_TIME_INFO") if is_shape_mode else tr("LOSE_INFO"))
+	if won:
+		if game_mode == "CLASSIC":
+			info.text = "%s\n%s" % [tr("WIN_INFO") % [score, reward_coins], tr("WIN_SHOTS_USED") % [shots_used, star_shot_limits[0], star_shot_limits[1], star_shot_limits[2]]]
+		else:
+			info.text = tr("WIN_INFO") % [score, reward_coins]
+	else:
+		info.text = tr("LOSE_TIME_INFO") if is_shape_mode else tr("LOSE_INFO")
 	vb.add_child(info)
 
 	if won:
@@ -1002,10 +1067,39 @@ func _refresh_hud() -> void:
 	else:
 		level_label.text = tr("UI_LEVEL") % GameManager.current_level_id
 		shots_label.text = tr("UI_SHOTS") % shots_left
+		if shots_left <= 5:
+			UiTheme.style_label(shots_label, Color("#FCA5A5"))
+		elif shots_used <= star_shot_limits[0]:
+			UiTheme.style_label(shots_label, Color("#FEF08A"))
+		elif shots_used <= star_shot_limits[1]:
+			UiTheme.style_label(shots_label, Color("#7DD3FC"))
+		else:
+			UiTheme.style_label(shots_label, Color("#FDBA74"))
+	_refresh_star_meter()
 	score_label.text = tr("UI_SCORE") % score
 	combo_label.text = (tr("UI_COMBO") % combo.streak) if combo.streak >= 2 else ""
 	_refresh_audio_buttons()
 	_refresh_powerup_buttons()
+
+func _refresh_star_meter() -> void:
+	if _star_meter_panel == null:
+		return
+	var show_meter: bool = (game_mode == "CLASSIC")
+	_star_meter_panel.visible = show_meter
+	if not show_meter:
+		return
+	var cur_stars: int = GameManager.compute_classic_stars(shots_used, star_shot_limits)
+	for i: int in range(_star_meter_icons.size()):
+		var ic: TextureRect = _star_meter_icons[i]
+		var active: bool = (i < cur_stars)
+		ic.modulate = Color.WHITE if active else Color(0.24, 0.28, 0.40, 0.55)
+		if cur_stars < _last_live_stars and i == cur_stars:
+			var tw: Tween = create_tween()
+			tw.tween_property(ic, "scale", Vector2(0.70, 0.70), 0.14).set_trans(Tween.TRANS_BACK)
+			tw.tween_property(ic, "scale", Vector2.ONE, 0.12)
+	_last_live_stars = cur_stars
+	if _star_meter_label != null and star_shot_limits.size() >= 3:
+		_star_meter_label.text = tr("UI_STAR_SHOTS") % [shots_used, star_shot_limits[0], star_shot_limits[1], star_shot_limits[2]]
 
 func _redraw_overlays() -> void:
 	if _pod_canvas != null:
