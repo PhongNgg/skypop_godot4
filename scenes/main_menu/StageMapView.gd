@@ -192,7 +192,7 @@ func _populate_nodes(unlocked: int) -> void:
 			)
 		add_child(btn)
 
-		# Level number badge centered on the pedestal pad
+		# Level number badge centered on the pedestal pad (matches Game Screen cartoon text style)
 		var lbl := Label.new()
 		lbl.text = "%d" % lv
 		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -200,8 +200,11 @@ func _populate_nodes(unlocked: int) -> void:
 		lbl.size = Vector2(158.0, 86.0)
 		lbl.position = Vector2(0.0, 6.0)
 		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		lbl.add_theme_font_size_override("font_size", 34 if lv == unlocked else 30)
-		UiTheme.style_label(lbl, Color("#FFFBEB") if lv <= unlocked else Color("#CBD5E1"))
+		lbl.add_theme_font_size_override("font_size", 36 if lv == unlocked else 32)
+		if lv <= unlocked:
+			UiTheme.style_game_text(lbl, UiTheme.GAME_TEXT_FILL, UiTheme.GAME_TEXT_OUTLINE, 8, UiTheme.GAME_TEXT_EXTRUDE, Vector2i(0, 3))
+		else:
+			UiTheme.style_game_text(lbl, Color("#CBD5E1"), Color("#334155"), 6, Color("#1E293B"), Vector2i(0, 2))
 		btn.add_child(lbl)
 
 		if lv == unlocked:

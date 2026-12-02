@@ -190,6 +190,28 @@ static func style_progress_bar(bar: ProgressBar, fill_col: Color, bg_col: Color 
 	bar.add_theme_stylebox_override("background", sb_bg)
 	bar.add_theme_stylebox_override("fill", sb_fill)
 
+const GAME_TEXT_FILL: Color = Color("#FFE600")
+const GAME_TEXT_HIGHLIGHT: Color = Color("#FFF96B")
+const GAME_TEXT_OUTLINE: Color = Color("#C33000")
+const GAME_TEXT_EXTRUDE: Color = Color("#9E2200")
+
+static func style_game_text(
+	lbl: Label,
+	fill_col: Color = GAME_TEXT_FILL,
+	outline_col: Color = GAME_TEXT_OUTLINE,
+	outline_sz: int = 8,
+	extrude_col: Color = GAME_TEXT_EXTRUDE,
+	shadow_offset: Vector2i = Vector2i(0, 4)
+) -> void:
+	lbl.add_theme_font_override("font", get_cartoon_font())
+	lbl.add_theme_color_override("font_color", fill_col)
+	lbl.add_theme_color_override("font_outline_color", outline_col)
+	lbl.add_theme_constant_override("outline_size", outline_sz)
+	lbl.add_theme_color_override("font_shadow_color", extrude_col)
+	lbl.add_theme_constant_override("shadow_offset_x", shadow_offset.x)
+	lbl.add_theme_constant_override("shadow_offset_y", shadow_offset.y)
+	lbl.add_theme_constant_override("shadow_outline_size", maxi(4, outline_sz))
+
 static func style_cartoon_title(lbl: Label, fill_col: Color = Color("#FEF08A"), outline_col: Color = Color("#0F172A"), outline_sz: int = 9) -> void:
 	lbl.add_theme_font_override("font", get_cartoon_font())
 	lbl.add_theme_color_override("font_color", fill_col)

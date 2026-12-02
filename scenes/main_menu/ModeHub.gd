@@ -86,30 +86,38 @@ func _init_ambient_sky() -> void:
 func _build_hero_logo() -> void:
 	_logo_holder = Control.new()
 	_logo_holder.set_anchors_preset(Control.PRESET_CENTER)
-	_logo_holder.custom_minimum_size = Vector2(540.0, 118.0)
-	_logo_holder.offset_left = -270.0
-	_logo_holder.offset_right = 270.0
-	_logo_holder.offset_top = -59.0
-	_logo_holder.offset_bottom = 59.0
+	_logo_holder.custom_minimum_size = Vector2(980.0, 260.0)
+	_logo_holder.offset_left = -490.0
+	_logo_holder.offset_right = 490.0
+	_logo_holder.offset_top = -130.0
+	_logo_holder.offset_bottom = 130.0
 	_logo_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hero_logo.add_child(_logo_holder)
 
-	# Soft radiant aura behind the title
+	# Soft radiant sky-sunlight aura behind the fluffy cloud logo
 	var glow := TextureRect.new()
 	glow.texture = GLOW_TEX
 	glow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	glow.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	glow.modulate = Color(1.0, 0.88, 0.45, 0.52)
-	glow.position = Vector2(40.0, -45.0)
-	glow.size = Vector2(460.0, 200.0)
+	glow.modulate = Color(0.85, 0.95, 1.0, 0.62)
+	glow.position = Vector2(90.0, -32.0)
+	glow.size = Vector2(800.0, 320.0)
 	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_logo_holder.add_child(glow)
 
-	# Decorative glossy bubbles tucked beside the logo
+	# 2x size curved fluffy billowy cloud wordmark ("SKYPOP")
+	var cloud_title := CloudLogoTitle.new()
+	cloud_title.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cloud_title.logo_text = "SKYPOP"
+	cloud_title.font_size = 168
+	cloud_title.arc_radius = 1050.0
+	_logo_holder.add_child(cloud_title)
+
+	# Decorative glossy bubbles floating playfully beside the cloud logo
 	for b_def: Array in [
-		[BUBBLE_BLUE, Vector2(34.0, 24.0), 46.0],
-		[BUBBLE_PINK, Vector2(464.0, 16.0), 42.0],
-		[BUBBLE_YELLOW, Vector2(490.0, 62.0), 30.0],
+		[BUBBLE_BLUE, Vector2(46.0, 62.0), 54.0],
+		[BUBBLE_PINK, Vector2(862.0, 40.0), 50.0],
+		[BUBBLE_YELLOW, Vector2(898.0, 114.0), 36.0],
 	]:
 		var b_ic := TextureRect.new()
 		b_ic.texture = b_def[0] as Texture2D
@@ -120,32 +128,6 @@ func _build_hero_logo() -> void:
 		b_ic.size = Vector2(sz, sz)
 		b_ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_logo_holder.add_child(b_ic)
-
-	# Bold chunky 3D-extruded title ("SKYPOP" only, zero unnecessary subtitle)
-	var shadow_lbl := Label.new()
-	shadow_lbl.text = "SKYPOP"
-	shadow_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	shadow_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	shadow_lbl.size = Vector2(540.0, 118.0)
-	shadow_lbl.position = Vector2(0.0, 8.0)
-	shadow_lbl.add_theme_font_size_override("font_size", 82)
-	shadow_lbl.add_theme_color_override("font_color", Color("#0F172A"))
-	shadow_lbl.add_theme_color_override("font_outline_color", Color("#0F172A"))
-	shadow_lbl.add_theme_constant_override("outline_size", 18)
-	shadow_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_logo_holder.add_child(shadow_lbl)
-
-	var main_lbl := Label.new()
-	main_lbl.text = "SKYPOP"
-	main_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	main_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	main_lbl.size = Vector2(540.0, 118.0)
-	main_lbl.add_theme_font_size_override("font_size", 82)
-	main_lbl.add_theme_color_override("font_color", Color("#FEF08A"))
-	main_lbl.add_theme_color_override("font_outline_color", Color("#0369A1"))
-	main_lbl.add_theme_constant_override("outline_size", 14)
-	main_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_logo_holder.add_child(main_lbl)
 
 func _build_mode_islands() -> void:
 	_island_items.clear()
@@ -272,13 +254,13 @@ func _build_mode_islands() -> void:
 		var name_lbl := Label.new()
 		name_lbl.text = str(d["title"])
 		name_lbl.add_theme_font_size_override("font_size", 26)
-		UiTheme.style_label(name_lbl, Color("#FFFFFF"))
+		UiTheme.style_game_text(name_lbl, UiTheme.GAME_TEXT_FILL, UiTheme.GAME_TEXT_OUTLINE, 6, UiTheme.GAME_TEXT_EXTRUDE, Vector2i(0, 3))
 		name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_child(name_lbl)
 
 		var stat_lbl := Label.new()
 		stat_lbl.add_theme_font_size_override("font_size", 24)
-		UiTheme.style_label(stat_lbl, Color("#FEF08A"))
+		UiTheme.style_game_text(stat_lbl, Color("#FFFBEB"), UiTheme.GAME_TEXT_OUTLINE, 6, UiTheme.GAME_TEXT_EXTRUDE, Vector2i(0, 3))
 		stat_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_child(stat_lbl)
 
@@ -319,7 +301,7 @@ func _apply_theme() -> void:
 	sb_coin.shadow_size = 10
 	coin_pill.add_theme_stylebox_override("panel", sb_coin)
 	coin_icon.texture = COIN_TEX
-	UiTheme.style_label(coins_label, Color("#FEF08A"))
+	UiTheme.style_game_text(coins_label, UiTheme.GAME_TEXT_FILL, UiTheme.GAME_TEXT_OUTLINE, 7, UiTheme.GAME_TEXT_EXTRUDE, Vector2i(0, 3))
 
 	# Sleek circular 3D icon-only top buttons (no redundant text)
 	UiTheme.style_booster_orb(btn_quest, Color("#4C1D95"), Color("#E9D5FF"), Color(0.75, 0.42, 0.98, 0.45))
@@ -334,6 +316,7 @@ func _apply_theme() -> void:
 		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		b.expand_icon = true
 		b.pivot_offset = Vector2(43.0, 43.0)
+		UiTheme.attach_press_bounce(b)
 
 	# Small pulsing red/gold notification dot on Quest button when claimable
 	_quest_dot = Panel.new()
@@ -367,17 +350,17 @@ func _apply_adaptive_layout() -> void:
 	top_hud.offset_left = maxf(24.0, maxf(layout.safe_left + 16.0, layout.content_margin_x * 0.5))
 	top_hud.offset_right = -maxf(24.0, maxf(layout.safe_right + 16.0, layout.content_margin_x * 0.5))
 
-	hero_logo.offset_top = layout.safe_top + 96.0
-	hero_logo.offset_bottom = layout.safe_top + 214.0
+	hero_logo.offset_top = layout.safe_top + 86.0
+	hero_logo.offset_bottom = layout.safe_top + 318.0
 
-	var bot_foliage: float = layout.safe_bottom + banner_h
-	foliage_left.offset_bottom = -bot_foliage + 20.0
-	foliage_left.offset_top = -bot_foliage - 340.0
-	foliage_right.offset_bottom = -bot_foliage + 20.0
-	foliage_right.offset_top = -bot_foliage - 340.0
+	# Root decorative corner branches flush to the true bottom corners of the screen
+	foliage_left.offset_bottom = 24.0
+	foliage_left.offset_top = -356.0
+	foliage_right.offset_bottom = 24.0
+	foliage_right.offset_top = -356.0
 
 	# Arrange the 4 floating mode islands along a graceful S-curve from bottom-left up to top-right
-	var top_y: float = hero_logo.offset_bottom + 145.0
+	var top_y: float = hero_logo.offset_bottom + 112.0
 	var bot_y: float = vp.y - (layout.safe_bottom + banner_h + 230.0)
 	var span_y: float = maxf(680.0, bot_y - top_y)
 	var spread_x: float = minf(225.0, vp.x * 0.215)
@@ -417,8 +400,8 @@ func _process(delta: float) -> void:
 
 	# Gentle float on title & wind sway on corner botanicals
 	if _logo_holder != null:
-		_logo_holder.offset_top = -59.0 + sin(_time * 1.8) * 6.0
-		_logo_holder.offset_bottom = 59.0 + sin(_time * 1.8) * 6.0
+		_logo_holder.offset_top = -130.0 + sin(_time * 1.8) * 6.0
+		_logo_holder.offset_bottom = 130.0 + sin(_time * 1.8) * 6.0
 	foliage_left.rotation = sin(_time * 1.1) * 0.028
 	foliage_right.rotation = sin(_time * 1.1 + 1.5) * 0.028
 

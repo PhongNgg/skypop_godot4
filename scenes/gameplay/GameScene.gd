@@ -187,7 +187,7 @@ func _build_star_meter_hud() -> void:
 	_star_meter_label = Label.new()
 	_star_meter_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_star_meter_label.add_theme_font_size_override("font_size", 22)
-	UiTheme.style_label(_star_meter_label, Color("#FEF08A"))
+	UiTheme.style_game_text(_star_meter_label, UiTheme.GAME_TEXT_FILL, UiTheme.GAME_TEXT_OUTLINE, 6, UiTheme.GAME_TEXT_EXTRUDE, Vector2i(0, 2))
 	hb.add_child(_star_meter_label)
 
 	hud_layer.add_child(_star_meter_panel)
@@ -218,7 +218,7 @@ func _build_mode_specific_huds() -> void:
 	_time_combo_label.custom_minimum_size = Vector2(210.0, 0.0)
 	_time_combo_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_time_combo_label.add_theme_font_size_override("font_size", 24)
-	UiTheme.style_label(_time_combo_label, Color("#5EEAD4"))
+	UiTheme.style_game_text(_time_combo_label, Color("#5EEAD4"), Color("#0F766E"), 6, Color("#042F2E"), Vector2i(0, 2))
 	hb_t.add_child(_time_combo_label)
 
 	_time_combo_bar = ProgressBar.new()
@@ -291,7 +291,7 @@ func _build_mode_specific_huds() -> void:
 	_boss_hp_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_boss_hp_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_boss_hp_label.add_theme_font_size_override("font_size", 24)
-	UiTheme.style_label(_boss_hp_label, Color("#FFF1F2"))
+	UiTheme.style_game_text(_boss_hp_label, Color("#FFF1F2"), Color("#9F1239"), 6, Color("#4C0519"), Vector2i(0, 2))
 	bar_wrap.add_child(_boss_hp_label)
 
 	_boss_timer_label = Label.new()
@@ -300,7 +300,7 @@ func _build_mode_specific_huds() -> void:
 	_boss_timer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_boss_timer_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_boss_timer_label.add_theme_font_size_override("font_size", 26)
-	UiTheme.style_label(_boss_timer_label, Color("#FCA5A5"))
+	UiTheme.style_game_text(_boss_timer_label, UiTheme.GAME_TEXT_FILL, UiTheme.GAME_TEXT_OUTLINE, 6, UiTheme.GAME_TEXT_EXTRUDE, Vector2i(0, 2))
 	hb_b.add_child(_boss_timer_label)
 	hud_layer.add_child(_boss_hp_panel)
 
@@ -331,13 +331,13 @@ func _build_mode_specific_huds() -> void:
 	_blitz_mult_label = Label.new()
 	_blitz_mult_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_blitz_mult_label.add_theme_font_size_override("font_size", 54)
-	UiTheme.style_label(_blitz_mult_label, Color("#FEF08A"))
+	UiTheme.style_game_text(_blitz_mult_label, UiTheme.GAME_TEXT_FILL, UiTheme.GAME_TEXT_OUTLINE, 10, UiTheme.GAME_TEXT_EXTRUDE, Vector2i(0, 4))
 	hb_z.add_child(_blitz_mult_label)
 
 	_blitz_wave_label = Label.new()
 	_blitz_wave_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_blitz_wave_label.add_theme_font_size_override("font_size", 28)
-	UiTheme.style_label(_blitz_wave_label, Color("#FDBA74"))
+	UiTheme.style_game_text(_blitz_wave_label, UiTheme.GAME_TEXT_FILL, UiTheme.GAME_TEXT_OUTLINE, 7, UiTheme.GAME_TEXT_EXTRUDE, Vector2i(0, 3))
 	hb_z.add_child(_blitz_wave_label)
 	hud_layer.add_child(_blitz_mult_panel)
 
@@ -363,8 +363,9 @@ func _attach_badge(btn: Button, key: String) -> void:
 	var lbl := Label.new()
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lbl.add_theme_font_size_override("font_size", 20)
-	UiTheme.style_label(lbl, Color("#FEF08A"))
+	UiTheme.style_game_text(lbl, UiTheme.GAME_TEXT_FILL, UiTheme.GAME_TEXT_OUTLINE, 5, UiTheme.GAME_TEXT_EXTRUDE, Vector2i(0, 2))
 	badge.add_child(lbl)
 	btn.add_child(badge)
 	_badge_labels[key] = lbl
@@ -378,7 +379,10 @@ func _apply_ui_theme() -> void:
 	btn_sound.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	btn_bgm.pivot_offset = Vector2(40.0, 40.0)
 	btn_sound.pivot_offset = Vector2(40.0, 40.0)
-	UiTheme.style_label(combo_label, Color("#FDE047"))
+	UiTheme.attach_press_bounce(btn_back)
+	UiTheme.attach_press_bounce(btn_bgm)
+	UiTheme.attach_press_bounce(btn_sound)
+	UiTheme.style_game_text(combo_label, UiTheme.GAME_TEXT_FILL, UiTheme.GAME_TEXT_OUTLINE, 9, UiTheme.GAME_TEXT_EXTRUDE, Vector2i(0, 4))
 	UiTheme.style_frosted_dock(bottom_dock)
 
 	UiTheme.style_booster_orb(btn_bomb, Color("#121D35"), Color("#7DD3FC"), Color(0.22, 0.74, 0.98, 0.45))
@@ -1542,7 +1546,10 @@ func _refresh_mode_huds() -> void:
 		_time_combo_panel.visible = (game_mode == "TIMED")
 		if game_mode == "TIMED":
 			_time_combo_label.text = (tr("TIME_SPEED_FEVER") % speed_combo_level) if speed_combo_level >= 3 else (tr("TIME_SPEED_COMBO") % speed_combo_level)
-			UiTheme.style_label(_time_combo_label, Color("#FDE047") if speed_combo_level >= 3 else Color("#5EEAD4"))
+			if speed_combo_level >= 3:
+				UiTheme.style_game_text(_time_combo_label, UiTheme.GAME_TEXT_FILL, UiTheme.GAME_TEXT_OUTLINE, 6, UiTheme.GAME_TEXT_EXTRUDE, Vector2i(0, 2))
+			else:
+				UiTheme.style_game_text(_time_combo_label, Color("#5EEAD4"), Color("#0F766E"), 6, Color("#042F2E"), Vector2i(0, 2))
 			_time_combo_bar.value = speed_combo_timer
 
 	if _boss_hp_panel != null:
@@ -1558,9 +1565,10 @@ func _refresh_mode_huds() -> void:
 		if game_mode == "BLITZ":
 			_blitz_mult_label.text = "x%d" % blitz_wave
 			_blitz_wave_label.text = tr("UI_BLITZ_WAVE") % blitz_wave
-			var mult_cols: Array[Color] = [Color("#7DD3FC"), Color("#5EEAD4"), Color("#FEF08A"), Color("#FB923C"), Color("#F472B6")]
+			var mult_cols: Array[Color] = [Color("#7DD3FC"), Color("#5EEAD4"), UiTheme.GAME_TEXT_FILL, Color("#FB923C"), Color("#F472B6")]
 			var mc: Color = mult_cols[mini(blitz_wave - 1, mult_cols.size() - 1)]
-			UiTheme.style_label(_blitz_mult_label, mc)
+			var is_gold: bool = blitz_wave >= 3
+			UiTheme.style_game_text(_blitz_mult_label, mc, UiTheme.GAME_TEXT_OUTLINE if is_gold else Color("#0369A1"), 10, UiTheme.GAME_TEXT_EXTRUDE if is_gold else Color("#0C4A6E"), Vector2i(0, 4))
 
 func _refresh_star_meter() -> void:
 	if _star_meter_panel == null:

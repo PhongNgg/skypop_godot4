@@ -132,26 +132,40 @@ class SquircleActionButton extends Button:
 				_icon_layer.draw_colored_polygon(tri, col)
 				_icon_layer.draw_rect(Rect2(c + Vector2(13.0, -18.0), Vector2(7.0, 36.0)), col, true)
 
-## Internal dual-layer cartoon text (sky-blue thick outline + warm orange-to-gold fill)
+## Internal dual-layer cartoon text (supports straight or rainbow-curved arch)
 class CartoonHeadline extends Control:
 	var label_text: String = "GREAT JOB!"
 	var font_size: int = 74
-	var outline_color: Color = Color("#0EA5E9")
-	var shadow_color: Color = Color("#0369A1")
-	var fill_color: Color = Color("#FF9F1C")
-	var highlight_color: Color = Color("#FEF08A")
+	var curved: bool = false
+	var arc_radius: float = 1350.0
+	var letter_spacing: float = 3.0
+	var outline_color: Color = Color("#C33000")
+	var shadow_color: Color = Color("#9E2200")
+	var fill_color: Color = Color("#FFE600")
+	var highlight_color: Color = Color("#FFF96B")
 	var _font: Font = null
 
-	func setup_text(p_text: String, p_size: int, p_fill: Color = Color("#FF9F1C"), p_hi: Color = Color("#FEF08A"), p_outline: Color = Color("#0EA5E9"), p_shadow: Color = Color("#0369A1")) -> void:
+	func setup_text(
+		p_text: String,
+		p_size: int,
+		p_fill: Color = Color("#FFE600"),
+		p_hi: Color = Color("#FFF96B"),
+		p_outline: Color = Color("#C33000"),
+		p_shadow: Color = Color("#9E2200"),
+		p_curved: bool = false,
+		p_arc_radius: float = 1350.0
+	) -> void:
 		label_text = p_text
 		font_size = p_size
 		fill_color = p_fill
 		highlight_color = p_hi
 		outline_color = p_outline
 		shadow_color = p_shadow
+		curved = p_curved
+		arc_radius = p_arc_radius
 		_font = UiTheme.get_cartoon_font()
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		custom_minimum_size = Vector2(0.0, float(font_size) * 1.38)
+		custom_minimum_size = Vector2(0.0, float(font_size) * (1.55 if curved else 1.38))
 		if not resized.is_connected(queue_redraw):
 			resized.connect(queue_redraw)
 		queue_redraw()
@@ -164,25 +178,81 @@ class CartoonHeadline extends Control:
 		var sz: Vector2 = size
 		var draw_size: int = font_size
 		var txt_w: float = _font.get_string_size(label_text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, draw_size).x
-		if sz.x > 40.0 and txt_w > sz.x - 24.0:
-			draw_size = maxi(28, int(floorf(float(draw_size) * ((sz.x - 24.0) / maxf(1.0, txt_w)))))
+		var max_w: float = maxf(120.0, sz.x - 36.0)
+		if sz.x > 40.0 and txt_w > max_w:
+			draw_size = maxi(32, int(floorf(float(draw_size) * (max_w / maxf(1.0, txt_w)))))
 			txt_w = _font.get_string_size(label_text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, draw_size).x
 
+		var out_sz: int = maxi(10, int(roundf(float(draw_size) * 0.18)))
+		var ext_y: float = maxf(4.5, float(draw_size) * 0.08)
+
+		if not curved:
+			var ascent: float = _font.get_ascent(draw_size)
+			var origin := Vector2((sz.x - txt_w) * 0.5, (sz.y + ascent * 0.72) * 0.5)
+			_font.draw_string_outline(get_canvas_item(), origin + Vector2(0.0, ext_y), label_text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, draw_size, out_sz + 3, shadow_color)
+			_font.draw_string(get_canvas_item(), origin + Vector2(0.0, ext_y), label_text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, draw_size, shadow_color)
+			_font.draw_string_outline(get_canvas_item(), origin, label_text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, draw_size, out_sz, outline_color)
+			_font.draw_string(get_canvas_item(), origin, label_text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, draw_size, fill_color)
+			_font.draw_string(get_canvas_item(), origin + Vector2(0.0, -2.5), label_text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, draw_size, Color(highlight_color.r, highlight_color.g, highlight_color.b, 0.50))
+			return
+
+		# Curved upward rainbow arch rendering (character-by-character transform)
+		var chars := PackedStringArray()
+		var widths := PackedFloat32Array()
+		var total_w: float = 0.0
+		for i: int in range(label_text.length()):
+			var ch: String = label_text.substr(i, 1)
+			chars.append(ch)
+			var ch_w: float = _font.get_string_size(ch, HORIZONTAL_ALIGNMENT_LEFT, -1.0, draw_size).x
+			widths.append(ch_w)
+			total_w += ch_w
+			if i < label_text.length() - 1:
+				total_w += letter_spacing
+
+		# Re-fit if letter_spacing pushed width slightly past bounds
+		if sz.x > 40.0 and total_w > max_w:
+			var shrink: float = max_w / maxf(1.0, total_w)
+			draw_size = maxi(32, int(floorf(float(draw_size) * shrink)))
+			out_sz = maxi(10, int(roundf(float(draw_size) * 0.18)))
+			ext_y = maxf(4.5, float(draw_size) * 0.08)
+			total_w = 0.0
+			for i: int in range(chars.size()):
+				var ch_w: float = _font.get_string_size(chars[i], HORIZONTAL_ALIGNMENT_LEFT, -1.0, draw_size).x
+				widths[i] = ch_w
+				total_w += ch_w
+				if i < chars.size() - 1:
+					total_w += letter_spacing
+
 		var ascent: float = _font.get_ascent(draw_size)
-		var origin := Vector2((sz.x - txt_w) * 0.5, (sz.y + ascent * 0.72) * 0.5)
-		var out_sz: int = maxi(10, int(roundf(float(draw_size) * 0.24)))
-		var ext_y: float = maxf(4.0, float(draw_size) * 0.085)
+		var baseline_y: float = ascent * 0.36
+		var safe_radius: float = maxf(total_w * 1.45, arc_radius)
+		var max_theta: float = (total_w * 0.5) / safe_radius
+		var arch_drop: float = safe_radius * (1.0 - cos(max_theta))
+		var top_center_y: float = sz.y * 0.5 - arch_drop * 0.38
+		var arc_center := Vector2(sz.x * 0.5, top_center_y + safe_radius)
+		var cur_x: float = -total_w * 0.5
 
-		# 1. Deep sky-blue 3D downward extrusion
-		_font.draw_string_outline(get_canvas_item(), origin + Vector2(0.0, ext_y), label_text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, draw_size, out_sz + 3, shadow_color)
-		_font.draw_string(get_canvas_item(), origin + Vector2(0.0, ext_y), label_text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, draw_size, shadow_color)
+		for i: int in range(chars.size()):
+			var ch: String = chars[i]
+			var ch_w: float = widths[i]
+			var char_mid_x: float = cur_x + ch_w * 0.5
+			cur_x += ch_w + letter_spacing
 
-		# 2. Bright cyan-sky outer outline
-		_font.draw_string_outline(get_canvas_item(), origin, label_text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, draw_size, out_sz, outline_color)
+			var theta: float = 0.0 if chars.size() <= 1 else (char_mid_x / safe_radius)
+			var pos := Vector2(
+				arc_center.x + safe_radius * sin(theta),
+				arc_center.y - safe_radius * cos(theta)
+			)
+			var local_origin := Vector2(-ch_w * 0.5, baseline_y)
+			draw_set_transform(pos, theta, Vector2.ONE)
 
-		# 3. Warm golden-orange fill + subtle sunny upper sheen
-		_font.draw_string(get_canvas_item(), origin, label_text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, draw_size, fill_color)
-		_font.draw_string(get_canvas_item(), origin + Vector2(0.0, -2.5), label_text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, draw_size, Color(highlight_color.r, highlight_color.g, highlight_color.b, 0.52))
+			_font.draw_string_outline(get_canvas_item(), local_origin + Vector2(0.0, ext_y), ch, HORIZONTAL_ALIGNMENT_LEFT, -1.0, draw_size, out_sz + 3, shadow_color)
+			_font.draw_string(get_canvas_item(), local_origin + Vector2(0.0, ext_y), ch, HORIZONTAL_ALIGNMENT_LEFT, -1.0, draw_size, shadow_color)
+			_font.draw_string_outline(get_canvas_item(), local_origin, ch, HORIZONTAL_ALIGNMENT_LEFT, -1.0, draw_size, out_sz, outline_color)
+			_font.draw_string(get_canvas_item(), local_origin, ch, HORIZONTAL_ALIGNMENT_LEFT, -1.0, draw_size, fill_color)
+			_font.draw_string(get_canvas_item(), local_origin + Vector2(0.0, -2.5), ch, HORIZONTAL_ALIGNMENT_LEFT, -1.0, draw_size, Color(highlight_color.r, highlight_color.g, highlight_color.b, 0.50))
+
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 func build(cfg: Dictionary) -> void:
 	_won = bool(cfg.get("won", true))
@@ -236,9 +306,9 @@ func build(cfg: Dictionary) -> void:
 	_content_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	center.add_child(_content_vb)
 
-	# 4. Top "Level 025" cartoon label (orange-gold fill + bright blue outline)
+	# 4. Top "Level 025" cartoon label (matches Game Screen ArchedCartoonLabel style)
 	var lv_lbl := CartoonHeadline.new()
-	lv_lbl.setup_text(level_title, 48, Color("#FF9F1C"), Color("#FEF08A"), Color("#0EA5E9"), Color("#0369A1"))
+	lv_lbl.setup_text(level_title, 48, UiTheme.GAME_TEXT_FILL, UiTheme.GAME_TEXT_HIGHLIGHT, UiTheme.GAME_TEXT_OUTLINE, UiTheme.GAME_TEXT_EXTRUDE)
 	_content_vb.add_child(lv_lbl)
 
 	# 5. Hero 3 Golden Stars Arc (Victory) or dimmed stars (Defeat)
@@ -310,12 +380,12 @@ func build(cfg: Dictionary) -> void:
 		else:
 			st.modulate = Color(0.18, 0.22, 0.34, 0.48)
 
-	# 6. Giant Hero Headline ("GREAT JOB!" / "OUT OF SHOTS!")
+	# 6. Giant Curved Hero Headline (2x size, rainbow arch matching Game Screen style)
 	var head := CartoonHeadline.new()
 	if _won:
-		head.setup_text(headline_txt, 78, Color("#FF9E1B"), Color("#FEF08A"), Color("#0EA5E9"), Color("#0369A1"))
+		head.setup_text(headline_txt, 152, UiTheme.GAME_TEXT_FILL, UiTheme.GAME_TEXT_HIGHLIGHT, UiTheme.GAME_TEXT_OUTLINE, UiTheme.GAME_TEXT_EXTRUDE, true, 1450.0)
 	else:
-		head.setup_text(headline_txt, 66, Color("#FB7185"), Color("#FFE4E6"), Color("#38BDF8"), Color("#1E3A8A"))
+		head.setup_text(headline_txt, 128, Color("#FF9E7D"), Color("#FFD6C2"), UiTheme.GAME_TEXT_OUTLINE, UiTheme.GAME_TEXT_EXTRUDE, true, 1450.0)
 	_content_vb.add_child(head)
 
 	# 7. Compact frameless Score + Coin readout pill (keeps screen ultra-clean)
@@ -329,16 +399,16 @@ func build(cfg: Dictionary) -> void:
 
 		var sc_lbl := Label.new()
 		sc_lbl.text = "%d" % score_val
-		sc_lbl.add_theme_font_size_override("font_size", 32)
+		sc_lbl.add_theme_font_size_override("font_size", 34)
 		sc_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		UiTheme.style_cartoon_title(sc_lbl, Color("#E0F2FE"), Color("#0C4A6E"), 6)
+		UiTheme.style_game_text(sc_lbl, Color("#FFFBEB"), UiTheme.GAME_TEXT_OUTLINE, 7, UiTheme.GAME_TEXT_EXTRUDE, Vector2i(0, 3))
 		stat_row.add_child(sc_lbl)
 
 		var sep_dot := Label.new()
 		sep_dot.text = "•"
 		sep_dot.add_theme_font_size_override("font_size", 28)
 		sep_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		UiTheme.style_label(sep_dot, Color("#38BDF8"))
+		UiTheme.style_game_text(sep_dot, UiTheme.GAME_TEXT_FILL, UiTheme.GAME_TEXT_OUTLINE, 5, UiTheme.GAME_TEXT_EXTRUDE, Vector2i(0, 2))
 		stat_row.add_child(sep_dot)
 
 		var coin_grp := HBoxContainer.new()
@@ -357,9 +427,9 @@ func build(cfg: Dictionary) -> void:
 
 		coin_val_lbl = Label.new()
 		coin_val_lbl.text = "+%d" % reward_coins
-		coin_val_lbl.add_theme_font_size_override("font_size", 32)
+		coin_val_lbl.add_theme_font_size_override("font_size", 34)
 		coin_val_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		UiTheme.style_cartoon_title(coin_val_lbl, Color("#FEF08A"), Color("#78350F"), 6)
+		UiTheme.style_game_text(coin_val_lbl, UiTheme.GAME_TEXT_FILL, UiTheme.GAME_TEXT_OUTLINE, 7, UiTheme.GAME_TEXT_EXTRUDE, Vector2i(0, 3))
 		coin_grp.add_child(coin_val_lbl)
 
 		if chest_icon != null and not chest_text.is_empty():
@@ -389,7 +459,7 @@ func build(cfg: Dictionary) -> void:
 			ch_lbl.text = "%s +1" % chest_text
 			ch_lbl.add_theme_font_size_override("font_size", 24)
 			ch_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			UiTheme.style_label(ch_lbl, Color("#FDE68A"))
+			UiTheme.style_game_text(ch_lbl, UiTheme.GAME_TEXT_FILL, UiTheme.GAME_TEXT_OUTLINE, 6, UiTheme.GAME_TEXT_EXTRUDE, Vector2i(0, 2))
 			ch_row.add_child(ch_lbl)
 
 	if not sub_info.is_empty():
@@ -399,7 +469,7 @@ func build(cfg: Dictionary) -> void:
 		sub_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		sub_lbl.add_theme_font_size_override("font_size", 24)
 		sub_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		UiTheme.style_label(sub_lbl, Color("#CBD5E1"))
+		UiTheme.style_game_text(sub_lbl, Color("#FFFBEB"), UiTheme.GAME_TEXT_OUTLINE, 6, UiTheme.GAME_TEXT_EXTRUDE, Vector2i(0, 2))
 		_content_vb.add_child(sub_lbl)
 
 	# 8. Signature Row of 4 Glossy Squircle Icon Buttons (Home, Levels Grid, Replay, Next)
@@ -518,7 +588,7 @@ func _apply_safe_layout() -> void:
 	_safe_margin.add_theme_constant_override("margin_right", m_right)
 
 	var avail_w: float = maxf(360.0, layout.viewport_size.x - float(m_left + m_right))
-	_content_vb.custom_minimum_size = Vector2(minf(860.0, avail_w), 0.0)
+	_content_vb.custom_minimum_size = Vector2(minf(1020.0, avail_w), 0.0)
 
 func _play_enter_animation() -> void:
 	var tw_bg: Tween = _bg_rect.create_tween()

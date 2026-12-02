@@ -46,7 +46,7 @@ func _ready() -> void:
 	sb_coin.shadow_size = 10
 	coin_pill.add_theme_stylebox_override("panel", sb_coin)
 	coin_icon.texture = COIN_TEX
-	UiTheme.style_label(coins_label, Color("#FEF08A"))
+	UiTheme.style_game_text(coins_label, UiTheme.GAME_TEXT_FILL, UiTheme.GAME_TEXT_OUTLINE, 7, UiTheme.GAME_TEXT_EXTRUDE, Vector2i(0, 3))
 
 	UiTheme.style_booster_orb(btn_back, Color("#1E293B"), Color("#94A3B8"), Color(0.35, 0.55, 0.85, 0.35))
 	btn_back.icon = IC_BACK
@@ -54,6 +54,7 @@ func _ready() -> void:
 	for b: Button in [btn_back, btn_bgm, btn_sound]:
 		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		b.expand_icon = true
+		UiTheme.attach_press_bounce(b)
 
 	# Clean transparent style on Play Orb so only our 3D golden orb & glow are visible
 	var empty_sb := StyleBoxEmpty.new()
@@ -106,11 +107,11 @@ func _apply_adaptive_layout() -> void:
 	play_aura.offset_top = -pad - 250.0
 	play_aura.offset_left = -152.0
 	play_aura.offset_right = 152.0
-	var bot_foliage: float = layout.safe_bottom + banner_h
-	foliage_left.offset_bottom = -bot_foliage + 20.0
-	foliage_left.offset_top = -bot_foliage - 380.0
-	foliage_right.offset_bottom = -bot_foliage + 20.0
-	foliage_right.offset_top = -bot_foliage - 380.0
+	# Root decorative corner branches flush to the true bottom corners of the screen
+	foliage_left.offset_bottom = 24.0
+	foliage_left.offset_top = -376.0
+	foliage_right.offset_bottom = 24.0
+	foliage_right.offset_top = -376.0
 
 func _scroll_to_current_level() -> void:
 	var vp_h: float = get_viewport_rect().size.y
