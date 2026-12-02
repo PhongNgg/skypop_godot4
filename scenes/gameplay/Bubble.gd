@@ -37,7 +37,7 @@ const COLOR_PALETTE: Dictionary = {
 	"LIGHTNING": Color("#FFE047"),
 }
 
-const TARGET_VISUAL_DIAMETER: float = 99.0
+const TARGET_VISUAL_DIAMETER: float = 110.0
 
 var color_id: String = "BLUE"
 var obstacle_type: String = ""
@@ -47,14 +47,42 @@ var is_dropping: bool = false
 var drop_vel: Vector2 = Vector2.ZERO
 var _active_tween: Tween = null
 var _ripple_tween: Tween = null
+static var _shared_normal_mat: ShaderMaterial = null
+static var _shared_special_mat: ShaderMaterial = null
+
 var _sprite: Sprite2D = null
 var _aura_sprite: Sprite2D = null
 var _sparkle_sprite: Sprite2D = null
-var _shine_mat: ShaderMaterial = null
+var _flash_mat: ShaderMaterial = null
 var _anim_time: float = 0.0
 var _is_glowing_special: bool = false
 var is_boss_core: bool = false
 var boss_countdown_ratio: float = 1.0
+
+static func _get_shared_material(is_special: bool) -> ShaderMaterial:
+	if is_special:
+		if _shared_special_mat == null:
+			_shared_special_mat = ShaderMaterial.new()
+			_shared_special_mat.shader = SHINE_SHADER
+			_shared_special_mat.set_shader_parameter("glow_amount", 0.24)
+			_shared_special_mat.set_shader_parameter("pulse_speed", 3.4)
+			_shared_special_mat.set_shader_parameter("hit_flash", 0.0)
+		return _shared_special_mat
+	if _shared_normal_mat == null:
+		_shared_normal_mat = ShaderMaterial.new()
+		_shared_normal_mat.shader = SHINE_SHADER
+		_shared_normal_mat.set_shader_parameter("glow_amount", 0.10)
+		_shared_normal_mat.set_shader_parameter("pulse_speed", 1.35)
+		_shared_normal_mat.set_shader_parameter("hit_flash", 0.0)
+	return _shared_normal_mat
+
+func _ensure_flash_material() -> ShaderMaterial:
+	if _flash_mat == null:
+		_flash_mat = ShaderMaterial.new()
+		_flash_mat.shader = SHINE_SHADER
+	_flash_mat.set_shader_parameter("glow_amount", 0.24 if _is_glowing_special else 0.10)
+	_flash_mat.set_shader_parameter("pulse_speed", 3.4 if _is_glowing_special else 1.35)
+	return _flash_mat
 
 func _ensure_visuals() -> void:
 	if _aura_sprite == null:
@@ -66,10 +94,7 @@ func _ensure_visuals() -> void:
 
 	if _sprite == null:
 		_sprite = Sprite2D.new()
-		_shine_mat = ShaderMaterial.new()
-		_shine_mat.shader = SHINE_SHADER
-		_shine_mat.set_shader_parameter("shimmer_phase", randf_range(0.0, TAU))
-		_sprite.material = _shine_mat
+		_sprite.material = _get_shared_material(false)
 		add_child(_sprite)
 
 	if _sparkle_sprite == null:
@@ -123,6 +148,7 @@ func setup(p_color: String, p_obstacle: String = "", p_special: String = "") -> 
 	_sprite.scale = Vector2(s, s)
 
 	_is_glowing_special = (not special_type.is_empty()) or (obstacle_type == "CORE")
+	_sprite.material = _get_shared_material(_is_glowing_special)
 	if _is_glowing_special:
 		var fx_c: Color = get_fx_color()
 		_aura_sprite.visible = true
@@ -132,17 +158,10 @@ func setup(p_color: String, p_obstacle: String = "", p_special: String = "") -> 
 		_sparkle_sprite.visible = true
 		_sparkle_sprite.position = Vector2(46.0, -52.0) if is_boss_core else Vector2(22.0, -24.0)
 		_sparkle_sprite.scale = Vector2(0.85, 0.85) if is_boss_core else Vector2(0.55, 0.55)
-		if _shine_mat != null:
-			_shine_mat.set_shader_parameter("glow_amount", 0.24)
-			_shine_mat.set_shader_parameter("pulse_speed", 3.4)
 		set_process(true)
 	else:
 		_aura_sprite.visible = false
 		_sparkle_sprite.visible = false
-		if _shine_mat != null:
-			_shine_mat.set_shader_parameter("glow_amount", 0.10)
-			_shine_mat.set_shader_parameter("pulse_speed", 1.35)
-			_shine_mat.set_shader_parameter("hit_flash", 0.0)
 		set_process(false)
 
 	queue_redraw()
@@ -166,6 +185,7 @@ func reset_for_pool() -> void:
 	if _sprite != null:
 		_sprite.position = Vector2.ZERO
 		_sprite.rotation = 0.0
+		_sprite.material = _get_shared_material(false)
 	if _aura_sprite != null:
 		_aura_sprite.visible = false
 	if _sparkle_sprite != null:
@@ -222,21 +242,29 @@ func play_ripple(push_dir: Vector2, strength: float = 8.0) -> void:
 	_ripple_tween.tween_property(_sprite, "position", Vector2.ZERO, 0.18).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 
 func play_boss_hit_flash() -> void:
-	if _shine_mat != null:
-		_shine_mat.set_shader_parameter("hit_flash", 0.95)
+	if _sprite != null:
+		var fmat: ShaderMaterial = _ensure_flash_material()
+		fmat.set_shader_parameter("hit_flash", 0.95)
+		_sprite.material = fmat
 	if _active_tween != null and _active_tween.is_valid():
 		_active_tween.kill()
 	_active_tween = create_tween()
 	_active_tween.tween_property(self, "scale", Vector2(1.16, 0.86), 0.055)
 	_active_tween.tween_property(self, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
-	if _shine_mat != null:
-		_active_tween.parallel().tween_method(func(v: float) -> void: _shine_mat.set_shader_parameter("hit_flash", v), 0.95, 0.0, 0.22)
+	if _sprite != null and _flash_mat != null:
+		_active_tween.parallel().tween_method(func(v: float) -> void: _flash_mat.set_shader_parameter("hit_flash", v), 0.95, 0.0, 0.22)
+		_active_tween.chain().tween_callback(func() -> void:
+			if _sprite != null:
+				_sprite.material = _get_shared_material(_is_glowing_special)
+		)
 
 func play_pop_and_recycle() -> void:
 	if _active_tween != null and _active_tween.is_valid():
 		_active_tween.kill()
-	if _shine_mat != null:
-		_shine_mat.set_shader_parameter("hit_flash", 0.85)
+	if _sprite != null:
+		var fmat: ShaderMaterial = _ensure_flash_material()
+		fmat.set_shader_parameter("hit_flash", 0.85)
+		_sprite.material = fmat
 	_active_tween = create_tween()
 	_active_tween.set_parallel(true)
 	_active_tween.tween_property(self, "scale", Vector2(1.42, 1.42), 0.13).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -249,38 +277,38 @@ func _draw() -> void:
 		var hex_pts := PackedVector2Array()
 		for i: int in range(6):
 			var a: float = float(i) * (TAU / 6.0) - PI * 0.5
-			hex_pts.append(Vector2(cos(a), sin(a)) * 43.0)
+			hex_pts.append(Vector2(cos(a), sin(a)) * 48.0)
 		draw_colored_polygon(hex_pts, Color(0.74, 0.94, 1.0, 0.30))
 		hex_pts.append(hex_pts[0])
 		draw_polyline(hex_pts, Color(0.88, 0.98, 1.0, 0.94), 5.0, true)
 	elif obstacle_type == "LOCKED":
-		draw_arc(Vector2.ZERO, 38.0, 0.0, TAU, 24, Color("#CBD5E1"), 4.5)
-		draw_line(Vector2(-24, -24), Vector2(24, 24), Color("#F1F5F9"), 6.0)
-		draw_line(Vector2(24, -24), Vector2(-24, 24), Color("#F1F5F9"), 6.0)
-		draw_circle(Vector2.ZERO, 10.0, Color("#475569"))
-		draw_arc(Vector2.ZERO, 10.0, 0.0, TAU, 16, Color("#F8FAFC"), 3.0)
+		draw_arc(Vector2.ZERO, 42.0, 0.0, TAU, 24, Color("#CBD5E1"), 4.5)
+		draw_line(Vector2(-26, -26), Vector2(26, 26), Color("#F1F5F9"), 6.0)
+		draw_line(Vector2(26, -26), Vector2(-26, 26), Color("#F1F5F9"), 6.0)
+		draw_circle(Vector2.ZERO, 11.0, Color("#475569"))
+		draw_arc(Vector2.ZERO, 11.0, 0.0, TAU, 16, Color("#F8FAFC"), 3.0)
 	elif obstacle_type == "CORE":
 		if is_boss_core:
 			# Giant Boss Core: matching vibrant color orb + luminous inner emblem + red countdown ring
 			var cc: Color = COLOR_PALETTE.get(color_id, Color("#38BDF8"))
 			# Inner glowing Boss emblem rings over the colored orb
-			draw_arc(Vector2.ZERO, 44.0, 0.0, TAU, 36, Color(1.0, 0.99, 0.92, 0.72), 5.5, true)
-			draw_circle(Vector2.ZERO, 18.0, Color(1.0, 0.99, 0.92, 0.85))
-			draw_circle(Vector2.ZERO, 10.0, cc.lightened(0.45))
+			draw_arc(Vector2.ZERO, 48.0, 0.0, TAU, 36, Color(1.0, 0.99, 0.92, 0.72), 5.5, true)
+			draw_circle(Vector2.ZERO, 20.0, Color(1.0, 0.99, 0.92, 0.85))
+			draw_circle(Vector2.ZERO, 11.0, cc.lightened(0.45))
 			# Matching outer color halo ring
-			draw_arc(Vector2.ZERO, 88.0, 0.0, TAU, 48, Color(cc.r, cc.g, cc.b, 0.45), 14.0, true)
-			draw_arc(Vector2.ZERO, 84.0, 0.0, TAU, 48, cc.lightened(0.28), 6.0, true)
+			draw_arc(Vector2.ZERO, 96.0, 0.0, TAU, 48, Color(cc.r, cc.g, cc.b, 0.45), 14.0, true)
+			draw_arc(Vector2.ZERO, 92.0, 0.0, TAU, 48, cc.lightened(0.28), 6.0, true)
 			# Dark track for countdown ring
-			draw_arc(Vector2.ZERO, 102.0, 0.0, TAU, 48, Color(0.18, 0.04, 0.08, 0.70), 12.0, true)
+			draw_arc(Vector2.ZERO, 112.0, 0.0, TAU, 48, Color(0.18, 0.04, 0.08, 0.70), 12.0, true)
 			# Glowing red countdown arc draining clockwise
 			var ratio: float = clampf(boss_countdown_ratio, 0.0, 1.0)
 			if ratio > 0.01:
 				var warn_pulse: float = (0.65 + 0.35 * sin(_anim_time * 16.0)) if ratio < 0.28 else 1.0
 				var red_glow := Color(1.0, 0.18, 0.24, 0.45 * warn_pulse)
 				var red_core := Color(1.0, 0.32, 0.28, 0.98 * warn_pulse)
-				draw_arc(Vector2.ZERO, 102.0, -PI * 0.5, -PI * 0.5 + TAU * ratio, 48, red_glow, 18.0, true)
-				draw_arc(Vector2.ZERO, 102.0, -PI * 0.5, -PI * 0.5 + TAU * ratio, 48, red_core, 9.0, true)
+				draw_arc(Vector2.ZERO, 112.0, -PI * 0.5, -PI * 0.5 + TAU * ratio, 48, red_glow, 18.0, true)
+				draw_arc(Vector2.ZERO, 112.0, -PI * 0.5, -PI * 0.5 + TAU * ratio, 48, red_core, 9.0, true)
 		elif COLOR_PALETTE.has(color_id):
 			var cc: Color = COLOR_PALETTE[color_id]
-			draw_arc(Vector2.ZERO, 46.0, 0.0, TAU, 32, Color(cc.r, cc.g, cc.b, 0.45), 9.0)
-			draw_arc(Vector2.ZERO, 43.0, 0.0, TAU, 32, cc.lightened(0.25), 4.5)
+			draw_arc(Vector2.ZERO, 51.0, 0.0, TAU, 32, Color(cc.r, cc.g, cc.b, 0.45), 9.0)
+			draw_arc(Vector2.ZERO, 48.0, 0.0, TAU, 32, cc.lightened(0.25), 4.5)

@@ -53,6 +53,7 @@ horizontal_scroll_mode = 0
 
 [node name="StageMapView" type="Control" parent="MapScroll"]
 layout_mode = 2
+size_flags_horizontal = 6
 script = ExtResource("2")
 
 [node name="UiOverlay" type="CanvasLayer" parent="."]
@@ -129,18 +130,22 @@ mouse_filter = 2
 [node name="CoinPill" type="PanelContainer" parent="UiOverlay/TopHud"]
 custom_minimum_size = Vector2(188, 76)
 size_flags_vertical = 4
+mouse_filter = 2
 
 [node name="CoinRow" type="HBoxContainer" parent="UiOverlay/TopHud/CoinPill"]
+mouse_filter = 2
 theme_override_constants/separation = 10
 alignment = 1
 
 [node name="CoinIcon" type="TextureRect" parent="UiOverlay/TopHud/CoinPill/CoinRow"]
 custom_minimum_size = Vector2(52, 52)
 size_flags_vertical = 4
+mouse_filter = 2
 expand_mode = 1
 stretch_mode = 5
 
 [node name="CoinsLabel" type="Label" parent="UiOverlay/TopHud/CoinPill/CoinRow"]
+mouse_filter = 2
 theme_override_font_sizes/font_size = 34
 text = "250"
 vertical_alignment = 1

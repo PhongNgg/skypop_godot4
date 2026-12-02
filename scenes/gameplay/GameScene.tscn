@@ -1,9 +1,11 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://scenes/gameplay/GameScene.gd" id="1"]
 [ext_resource type="PackedScene" path="res://scenes/gameplay/GameplayBackdrop.tscn" id="2"]
 [ext_resource type="PackedScene" path="res://scenes/gameplay/Bubble.tscn" id="3"]
 [ext_resource type="Script" path="res://scripts/core/BubblePool.gd" id="4"]
+[ext_resource type="Script" path="res://scripts/ui/CloudBankHeader.gd" id="5"]
+[ext_resource type="Script" path="res://scripts/ui/ArchedCartoonLabel.gd" id="6"]
 
 [node name="GameScene" type="Node2D"]
 script = ExtResource("1")
@@ -35,59 +37,85 @@ z_index = 1
 
 [node name="HudLayer" type="CanvasLayer" parent="."]
 
+[node name="TopCloudBank" type="Control" parent="HudLayer"]
+anchors_preset = 10
+anchor_right = 1.0
+offset_bottom = 236.0
+mouse_filter = 2
+script = ExtResource("5")
+
 [node name="TopBar" type="HBoxContainer" parent="HudLayer"]
 anchors_preset = 10
 anchor_right = 1.0
 offset_left = 28.0
-offset_top = 48.0
+offset_top = 44.0
 offset_right = -28.0
-offset_bottom = 144.0
-theme_override_constants/separation = 14
+offset_bottom = 200.0
+theme_override_constants/separation = 12
 
 [node name="BtnBack" type="Button" parent="HudLayer/TopBar"]
-custom_minimum_size = Vector2(130, 72)
-theme_override_font_sizes/font_size = 26
-text = "← Menu"
+custom_minimum_size = Vector2(88, 88)
+size_flags_vertical = 4
+text = ""
 
-[node name="LevelLabel" type="Label" parent="HudLayer/TopBar"]
+[node name="LevelLabel" type="Control" parent="HudLayer/TopBar"]
+custom_minimum_size = Vector2(180, 148)
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 34
-text = "Level 1"
-horizontal_alignment = 1
-vertical_alignment = 1
+mouse_filter = 2
+script = ExtResource("6")
+title_text = "LEVEL"
+value_text = "1"
+title_font_size = 34
+value_font_size = 58
+title_arc_radius = 185.0
+value_arc_radius = 250.0
 
-[node name="ScoreLabel" type="Label" parent="HudLayer/TopBar"]
+[node name="ScoreLabel" type="Control" parent="HudLayer/TopBar"]
+custom_minimum_size = Vector2(220, 148)
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 32
-text = "Score: 0"
-horizontal_alignment = 1
-vertical_alignment = 1
+mouse_filter = 2
+script = ExtResource("6")
+title_text = "SCORE"
+value_text = "0"
+title_font_size = 36
+value_font_size = 62
+title_arc_radius = 195.0
+value_arc_radius = 270.0
 
-[node name="ShotsLabel" type="Label" parent="HudLayer/TopBar"]
+[node name="ShotsLabel" type="Control" parent="HudLayer/TopBar"]
+custom_minimum_size = Vector2(180, 148)
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 32
-text = "Shots: 24"
-horizontal_alignment = 2
-vertical_alignment = 1
+mouse_filter = 2
+script = ExtResource("6")
+title_text = "SHOTS"
+value_text = "24"
+title_font_size = 34
+value_font_size = 58
+title_arc_radius = 185.0
+value_arc_radius = 245.0
 
-[node name="BtnBgm" type="Button" parent="HudLayer/TopBar"]
-custom_minimum_size = Vector2(72, 72)
-theme_override_font_sizes/font_size = 26
-text = "♪"
+[node name="AudioColumn" type="VBoxContainer" parent="HudLayer/TopBar"]
+size_flags_vertical = 4
+theme_override_constants/separation = 8
+alignment = 1
 
-[node name="BtnSound" type="Button" parent="HudLayer/TopBar"]
-custom_minimum_size = Vector2(72, 72)
-theme_override_font_sizes/font_size = 26
-text = "🔊"
+[node name="BtnBgm" type="Button" parent="HudLayer/TopBar/AudioColumn"]
+custom_minimum_size = Vector2(80, 80)
+text = ""
+
+[node name="BtnSound" type="Button" parent="HudLayer/TopBar/AudioColumn"]
+custom_minimum_size = Vector2(80, 80)
+text = ""
 
 [node name="ComboLabel" type="Label" parent="HudLayer"]
 anchors_preset = 5
 anchor_left = 0.5
 anchor_right = 0.5
 offset_left = -220.0
-offset_top = 152.0
+offset_top = 236.0
 offset_right = 220.0
-offset_bottom = 204.0
+offset_bottom = 288.0
+mouse_filter = 2
 theme_override_colors/font_color = Color(0.996, 0.941, 0.541, 1)
 theme_override_font_sizes/font_size = 36
 horizontal_alignment = 1
@@ -131,8 +159,8 @@ theme_override_font_sizes/font_size = 22
 layer = 10
 
 [connection signal="pressed" from="HudLayer/TopBar/BtnBack" to="." method="_on_back_pressed"]
-[connection signal="pressed" from="HudLayer/TopBar/BtnBgm" to="." method="_on_bgm_pressed"]
-[connection signal="pressed" from="HudLayer/TopBar/BtnSound" to="." method="_on_sound_pressed"]
+[connection signal="pressed" from="HudLayer/TopBar/AudioColumn/BtnBgm" to="." method="_on_bgm_pressed"]
+[connection signal="pressed" from="HudLayer/TopBar/AudioColumn/BtnSound" to="." method="_on_sound_pressed"]
 [connection signal="pressed" from="HudLayer/BottomDock/BottomPowerups/BtnBomb" to="." method="_on_powerup_pressed" binds= ["bomb"]]
 [connection signal="pressed" from="HudLayer/BottomDock/BottomPowerups/BtnRainbow" to="." method="_on_powerup_pressed" binds= ["rainbow"]]
 [connection signal="pressed" from="HudLayer/BottomDock/BottomPowerups/BtnFire" to="." method="_on_powerup_pressed" binds= ["fire"]]

@@ -18,7 +18,9 @@ var _sparkles: Array[Dictionary] = []
 var _combo_fever: float = 0.0
 var _fever_smooth: float = 0.0
 var _flash_alpha: float = 0.0
+var _bbc: BackBufferCopy
 var _shock_rect: ColorRect
+var _shock_tween: Tween = null
 var _god_rays_rect: ColorRect
 
 func _ready() -> void:
@@ -75,10 +77,11 @@ func _ready() -> void:
 			"is_star": i % 2 == 0,
 		})
 
-	# Lớp 5: Shockwave BackBufferCopy khi nổ Bom
-	var bbc := BackBufferCopy.new()
-	bbc.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT
-	add_child(bbc)
+	# Lớp 5: Shockwave BackBufferCopy khi nổ Bom (tắt mặc định để tránh copy framebuffer 60fps trên GPU mobile)
+	_bbc = BackBufferCopy.new()
+	_bbc.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT
+	_bbc.visible = false
+	add_child(_bbc)
 	_shock_rect = ColorRect.new()
 	_shock_rect.size = _vp
 	_shock_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -103,13 +106,19 @@ func _on_viewport_resized() -> void:
 	queue_redraw()
 
 func _on_shockwave(screen_uv: Vector2) -> void:
+	if _shock_tween != null and _shock_tween.is_valid():
+		_shock_tween.kill()
+	_bbc.visible = true
 	_shock_rect.visible = true
 	var mat: ShaderMaterial = _shock_rect.material as ShaderMaterial
 	mat.set_shader_parameter("center", screen_uv)
 	mat.set_shader_parameter("radius", 0.02)
-	var tw: Tween = create_tween()
-	tw.tween_method(func(v: float) -> void: mat.set_shader_parameter("radius", v), 0.02, 0.58, 0.34).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_callback(func() -> void: _shock_rect.visible = false)
+	_shock_tween = create_tween()
+	_shock_tween.tween_method(func(v: float) -> void: mat.set_shader_parameter("radius", v), 0.02, 0.58, 0.34).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_shock_tween.tween_callback(func() -> void:
+		_shock_rect.visible = false
+		_bbc.visible = false
+	)
 
 func _on_lightning_flash() -> void:
 	_flash_alpha = 0.62

@@ -58,6 +58,7 @@ var queued_color: String = "GREEN"
 var armed_special: String = ""
 
 var _is_aiming: bool = false
+var _aim_touch_index: int = -1
 var _is_swapping: bool = false
 var _aim_dir: Vector2 = Vector2.UP
 var _aim_points: PackedVector2Array = PackedVector2Array()
@@ -102,13 +103,15 @@ var _blitz_wave_label: Label = null
 @onready var current_bubble_preview: Bubble = $ShooterLayer/CurrentPreview
 @onready var next_bubble_preview: Bubble = $ShooterLayer/NextPreview
 @onready var queue_bubble_preview: Bubble = $ShooterLayer/QueuePreview
+@onready var hud_layer: CanvasLayer = $HudLayer
+@onready var top_cloud_bank: CloudBankHeader = $HudLayer/TopCloudBank
 @onready var top_bar: Control = $HudLayer/TopBar
 @onready var btn_back: Button = $HudLayer/TopBar/BtnBack
-@onready var level_label: Label = $HudLayer/TopBar/LevelLabel
-@onready var score_label: Label = $HudLayer/TopBar/ScoreLabel
-@onready var shots_label: Label = $HudLayer/TopBar/ShotsLabel
-@onready var btn_bgm: Button = $HudLayer/TopBar/BtnBgm
-@onready var btn_sound: Button = $HudLayer/TopBar/BtnSound
+@onready var level_label: ArchedCartoonLabel = $HudLayer/TopBar/LevelLabel
+@onready var score_label: ArchedCartoonLabel = $HudLayer/TopBar/ScoreLabel
+@onready var shots_label: ArchedCartoonLabel = $HudLayer/TopBar/ShotsLabel
+@onready var btn_bgm: Button = $HudLayer/TopBar/AudioColumn/BtnBgm
+@onready var btn_sound: Button = $HudLayer/TopBar/AudioColumn/BtnSound
 @onready var combo_label: Label = $HudLayer/ComboLabel
 @onready var bottom_dock: PanelContainer = $HudLayer/BottomDock
 @onready var bottom_panel: HBoxContainer = $HudLayer/BottomDock/BottomPowerups
@@ -164,6 +167,7 @@ func _build_star_meter_hud() -> void:
 	var hb := HBoxContainer.new()
 	hb.alignment = BoxContainer.ALIGNMENT_CENTER
 	hb.add_theme_constant_override("separation", 8)
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_star_meter_panel.add_child(hb)
 
 	_star_meter_icons.clear()
@@ -174,15 +178,17 @@ func _build_star_meter_hud() -> void:
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		icon.custom_minimum_size = Vector2(30.0, 30.0)
 		icon.pivot_offset = Vector2(15.0, 15.0)
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		hb.add_child(icon)
 		_star_meter_icons.append(icon)
 
 	_star_meter_label = Label.new()
+	_star_meter_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_star_meter_label.add_theme_font_size_override("font_size", 22)
 	UiTheme.style_label(_star_meter_label, Color("#FEF08A"))
 	hb.add_child(_star_meter_label)
 
-	$HudLayer.add_child(_star_meter_panel)
+	hud_layer.add_child(_star_meter_panel)
 
 func _build_mode_specific_huds() -> void:
 	# 1. TIME RUSH: Speed Combo Bar
@@ -203,15 +209,18 @@ func _build_mode_specific_huds() -> void:
 
 	var hb_t := HBoxContainer.new()
 	hb_t.add_theme_constant_override("separation", 14)
+	hb_t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_time_combo_panel.add_child(hb_t)
 
 	_time_combo_label = Label.new()
 	_time_combo_label.custom_minimum_size = Vector2(210.0, 0.0)
+	_time_combo_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_time_combo_label.add_theme_font_size_override("font_size", 24)
 	UiTheme.style_label(_time_combo_label, Color("#5EEAD4"))
 	hb_t.add_child(_time_combo_label)
 
 	_time_combo_bar = ProgressBar.new()
+	_time_combo_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_time_combo_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_time_combo_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_time_combo_bar.custom_minimum_size = Vector2(0.0, 22.0)
@@ -227,7 +236,7 @@ func _build_mode_specific_huds() -> void:
 	_time_combo_bar.add_theme_stylebox_override("background", sb_tbg)
 	_time_combo_bar.add_theme_stylebox_override("fill", sb_tfill)
 	hb_t.add_child(_time_combo_bar)
-	$HudLayer.add_child(_time_combo_panel)
+	hud_layer.add_child(_time_combo_panel)
 
 	# 2. BOSS CORE: Red Boss HP Bar + Red Shift Countdown
 	_boss_hp_panel = PanelContainer.new()
@@ -247,14 +256,17 @@ func _build_mode_specific_huds() -> void:
 
 	var hb_b := HBoxContainer.new()
 	hb_b.add_theme_constant_override("separation", 14)
+	hb_b.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_boss_hp_panel.add_child(hb_b)
 
 	var bar_wrap := Control.new()
+	bar_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bar_wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar_wrap.custom_minimum_size = Vector2(0.0, 38.0)
 	hb_b.add_child(bar_wrap)
 
 	_boss_hp_bar = ProgressBar.new()
+	_boss_hp_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_boss_hp_bar.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_boss_hp_bar.max_value = 10.0
 	_boss_hp_bar.value = 10.0
@@ -272,6 +284,7 @@ func _build_mode_specific_huds() -> void:
 	bar_wrap.add_child(_boss_hp_bar)
 
 	_boss_hp_label = Label.new()
+	_boss_hp_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_boss_hp_label.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_boss_hp_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_boss_hp_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -280,13 +293,14 @@ func _build_mode_specific_huds() -> void:
 	bar_wrap.add_child(_boss_hp_label)
 
 	_boss_timer_label = Label.new()
+	_boss_timer_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_boss_timer_label.custom_minimum_size = Vector2(104.0, 38.0)
 	_boss_timer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_boss_timer_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_boss_timer_label.add_theme_font_size_override("font_size", 26)
 	UiTheme.style_label(_boss_timer_label, Color("#FCA5A5"))
 	hb_b.add_child(_boss_timer_label)
-	$HudLayer.add_child(_boss_hp_panel)
+	hud_layer.add_child(_boss_hp_panel)
 
 	# 3. BLITZ 120s: Bold Multiplier Badge (x1, x2, x3, x4...) prominently on screen
 	_blitz_mult_panel = PanelContainer.new()
@@ -309,18 +323,21 @@ func _build_mode_specific_huds() -> void:
 	var hb_z := HBoxContainer.new()
 	hb_z.alignment = BoxContainer.ALIGNMENT_CENTER
 	hb_z.add_theme_constant_override("separation", 18)
+	hb_z.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_blitz_mult_panel.add_child(hb_z)
 
 	_blitz_mult_label = Label.new()
+	_blitz_mult_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_blitz_mult_label.add_theme_font_size_override("font_size", 54)
 	UiTheme.style_label(_blitz_mult_label, Color("#FEF08A"))
 	hb_z.add_child(_blitz_mult_label)
 
 	_blitz_wave_label = Label.new()
+	_blitz_wave_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_blitz_wave_label.add_theme_font_size_override("font_size", 28)
 	UiTheme.style_label(_blitz_wave_label, Color("#FDBA74"))
 	hb_z.add_child(_blitz_wave_label)
-	$HudLayer.add_child(_blitz_mult_panel)
+	hud_layer.add_child(_blitz_mult_panel)
 
 func _attach_badge(btn: Button, key: String) -> void:
 	var badge := PanelContainer.new()
@@ -351,10 +368,14 @@ func _attach_badge(btn: Button, key: String) -> void:
 	_badge_labels[key] = lbl
 
 func _apply_ui_theme() -> void:
-	UiTheme.style_button(btn_back, Color("#1E293B"), Color("#94A3B8"), 18)
-	UiTheme.style_label(level_label, Color("#FEF08A"))
-	UiTheme.style_label(score_label, Color("#FFFFFF"))
-	UiTheme.style_label(shots_label, Color("#7DD3FC"))
+	UiTheme.style_top_orb(btn_back, Color("#2563EB"), Color("#FFFFFF"), Color(0.23, 0.51, 0.96, 0.45), 44, 16)
+	btn_back.text = ""
+	btn_back.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	btn_back.pivot_offset = Vector2(44.0, 44.0)
+	btn_bgm.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	btn_sound.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	btn_bgm.pivot_offset = Vector2(40.0, 40.0)
+	btn_sound.pivot_offset = Vector2(40.0, 40.0)
 	UiTheme.style_label(combo_label, Color("#FDE047"))
 	UiTheme.style_frosted_dock(bottom_dock)
 
@@ -402,37 +423,44 @@ func _apply_adaptive_layout() -> void:
 		DisplayServer.window_get_size(),
 		AdManager.get_banner_safe_height()
 	)
+	top_cloud_bank.offset_top = 0.0
+	top_cloud_bank.offset_bottom = layout.safe_top + 200.0
+	top_cloud_bank.offset_left = 0.0
+	top_cloud_bank.offset_right = 0.0
 	top_bar.offset_top = layout.safe_top
-	top_bar.offset_bottom = layout.safe_top + 92.0
-	top_bar.offset_left = layout.content_margin_x * 0.5
-	top_bar.offset_right = -layout.content_margin_x * 0.5
+	top_bar.offset_bottom = layout.safe_top + 168.0
+	top_bar.offset_left = maxf(24.0, maxf(layout.safe_left + 16.0, layout.content_margin_x * 0.5))
+	top_bar.offset_right = -maxf(24.0, maxf(layout.safe_right + 16.0, layout.content_margin_x * 0.5))
+	var combo_top: float = layout.safe_top + (278.0 if game_mode == "BLITZ" else 242.0)
+	combo_label.offset_top = combo_top
+	combo_label.offset_bottom = combo_top + 48.0
 	if _star_meter_panel != null:
 		var meter_w: float = minf(560.0, layout.viewport_size.x - 120.0)
 		var meter_margin: float = (layout.viewport_size.x - meter_w) * 0.5
-		_star_meter_panel.offset_top = layout.safe_top + 98.0
-		_star_meter_panel.offset_bottom = layout.safe_top + 142.0
+		_star_meter_panel.offset_top = layout.safe_top + 194.0
+		_star_meter_panel.offset_bottom = layout.safe_top + 238.0
 		_star_meter_panel.offset_left = meter_margin
 		_star_meter_panel.offset_right = -meter_margin
 	if _time_combo_panel != null:
 		var tw_w: float = minf(680.0, layout.viewport_size.x - 96.0)
 		var tw_m: float = (layout.viewport_size.x - tw_w) * 0.5
-		_time_combo_panel.offset_top = layout.safe_top + 98.0
-		_time_combo_panel.offset_bottom = layout.safe_top + 148.0
+		_time_combo_panel.offset_top = layout.safe_top + 194.0
+		_time_combo_panel.offset_bottom = layout.safe_top + 244.0
 		_time_combo_panel.offset_left = tw_m
 		_time_combo_panel.offset_right = -tw_m
 	if _boss_hp_panel != null:
 		var bh_w: float = minf(760.0, layout.viewport_size.x - 72.0)
 		var bh_m: float = (layout.viewport_size.x - bh_w) * 0.5
-		_boss_hp_panel.offset_top = layout.safe_top + 98.0
-		_boss_hp_panel.offset_bottom = layout.safe_top + 156.0
+		_boss_hp_panel.offset_top = layout.safe_top + 194.0
+		_boss_hp_panel.offset_bottom = layout.safe_top + 252.0
 		_boss_hp_panel.offset_left = bh_m
 		_boss_hp_panel.offset_right = -bh_m
 		_boss_hp_panel.pivot_offset = Vector2(bh_w * 0.5, 29.0)
 	if _blitz_mult_panel != null:
 		var bz_w: float = minf(420.0, layout.viewport_size.x - 160.0)
 		var bz_m: float = (layout.viewport_size.x - bz_w) * 0.5
-		_blitz_mult_panel.offset_top = layout.safe_top + 100.0
-		_blitz_mult_panel.offset_bottom = layout.safe_top + 184.0
+		_blitz_mult_panel.offset_top = layout.safe_top + 194.0
+		_blitz_mult_panel.offset_bottom = layout.safe_top + 276.0
 		_blitz_mult_panel.offset_left = bz_m
 		_blitz_mult_panel.offset_right = -bz_m
 		_blitz_mult_panel.pivot_offset = Vector2(bz_w * 0.5, 42.0)
@@ -598,19 +626,30 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		var touch: InputEventScreenTouch = event as InputEventScreenTouch
 		if touch.pressed:
+			# Ignore secondary fingers while an aim gesture is already active
+			if _aim_touch_index != -1:
+				return
 			# Tap anywhere on the circular launcher pod to swap top & bottom bubbles
 			if touch.position.distance_to(pod_center) < 104.0:
 				_swap_bubbles()
 				return
 			if touch.position.y < pod_center.y - 36.0 and touch.position.y > layout.top_wall - 40.0:
+				_aim_touch_index = touch.index
 				_is_aiming = true
 				_update_aim(touch.position)
-		elif _is_aiming:
+		elif _is_aiming and touch.index == _aim_touch_index:
+			_aim_touch_index = -1
 			_is_aiming = false
-			_fire_bubble()
+			if touch.position.y >= pod_center.y - 20.0:
+				_aim_points.clear()
+				_has_aim_target = false
+				_redraw_overlays()
+			else:
+				_fire_bubble()
 	elif event is InputEventScreenDrag and _is_aiming:
 		var drag: InputEventScreenDrag = event as InputEventScreenDrag
-		_update_aim(drag.position)
+		if drag.index == _aim_touch_index:
+			_update_aim(drag.position)
 
 func _find_closest_hit_cell(world_pos: Vector2, hit_radius: float) -> Vector2i:
 	var eff_r: float = hit_radius * board_pivot.scale.x
@@ -622,7 +661,7 @@ func _find_closest_hit_cell(world_pos: Vector2, hit_radius: float) -> Vector2i:
 		var cw: Vector2 = board_pivot.to_global(grid.cell_to_local(cell))
 		var d2: float = world_pos.distance_squared_to(cw)
 		if b_ref.obstacle_type == "CORE" and b_ref.is_boss_core:
-			if d2 <= 96.0 * 96.0:
+			if d2 <= 106.0 * 106.0:
 				hit_boss_core = true
 		elif d2 <= best_d2:
 			best_d2 = d2
@@ -644,7 +683,7 @@ func _update_aim(target_pos: Vector2) -> void:
 	_aim_points = AimCalculator.compute_trajectory(shooter_pos, _aim_dir, grid, board_pivot, layout.left_wall, layout.right_wall, layout.top_wall, bounces)
 	if _aim_points.size() >= 2:
 		var end_world: Vector2 = _aim_points[_aim_points.size() - 1]
-		var hit_cell: Vector2i = _find_closest_hit_cell(end_world, 82.0)
+		var hit_cell: Vector2i = _find_closest_hit_cell(end_world, 91.0)
 		if game_mode == "BOSS" and hit_cell == grid.core_cell:
 			_aim_target_world = board_pivot.to_global(grid.cell_to_local(grid.core_cell))
 		else:
@@ -811,7 +850,9 @@ func _process(delta: float) -> void:
 				_trigger_boss_core_shift()
 
 		time_left = maxf(0.0, time_left - delta)
-		shots_label.text = tr("UI_TIME") % int(ceilf(time_left))
+		var time_sec: int = int(ceilf(time_left))
+		shots_label.set_hud_values(_extract_hud_title(tr("UI_TIME")), "%ds" % time_sec)
+		shots_label.set_warning_state(time_sec <= 10)
 		if _is_aiming:
 			var bounces: int = 3 if aim_line_active else 1
 			_aim_points = AimCalculator.compute_trajectory(shooter_pos, _aim_dir, grid, board_pivot, layout.left_wall, layout.right_wall, layout.top_wall, bounces)
@@ -839,7 +880,7 @@ func _process(delta: float) -> void:
 	# Update aim preview continuously while rotating shape moves
 	if not _game_over and is_shape_mode and _is_aiming and _aim_points.size() >= 2:
 		var end_world: Vector2 = _aim_points[_aim_points.size() - 1]
-		var hit_cell_aim: Vector2i = _find_closest_hit_cell(end_world, 82.0)
+		var hit_cell_aim: Vector2i = _find_closest_hit_cell(end_world, 91.0)
 		var match_col_aim: String = "" if not armed_special.is_empty() else current_color
 		var snap_cell_aim: Vector2i = grid.find_nearest_empty_cell(board_pivot.to_local(end_world), hit_cell_aim, match_col_aim)
 		_aim_target_world = board_pivot.to_global(grid.cell_to_local(snap_cell_aim))
@@ -886,7 +927,7 @@ func _process(delta: float) -> void:
 				if gb.obstacle_type == "CORE":
 					continue
 				var cw: Vector2 = board_pivot.to_global(grid.cell_to_local(cell))
-				if pos.distance_squared_to(cw) <= 76.0 * 76.0:
+				if pos.distance_squared_to(cw) <= 85.0 * 85.0:
 					_temp_burn_cells.append(cell)
 			var burned: bool = not _temp_burn_cells.is_empty()
 			for cell: Vector2i in _temp_burn_cells:
@@ -902,7 +943,7 @@ func _process(delta: float) -> void:
 				return
 			continue
 
-		var hit_cell: Vector2i = _find_closest_hit_cell(pos, 74.0)
+		var hit_cell: Vector2i = _find_closest_hit_cell(pos, 82.0)
 		if hit_cell.x != -999:
 			# Use the pre-penetration position for accurate front-face neighbor snapping
 			_resolve_impact(hit_cell, prev_pos.lerp(pos, 0.35))
@@ -1269,6 +1310,8 @@ func _check_end_state() -> void:
 		_show_end_popup(false, 0, 0)
 
 func _show_end_popup(won: bool, stars: int, reward_coins: int) -> void:
+	_aim_touch_index = -1
+	_is_aiming = false
 	AdManager.hide_banner()
 
 	var dim := ColorRect.new()
@@ -1278,12 +1321,13 @@ func _show_end_popup(won: bool, stars: int, reward_coins: int) -> void:
 	var tw_dim: Tween = dim.create_tween()
 	tw_dim.tween_property(dim, "color:a", 0.62, 0.24)
 
+	var center_wrap := CenterContainer.new()
+	center_wrap.set_anchors_preset(Control.PRESET_FULL_RECT)
+	popup_layer.add_child(center_wrap)
+
 	var panel := PanelContainer.new()
 	UiTheme.style_panel(panel, Color(0.07, 0.11, 0.24, 0.96), Color("#FDE047") if won else Color("#7DD3FC"))
-	panel.set_anchors_preset(Control.PRESET_CENTER)
 	panel.custom_minimum_size = Vector2(layout.popup_width, 640.0 if won else 560.0)
-	panel.offset_left = -layout.popup_width * 0.5
-	panel.offset_top = -320.0 if won else -280.0
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 22)
 	panel.add_child(vb)
@@ -1382,7 +1426,7 @@ func _show_end_popup(won: bool, stars: int, reward_coins: int) -> void:
 					shots_left += 5
 				_game_over = false
 				dim.queue_free()
-				panel.queue_free()
+				center_wrap.queue_free()
 				AdManager.show_banner()
 				_refresh_hud()
 			)
@@ -1419,7 +1463,7 @@ func _show_end_popup(won: bool, stars: int, reward_coins: int) -> void:
 			GameManager.go_to_mode_hub()
 	)
 	vb.add_child(btn_menu)
-	popup_layer.add_child(panel)
+	center_wrap.add_child(panel)
 	UiTheme.animate_popup_enter(panel)
 
 func _on_powerup_pressed(pid: String) -> void:
@@ -1461,8 +1505,22 @@ func _refresh_audio_buttons() -> void:
 	btn_sound.text = ""
 	btn_bgm.icon = IC_BGM_ON if bgm_on else IC_BGM_OFF
 	btn_sound.icon = IC_SND_ON if snd_on else IC_SND_OFF
-	UiTheme.style_button(btn_bgm, Color("#0369A1") if bgm_on else Color("#475569"), Color("#7DD3FC") if bgm_on else Color("#94A3B8"), 18)
-	UiTheme.style_button(btn_sound, Color("#059669") if snd_on else Color("#DC2626"), Color("#6EE7B7") if snd_on else Color("#FCA5A5"), 18)
+	UiTheme.style_top_orb(
+		btn_bgm,
+		Color("#0369A1") if bgm_on else Color("#334155"),
+		Color("#FFFFFF") if bgm_on else Color("#94A3B8"),
+		Color(0.22, 0.74, 0.98, 0.42) if bgm_on else Color(0, 0, 0, 0.22),
+		40,
+		14
+	)
+	UiTheme.style_top_orb(
+		btn_sound,
+		Color("#059669") if snd_on else Color("#DC2626"),
+		Color("#FFFFFF") if snd_on else Color("#FCA5A5"),
+		Color(0.20, 0.88, 0.62, 0.42) if snd_on else Color(0.92, 0.25, 0.25, 0.35),
+		40,
+		14
+	)
 
 func _refresh_powerup_buttons() -> void:
 	var counts: Dictionary = {
@@ -1482,30 +1540,31 @@ func _refresh_powerup_buttons() -> void:
 	btn_lightning.modulate.a = 1.0 if int(counts["lightning"]) > 0 else 0.55
 	btn_aim.modulate.a = 1.0 if (int(counts["aim_line"]) > 0 or aim_line_active) else 0.55
 
+func _extract_hud_title(raw_fmt: String) -> String:
+	var cleaned: String = raw_fmt.replace("%ds", "").replace("%d", "").replace("#", "").replace(":", "").strip_edges()
+	return cleaned.to_upper()
+
 func _refresh_hud() -> void:
+	var time_sec: int = int(ceilf(time_left))
 	if game_mode == "TIMED":
-		level_label.text = "%s (%s)" % [tr("UI_TIMED_SHORT") % GameManager.timed_stage_id, tr("SHAPE_" + shape_name)]
-		shots_label.text = tr("UI_TIME") % int(ceilf(time_left))
+		level_label.set_hud_values(_extract_hud_title(tr("UI_TIMED_SHORT")), str(GameManager.timed_stage_id))
+		shots_label.set_hud_values(_extract_hud_title(tr("UI_TIME")), "%ds" % time_sec)
+		shots_label.set_warning_state(time_sec <= 10)
 	elif game_mode == "BOSS":
-		level_label.text = tr("UI_BOSS_SHORT") % GameManager.boss_stage_id
-		shots_label.text = tr("UI_TIME") % int(ceilf(time_left))
+		level_label.set_hud_values(_extract_hud_title(tr("UI_BOSS_SHORT")), str(GameManager.boss_stage_id))
+		shots_label.set_hud_values(_extract_hud_title(tr("UI_TIME")), "%ds" % time_sec)
+		shots_label.set_warning_state(time_sec <= 10)
 	elif game_mode == "BLITZ":
-		level_label.text = tr("UI_BLITZ_WAVE") % blitz_wave
-		shots_label.text = tr("UI_TIME") % int(ceilf(time_left))
+		level_label.set_hud_values(_extract_hud_title(tr("UI_BLITZ_WAVE")), str(blitz_wave))
+		shots_label.set_hud_values(_extract_hud_title(tr("UI_TIME")), "%ds" % time_sec)
+		shots_label.set_warning_state(time_sec <= 10)
 	else:
-		level_label.text = tr("UI_LEVEL") % GameManager.current_level_id
-		shots_label.text = tr("UI_SHOTS") % shots_left
-		if shots_left <= 5:
-			UiTheme.style_label(shots_label, Color("#FCA5A5"))
-		elif shots_used <= star_shot_limits[0]:
-			UiTheme.style_label(shots_label, Color("#FEF08A"))
-		elif shots_used <= star_shot_limits[1]:
-			UiTheme.style_label(shots_label, Color("#7DD3FC"))
-		else:
-			UiTheme.style_label(shots_label, Color("#FDBA74"))
+		level_label.set_hud_values(_extract_hud_title(tr("UI_LEVEL")), str(GameManager.current_level_id))
+		shots_label.set_hud_values(_extract_hud_title(tr("UI_SHOTS")), str(shots_left))
+		shots_label.set_warning_state(shots_left <= 5)
 	_refresh_star_meter()
 	_refresh_mode_huds()
-	score_label.text = tr("UI_SCORE") % score
+	score_label.set_hud_values(_extract_hud_title(tr("UI_SCORE")), str(score))
 	combo_label.text = (tr("UI_COMBO") % combo.streak) if combo.streak >= 2 else ""
 	_refresh_audio_buttons()
 	_refresh_powerup_buttons()
@@ -1562,6 +1621,18 @@ func _redraw_overlays() -> void:
 		_aim_canvas.queue_redraw()
 
 func _draw_pod_and_trail() -> void:
+	# 0. Visible luminous playfield bounce rails on wide screens (Tablets / Foldables where vp.x > PLAYFIELD_WIDTH)
+	if layout != null and layout.viewport_size.x > ViewportAdapter.PLAYFIELD_WIDTH + 16.0:
+		var left_edge: float = layout.grid_origin_x
+		var right_edge: float = layout.grid_origin_x + ViewportAdapter.PLAYFIELD_WIDTH
+		var rail_top: float = layout.top_wall - 8.0
+		var rail_bot: float = pod_center.y + 44.0
+		for rx: float in [left_edge, right_edge]:
+			_pod_canvas.draw_line(Vector2(rx, rail_top), Vector2(rx, rail_bot), Color(0.49, 0.83, 0.99, 0.18), 16.0, true)
+			_pod_canvas.draw_line(Vector2(rx, rail_top), Vector2(rx, rail_bot), Color(0.90, 0.97, 1.0, 0.56), 3.5, true)
+			_pod_canvas.draw_circle(Vector2(rx, rail_top), 5.5, Color(0.94, 0.98, 1.0, 0.72))
+			_pod_canvas.draw_circle(Vector2(rx, rail_bot), 5.5, Color(0.94, 0.98, 1.0, 0.72))
+
 	# 1. Flight trail particles behind launched bubble
 	for tr_p: Dictionary in _flight_trail:
 		var frac: float = clampf(float(tr_p["life"]) / maxf(0.01, float(tr_p["max_life"])), 0.0, 1.0)
@@ -1648,6 +1719,25 @@ func _draw_aim_and_flash() -> void:
 				_aim_canvas.draw_circle(p, dot_r, Color(1.0, 0.99, 0.94, alpha))
 				next_dot_d += seg_spacing
 			accum += seg_len
+
+		# Highlight wall bounce contact points on left/right playfield edges
+		if layout != null:
+			var left_edge: float = layout.grid_origin_x
+			var right_edge: float = layout.grid_origin_x + ViewportAdapter.PLAYFIELD_WIDTH
+			for k: int in range(1, _aim_points.size() - 1):
+				var bp: Vector2 = _aim_points[k]
+				var is_left_bounce: bool = absf(bp.x - layout.left_wall) <= 1.5
+				var is_right_bounce: bool = absf(bp.x - layout.right_wall) <= 1.5
+				if is_left_bounce or is_right_bounce:
+					var wx: float = left_edge if is_left_bounce else right_edge
+					var wpt := Vector2(wx, bp.y)
+					_aim_canvas.draw_texture_rect(
+						GLOW_TEX,
+						Rect2(wpt - Vector2(36.0, 56.0), Vector2(72.0, 112.0)),
+						false,
+						Color(aim_col.r, aim_col.g, aim_col.b, 0.65)
+					)
+					_aim_canvas.draw_line(Vector2(wx, bp.y - 26.0), Vector2(wx, bp.y + 26.0), Color(1.0, 0.99, 0.95, 0.92), 5.0, true)
 
 		# Luminous arrowhead at the tip of trajectory
 		var tip: Vector2 = _aim_points[_aim_points.size() - 1]

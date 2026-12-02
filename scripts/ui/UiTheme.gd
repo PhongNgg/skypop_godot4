@@ -95,3 +95,35 @@ static func animate_popup_enter(panel: Control) -> void:
 	tw.set_parallel(true)
 	tw.tween_property(panel, "scale", Vector2.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.tween_property(panel, "modulate:a", 1.0, 0.20).set_trans(Tween.TRANS_SINE)
+
+const CARTOON_FONT_FILE: FontFile = preload("res://assets/fonts/InterDisplay-Black.otf")
+static var _cached_cartoon_font: FontVariation = null
+
+static func get_cartoon_font() -> FontVariation:
+	if _cached_cartoon_font == null:
+		_cached_cartoon_font = FontVariation.new()
+		_cached_cartoon_font.base_font = CARTOON_FONT_FILE
+		_cached_cartoon_font.variation_embolden = 0.22
+	return _cached_cartoon_font
+
+static func make_top_orb_style(bg: Color, border: Color, glow_col: Color, radius: int = 44, pad: int = 12) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(4)
+	sb.set_corner_radius_all(radius)
+	sb.content_margin_left = pad
+	sb.content_margin_right = pad
+	sb.content_margin_top = pad
+	sb.content_margin_bottom = pad
+	sb.shadow_color = glow_col
+	sb.shadow_size = 10
+	sb.shadow_offset = Vector2(0, 3)
+	return sb
+
+static func style_top_orb(btn: Button, bg: Color, border: Color, glow_col: Color, radius: int = 44, pad: int = 12) -> void:
+	btn.add_theme_stylebox_override("normal", make_top_orb_style(bg, border, glow_col, radius, pad))
+	btn.add_theme_stylebox_override("hover", make_top_orb_style(bg.lightened(0.14), border.lightened(0.15), glow_col, radius, pad))
+	btn.add_theme_stylebox_override("pressed", make_top_orb_style(bg.darkened(0.15), border, glow_col, radius, pad))
+	btn.add_theme_stylebox_override("disabled", make_top_orb_style(Color(0.15, 0.20, 0.30, 0.72), Color("#475569"), Color(0, 0, 0, 0.2), radius, pad))
+	btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())

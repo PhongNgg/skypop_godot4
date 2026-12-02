@@ -359,16 +359,17 @@ func _apply_adaptive_layout() -> void:
 
 	top_hud.offset_top = layout.safe_top
 	top_hud.offset_bottom = layout.safe_top + 88.0
-	top_hud.offset_left = maxf(24.0, layout.content_margin_x * 0.5)
-	top_hud.offset_right = -maxf(24.0, layout.content_margin_x * 0.5)
+	top_hud.offset_left = maxf(24.0, maxf(layout.safe_left + 16.0, layout.content_margin_x * 0.5))
+	top_hud.offset_right = -maxf(24.0, maxf(layout.safe_right + 16.0, layout.content_margin_x * 0.5))
 
 	hero_logo.offset_top = layout.safe_top + 96.0
 	hero_logo.offset_bottom = layout.safe_top + 214.0
 
-	foliage_left.offset_bottom = -banner_h + 20.0
-	foliage_left.offset_top = -banner_h - 340.0
-	foliage_right.offset_bottom = -banner_h + 20.0
-	foliage_right.offset_top = -banner_h - 340.0
+	var bot_foliage: float = layout.safe_bottom + banner_h
+	foliage_left.offset_bottom = -bot_foliage + 20.0
+	foliage_left.offset_top = -bot_foliage - 340.0
+	foliage_right.offset_bottom = -bot_foliage + 20.0
+	foliage_right.offset_top = -bot_foliage - 340.0
 
 	# Arrange the 4 floating mode islands along a graceful S-curve from bottom-left up to top-right
 	var top_y: float = hero_logo.offset_bottom + 145.0
@@ -566,17 +567,24 @@ func _on_shop_pressed() -> void:
 
 func _open_daily_quests_popup() -> void:
 	AdManager.hide_banner()
+	var layout := ViewportAdapter.compute(
+		get_viewport_rect().size,
+		DisplayServer.get_display_safe_area(),
+		DisplayServer.window_get_size(),
+		0
+	)
 	var dim := ColorRect.new()
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.color = Color(0.03, 0.06, 0.14, 0.58)
 	popup_host.add_child(dim)
 
+	var center_wrap := CenterContainer.new()
+	center_wrap.set_anchors_preset(Control.PRESET_FULL_RECT)
+	popup_host.add_child(center_wrap)
+
 	var panel := PanelContainer.new()
 	UiTheme.style_panel(panel)
-	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.custom_minimum_size = Vector2(840, 620)
-	panel.offset_left = -420
-	panel.offset_top = -310
+	panel.custom_minimum_size = Vector2(layout.popup_width, 620.0)
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 20)
 	panel.add_child(vb)
@@ -630,26 +638,33 @@ func _open_daily_quests_popup() -> void:
 	UiTheme.style_button(close_btn, Color("#0284C7"), Color("#7DD3FC"), 20)
 	close_btn.pressed.connect(func():
 		dim.queue_free()
-		panel.queue_free()
+		center_wrap.queue_free()
 		AdManager.show_banner()
 	)
 	vb.add_child(close_btn)
-	popup_host.add_child(panel)
+	center_wrap.add_child(panel)
 	UiTheme.animate_popup_enter(panel)
 
 func _open_shop_popup() -> void:
 	AdManager.hide_banner()
+	var layout := ViewportAdapter.compute(
+		get_viewport_rect().size,
+		DisplayServer.get_display_safe_area(),
+		DisplayServer.window_get_size(),
+		0
+	)
 	var dim := ColorRect.new()
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.color = Color(0.03, 0.06, 0.14, 0.58)
 	popup_host.add_child(dim)
 
+	var center_wrap := CenterContainer.new()
+	center_wrap.set_anchors_preset(Control.PRESET_FULL_RECT)
+	popup_host.add_child(center_wrap)
+
 	var panel := PanelContainer.new()
 	UiTheme.style_panel(panel)
-	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.custom_minimum_size = Vector2(840, 680)
-	panel.offset_left = -420
-	panel.offset_top = -340
+	panel.custom_minimum_size = Vector2(layout.popup_width, 680.0)
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 18)
 	panel.add_child(vb)
@@ -707,9 +722,9 @@ func _open_shop_popup() -> void:
 	UiTheme.style_button(close_btn, Color("#0284C7"), Color("#7DD3FC"), 20)
 	close_btn.pressed.connect(func():
 		dim.queue_free()
-		panel.queue_free()
+		center_wrap.queue_free()
 		AdManager.show_banner()
 	)
 	vb.add_child(close_btn)
-	popup_host.add_child(panel)
+	center_wrap.add_child(panel)
 	UiTheme.animate_popup_enter(panel)

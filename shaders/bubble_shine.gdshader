@@ -7,9 +7,10 @@ uniform float hit_flash = 0.0;
 
 void fragment() {
 	vec4 tex = texture(TEXTURE, UV);
-	// Diagonal subtle glossy specular sheen passing over the bubble
+	// Diagonal subtle glossy specular sheen passing over the bubble (spatial phase allows shared material batching)
 	float diag = UV.x * 0.7 + UV.y * 0.7;
-	float sweep = pow(max(0.0, sin(TIME * pulse_speed + shimmer_phase + diag * 3.2)), 6.0);
+	float spatial_phase = SCREEN_UV.x * 8.5 + SCREEN_UV.y * 6.5;
+	float sweep = pow(max(0.0, sin(TIME * pulse_speed + shimmer_phase + spatial_phase + diag * 3.2)), 6.0);
 	vec3 col = tex.rgb + vec3(glow_amount * sweep) * tex.a;
 	col = mix(col, vec3(1.0, 0.98, 0.92), clamp(hit_flash, 0.0, 1.0));
 	COLOR = vec4(col, tex.a);

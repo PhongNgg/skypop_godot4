@@ -2,7 +2,7 @@ class_name AimCalculator
 extends RefCounted
 
 const STEP_SIZE: float = 12.0
-const HIT_RADIUS: float = 70.0
+const HIT_RADIUS: float = 78.0
 
 static func compute_trajectory(
 	origin: Vector2,
@@ -44,7 +44,7 @@ static func compute_trajectory(
 		for cell: Vector2i in grid.cells.keys():
 			var b_ref = grid.cells[cell]
 			var cw: Vector2 = board_pivot.to_global(grid.cell_to_local(cell))
-			var check_r2: float = (94.0 * 94.0) if (b_ref.obstacle_type == "CORE" and grid.core_anchor_radius > 1) else eff_r2
+			var check_r2: float = (104.0 * 104.0) if (b_ref.obstacle_type == "CORE" and grid.core_anchor_radius > 1) else eff_r2
 			if pos.distance_squared_to(cw) <= check_r2:
 				hit = true
 				break

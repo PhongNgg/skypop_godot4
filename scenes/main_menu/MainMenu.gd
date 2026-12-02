@@ -30,8 +30,8 @@ func _ready() -> void:
 	EventBus.banner_height_changed.connect(_adjust_play_button)
 	EventBus.coins_updated.connect(func(_c: int) -> void: _refresh_ui())
 	EventBus.settings_changed.connect(_refresh_ui)
-	_adjust_for_top_safe_area()
-	_adjust_play_button(AdManager.get_banner_safe_height())
+	get_viewport().size_changed.connect(_apply_adaptive_layout)
+	_apply_adaptive_layout()
 
 	var sb_coin := StyleBoxFlat.new()
 	sb_coin.bg_color = Color(0.07, 0.13, 0.28, 0.78)
@@ -84,17 +84,20 @@ func _process(delta: float) -> void:
 	foliage_left.rotation = sin(_time * 1.15) * 0.028
 	foliage_right.rotation = sin(_time * 1.15 + 1.4) * 0.028
 
-func _adjust_for_top_safe_area() -> void:
-	top_hud.offset_top = GameManager.get_safe_top_inset()
-	top_hud.offset_bottom = top_hud.offset_top + 86.0
+func _apply_adaptive_layout() -> void:
+	var layout := ViewportAdapter.compute(
+		get_viewport_rect().size,
+		DisplayServer.get_display_safe_area(),
+		DisplayServer.window_get_size(),
+		AdManager.get_banner_safe_height()
+	)
+	top_hud.offset_top = layout.safe_top
+	top_hud.offset_bottom = layout.safe_top + 86.0
+	top_hud.offset_left = maxf(24.0, maxf(layout.safe_left + 16.0, layout.content_margin_x * 0.5))
+	top_hud.offset_right = -maxf(24.0, maxf(layout.safe_right + 16.0, layout.content_margin_x * 0.5))
 
-func _scroll_to_current_level() -> void:
-	var vp_h: float = get_viewport_rect().size.y
-	var target_y: float = stage_map.get_current_level_y() - vp_h * 0.55
-	scroll.scroll_vertical = maxi(0, int(target_y))
-
-func _adjust_play_button(banner_h: int) -> void:
-	var pad: float = float(banner_h) + 36.0
+	var banner_h: float = float(AdManager.get_banner_safe_height())
+	var pad: float = layout.safe_bottom + banner_h + 36.0
 	btn_play.offset_bottom = -pad
 	btn_play.offset_top = -pad - 196.0
 	btn_play.offset_left = -98.0
@@ -103,10 +106,19 @@ func _adjust_play_button(banner_h: int) -> void:
 	play_aura.offset_top = -pad - 250.0
 	play_aura.offset_left = -152.0
 	play_aura.offset_right = 152.0
-	foliage_left.offset_bottom = -float(banner_h) + 20.0
-	foliage_left.offset_top = -float(banner_h) - 380.0
-	foliage_right.offset_bottom = -float(banner_h) + 20.0
-	foliage_right.offset_top = -float(banner_h) - 380.0
+	var bot_foliage: float = layout.safe_bottom + banner_h
+	foliage_left.offset_bottom = -bot_foliage + 20.0
+	foliage_left.offset_top = -bot_foliage - 380.0
+	foliage_right.offset_bottom = -bot_foliage + 20.0
+	foliage_right.offset_top = -bot_foliage - 380.0
+
+func _scroll_to_current_level() -> void:
+	var vp_h: float = get_viewport_rect().size.y
+	var target_y: float = stage_map.get_current_level_y() - vp_h * 0.55
+	scroll.scroll_vertical = maxi(0, int(target_y))
+
+func _adjust_play_button(_banner_h: int) -> void:
+	_apply_adaptive_layout()
 
 func _refresh_ui() -> void:
 	btn_back.text = ""

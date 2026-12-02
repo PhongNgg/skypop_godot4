@@ -7,10 +7,10 @@ extends RefCounted
 const EVEN_COLS: int = 11
 const ODD_COLS: int = 10
 const CORE_MAX_RADIUS: int = 9
-const BUBBLE_DIAMETER: float = 88.0
-const ROW_STEP_Y: float = 76.21
-const ORIGIN_X: float = 56.0
-const ORIGIN_Y: float = 210.0
+const BUBBLE_DIAMETER: float = 98.0
+const ROW_STEP_Y: float = 84.87
+const ORIGIN_X: float = 1.0
+const ORIGIN_Y: float = 292.0
 
 var anchor_mode: String = "TOP" # "TOP" | "CORE"
 var core_cell: Vector2i = Vector2i(5, 4)

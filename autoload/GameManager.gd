@@ -11,7 +11,8 @@ func get_safe_top_inset() -> float:
 	var win_size: Vector2i = DisplayServer.window_get_size()
 	if win_size.y <= 0:
 		return 48.0
-	var scale_y: float = 1920.0 / float(win_size.y)
+	var vp_h: float = get_viewport().get_visible_rect().size.y if get_viewport() != null else 1920.0
+	var scale_y: float = maxf(960.0, vp_h) / float(win_size.y)
 	return maxf(44.0, float(safe.position.y) * scale_y)
 
 func get_biome_config(biome_id: String) -> BiomeConfig:
