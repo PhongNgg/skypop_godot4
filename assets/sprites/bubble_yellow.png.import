@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bn1pumte8maey"
-path="res://.godot/imported/bubble_yellow.png-d2a22d6eb3e84843981072ed938371c6.ctex"
+path.s3tc="res://.godot/imported/bubble_yellow.png-d2a22d6eb3e84843981072ed938371c6.s3tc.ctex"
+path.etc2="res://.godot/imported/bubble_yellow.png-d2a22d6eb3e84843981072ed938371c6.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/sprites/bubble_yellow.png"
-dest_files=["res://.godot/imported/bubble_yellow.png-d2a22d6eb3e84843981072ed938371c6.ctex"]
+dest_files=["res://.godot/imported/bubble_yellow.png-d2a22d6eb3e84843981072ed938371c6.s3tc.ctex", "res://.godot/imported/bubble_yellow.png-d2a22d6eb3e84843981072ed938371c6.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

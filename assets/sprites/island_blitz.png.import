@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cqxg3basqa00q"
-path="res://.godot/imported/island_blitz.png-cc3f8e178c825d7b6d4becde7a6e3797.ctex"
+path.s3tc="res://.godot/imported/island_blitz.png-cc3f8e178c825d7b6d4becde7a6e3797.s3tc.ctex"
+path.etc2="res://.godot/imported/island_blitz.png-cc3f8e178c825d7b6d4becde7a6e3797.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/sprites/island_blitz.png"
-dest_files=["res://.godot/imported/island_blitz.png-cc3f8e178c825d7b6d4becde7a6e3797.ctex"]
+dest_files=["res://.godot/imported/island_blitz.png-cc3f8e178c825d7b6d4becde7a6e3797.s3tc.ctex", "res://.godot/imported/island_blitz.png-cc3f8e178c825d7b6d4becde7a6e3797.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

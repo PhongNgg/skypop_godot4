@@ -1,0 +1,614 @@
+class_name CompletedPopupOverlay
+extends Control
+
+## Frameless full-screen celebratory End Popup matching the SkyPop reference:
+## - Deep translucent midnight sky backdrop with drifting colorful confetti dots
+## - Animated rainbow starburst fireworks with 4-point sparkling tips
+## - Chunky orange-gold + sky-blue outlined cartoon typography ("Level 025" / "GREAT JOB!")
+## - Radiant 3-star golden arc with sequential pop-in & white tip sparkles
+## - Row of 4 glossy 3D squircle icon buttons (Home, Levels Grid, Replay, Next) + sleek Ad pill
+
+const STAR_TEX: Texture2D = preload("res://assets/sprites/star_gold.png")
+const COIN_TEX: Texture2D = preload("res://assets/sprites/icon_coin.png")
+const GLOW_TEX: Texture2D = preload("res://assets/sprites/glow_soft.png")
+const SPARKLE_TEX: Texture2D = preload("res://assets/sprites/sparkle_star.png")
+const CHEST_TEX: Texture2D = preload("res://assets/sprites/chest_island.png")
+
+const RAY_COLORS: Array[Color] = [
+	Color("#F472B6"), # Pink
+	Color("#C084FC"), # Purple
+	Color("#38BDF8"), # Sky cyan
+	Color("#4ADE80"), # Mint green
+	Color("#FDE047"), # Sunny yellow
+	Color("#FB923C"), # Warm orange
+	Color("#F87171"), # Coral red
+	Color("#60A5FA"), # Bright blue
+]
+
+var _won: bool = true
+var _stars: int = 3
+var _bg_rect: ColorRect
+var _fx_canvas: Control
+var _safe_margin: MarginContainer
+var _content_vb: VBoxContainer
+var _confetti: Array[Dictionary] = []
+var _fireworks: Array[Dictionary] = []
+var _star_nodes: Array[TextureRect] = []
+var _star_sparkles: Array[TextureRect] = []
+var _anim_time: float = 0.0
+var _is_closing: bool = false
+
+## Internal custom glossy squircle icon button (Home / Grid / Replay / Next)
+class SquircleActionButton extends Button:
+	var glyph_type: String = "next"
+	var _icon_layer: Control
+
+	func setup_squircle(p_glyph: String, bg_col: Color, border_col: Color, glow_col: Color) -> void:
+		glyph_type = p_glyph
+		text = ""
+		custom_minimum_size = Vector2(116.0, 116.0)
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+
+		var mk := func(c_bg: Color, c_bd: Color, bot_w: int) -> StyleBoxFlat:
+			var sb := StyleBoxFlat.new()
+			sb.bg_color = c_bg
+			sb.border_color = c_bd
+			sb.set_border_width_all(3)
+			sb.border_width_top = 4
+			sb.border_width_bottom = bot_w
+			sb.set_corner_radius_all(26)
+			sb.shadow_color = glow_col
+			sb.shadow_size = 14
+			sb.shadow_offset = Vector2(0, 6)
+			return sb
+		add_theme_stylebox_override("normal", mk.call(bg_col, border_col, 9))
+		add_theme_stylebox_override("hover", mk.call(bg_col.lightened(0.12), border_col.lightened(0.14), 9))
+		add_theme_stylebox_override("pressed", mk.call(bg_col.darkened(0.14), border_col, 4))
+		add_theme_stylebox_override("disabled", mk.call(Color("#334155"), Color("#64748B"), 5))
+		add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+
+		_icon_layer = Control.new()
+		_icon_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_icon_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_icon_layer.draw.connect(_draw_glyph)
+		add_child(_icon_layer)
+		UiTheme.attach_press_bounce(self)
+
+	func _draw_glyph() -> void:
+		var sz: Vector2 = _icon_layer.size
+		var c: Vector2 = sz * 0.5 + Vector2(0.0, -2.0)
+		# Glossy upper highlight bar matching 3D cartoon squircle
+		_icon_layer.draw_rect(Rect2(Vector2(18.0, 8.0), Vector2(sz.x - 36.0, 9.0)), Color(1.0, 1.0, 1.0, 0.30), true)
+
+		var col := Color(1.0, 1.0, 1.0, 0.45) if disabled else Color("#FFFFFF")
+		match glyph_type:
+			"home":
+				# Crisp rounded house outline
+				var roof := PackedVector2Array([
+					c + Vector2(-24.0, -1.0),
+					c + Vector2(0.0, -23.0),
+					c + Vector2(24.0, -1.0),
+				])
+				_icon_layer.draw_polyline(roof, col, 6.5, true)
+				var walls := PackedVector2Array([
+					c + Vector2(-17.0, -3.0),
+					c + Vector2(-17.0, 20.0),
+					c + Vector2(17.0, 20.0),
+					c + Vector2(17.0, -3.0),
+				])
+				_icon_layer.draw_polyline(walls, col, 6.5, true)
+				_icon_layer.draw_rect(Rect2(c + Vector2(-6.0, 4.0), Vector2(12.0, 16.0)), col, true)
+			"grid":
+				# 2x2 crisp white rounded squares (level map)
+				var s: float = 16.0
+				var gap: float = 8.0
+				for gx: int in range(2):
+					for gy: int in range(2):
+						var ox: float = (-s - gap * 0.5) if gx == 0 else (gap * 0.5)
+						var oy: float = (-s - gap * 0.5) if gy == 0 else (gap * 0.5)
+						_icon_layer.draw_rect(Rect2(c + Vector2(ox, oy), Vector2(s, s)), col, true)
+			"replay":
+				# Circular clockwise arrow replay glyph (symmetrical arrowhead at 12 o'clock)
+				var r: float = 19.0
+				var start_a: float = -PI * 0.08
+				var end_a: float = PI * 1.52
+				_icon_layer.draw_arc(c, r, start_a, end_a, 28, col, 6.5, true)
+				var tip: Vector2 = c + Vector2(cos(end_a), sin(end_a)) * r
+				var fwd := Vector2(-sin(end_a), cos(end_a))
+				var out := Vector2(cos(end_a), sin(end_a))
+				var head := PackedVector2Array([
+					tip + fwd * 12.0,
+					tip - fwd * 4.0 + out * 10.0,
+					tip - fwd * 4.0 - out * 10.0,
+				])
+				_icon_layer.draw_colored_polygon(head, col)
+			"next":
+				# Play triangle + vertical skip bar (▶|)
+				var tri := PackedVector2Array([
+					c + Vector2(-18.0, -18.0),
+					c + Vector2(10.0, 0.0),
+					c + Vector2(-18.0, 18.0),
+				])
+				_icon_layer.draw_colored_polygon(tri, col)
+				_icon_layer.draw_rect(Rect2(c + Vector2(13.0, -18.0), Vector2(7.0, 36.0)), col, true)
+
+## Internal dual-layer cartoon text (sky-blue thick outline + warm orange-to-gold fill)
+class CartoonHeadline extends Control:
+	var label_text: String = "GREAT JOB!"
+	var font_size: int = 74
+	var outline_color: Color = Color("#0EA5E9")
+	var shadow_color: Color = Color("#0369A1")
+	var fill_color: Color = Color("#FF9F1C")
+	var highlight_color: Color = Color("#FEF08A")
+	var _font: Font = null
+
+	func setup_text(p_text: String, p_size: int, p_fill: Color = Color("#FF9F1C"), p_hi: Color = Color("#FEF08A"), p_outline: Color = Color("#0EA5E9"), p_shadow: Color = Color("#0369A1")) -> void:
+		label_text = p_text
+		font_size = p_size
+		fill_color = p_fill
+		highlight_color = p_hi
+		outline_color = p_outline
+		shadow_color = p_shadow
+		_font = UiTheme.get_cartoon_font()
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		custom_minimum_size = Vector2(0.0, float(font_size) * 1.38)
+		if not resized.is_connected(queue_redraw):
+			resized.connect(queue_redraw)
+		queue_redraw()
+
+	func _draw() -> void:
+		if _font == null:
+			_font = UiTheme.get_cartoon_font()
+		if _font == null or label_text.is_empty():
+			return
+		var sz: Vector2 = size
+		var draw_size: int = font_size
+		var txt_w: float = _font.get_string_size(label_text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, draw_size).x
+		if sz.x > 40.0 and txt_w > sz.x - 24.0:
+			draw_size = maxi(28, int(floorf(float(draw_size) * ((sz.x - 24.0) / maxf(1.0, txt_w)))))
+			txt_w = _font.get_string_size(label_text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, draw_size).x
+
+		var ascent: float = _font.get_ascent(draw_size)
+		var origin := Vector2((sz.x - txt_w) * 0.5, (sz.y + ascent * 0.72) * 0.5)
+		var out_sz: int = maxi(10, int(roundf(float(draw_size) * 0.24)))
+		var ext_y: float = maxf(4.0, float(draw_size) * 0.085)
+
+		# 1. Deep sky-blue 3D downward extrusion
+		_font.draw_string_outline(get_canvas_item(), origin + Vector2(0.0, ext_y), label_text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, draw_size, out_sz + 3, shadow_color)
+		_font.draw_string(get_canvas_item(), origin + Vector2(0.0, ext_y), label_text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, draw_size, shadow_color)
+
+		# 2. Bright cyan-sky outer outline
+		_font.draw_string_outline(get_canvas_item(), origin, label_text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, draw_size, out_sz, outline_color)
+
+		# 3. Warm golden-orange fill + subtle sunny upper sheen
+		_font.draw_string(get_canvas_item(), origin, label_text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, draw_size, fill_color)
+		_font.draw_string(get_canvas_item(), origin + Vector2(0.0, -2.5), label_text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, draw_size, Color(highlight_color.r, highlight_color.g, highlight_color.b, 0.52))
+
+func build(cfg: Dictionary) -> void:
+	_won = bool(cfg.get("won", true))
+	_stars = int(cfg.get("stars", 3))
+	var level_title: String = str(cfg.get("level_title", "Level 001"))
+	var headline_txt: String = str(cfg.get("headline", "GREAT JOB!"))
+	var score_val: int = int(cfg.get("score", 0))
+	var reward_coins: int = int(cfg.get("reward_coins", 0))
+	var sub_info: String = str(cfg.get("sub_info", ""))
+	var chest_icon: Texture2D = cfg.get("chest_icon", null) as Texture2D
+	var chest_text: String = str(cfg.get("chest_text", ""))
+	var ad_text: String = str(cfg.get("ad_text", ""))
+	var ad_claimed_text: String = str(cfg.get("ad_claimed_text", ""))
+	var on_home: Callable = cfg.get("on_home", Callable()) as Callable
+	var on_map: Callable = cfg.get("on_map", Callable()) as Callable
+	var on_replay: Callable = cfg.get("on_replay", Callable()) as Callable
+	var on_next: Callable = cfg.get("on_next", Callable()) as Callable
+	var on_ad: Callable = cfg.get("on_ad", Callable()) as Callable
+
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+
+	# 1. Deep midnight-indigo translucent backdrop (blocks touch bleed-through)
+	_bg_rect = ColorRect.new()
+	_bg_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_bg_rect.color = Color(0.06, 0.08, 0.16, 0.0)
+	_bg_rect.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_bg_rect)
+
+	# 2. Full-screen procedural fireworks + drifting colorful confetti layer
+	_fx_canvas = Control.new()
+	_fx_canvas.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_fx_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fx_canvas.draw.connect(_draw_celebration_fx)
+	add_child(_fx_canvas)
+	_init_particles()
+
+	# 3. Safe-area MarginContainer -> CenterContainer -> Content VBox
+	_safe_margin = MarginContainer.new()
+	_safe_margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_safe_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_safe_margin)
+
+	var center := CenterContainer.new()
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_safe_margin.add_child(center)
+
+	_content_vb = VBoxContainer.new()
+	_content_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	_content_vb.add_theme_constant_override("separation", 20)
+	_content_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	center.add_child(_content_vb)
+
+	# 4. Top "Level 025" cartoon label (orange-gold fill + bright blue outline)
+	var lv_lbl := CartoonHeadline.new()
+	lv_lbl.setup_text(level_title, 48, Color("#FF9F1C"), Color("#FEF08A"), Color("#0EA5E9"), Color("#0369A1"))
+	_content_vb.add_child(lv_lbl)
+
+	# 5. Hero 3 Golden Stars Arc (Victory) or dimmed stars (Defeat)
+	var star_stage := Control.new()
+	star_stage.custom_minimum_size = Vector2(560.0, 196.0)
+	star_stage.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	star_stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_content_vb.add_child(star_stage)
+
+	var star_aura := TextureRect.new()
+	star_aura.texture = GLOW_TEX
+	star_aura.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	star_aura.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	star_aura.set_anchors_preset(Control.PRESET_CENTER)
+	star_aura.offset_left = -260.0
+	star_aura.offset_right = 260.0
+	star_aura.offset_top = -125.0
+	star_aura.offset_bottom = 125.0
+	star_aura.modulate = Color(1.0, 0.85, 0.30, 0.65) if _won else Color(0.38, 0.62, 0.96, 0.30)
+	star_aura.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	star_stage.add_child(star_aura)
+
+	var stars_row := HBoxContainer.new()
+	stars_row.set_anchors_preset(Control.PRESET_FULL_RECT)
+	stars_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	stars_row.add_theme_constant_override("separation", 18)
+	stars_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	star_stage.add_child(stars_row)
+
+	_star_nodes.clear()
+	_star_sparkles.clear()
+	for s_i: int in range(3):
+		var sz: float = 172.0 if s_i == 1 else 132.0
+		var st_wrap := Control.new()
+		st_wrap.custom_minimum_size = Vector2(sz, 188.0)
+		st_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		stars_row.add_child(st_wrap)
+
+		var st := TextureRect.new()
+		st.texture = STAR_TEX
+		st.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		st.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		st.size = Vector2(sz, sz)
+		st.position = Vector2(0.0, 0.0 if s_i == 1 else 42.0)
+		st.pivot_offset = Vector2(sz, sz) * 0.5
+		st.rotation = -0.14 if s_i == 0 else (0.14 if s_i == 2 else 0.0)
+		st.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		st_wrap.add_child(st)
+
+		var earned: bool = _won and (s_i < _stars)
+		if earned:
+			st.scale = Vector2(0.01, 0.01)
+			var tw_st: Tween = st.create_tween()
+			tw_st.tween_property(st, "scale", Vector2.ONE, 0.38).set_delay(0.16 + float(s_i) * 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			_star_nodes.append(st)
+
+			# Crisp white 4-point star sparkle perched on the top-right tip
+			var tip_sp := TextureRect.new()
+			tip_sp.texture = SPARKLE_TEX
+			tip_sp.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			tip_sp.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			var sp_sz: float = 46.0 if s_i == 1 else 36.0
+			tip_sp.size = Vector2(sp_sz, sp_sz)
+			tip_sp.pivot_offset = Vector2(sp_sz, sp_sz) * 0.5
+			tip_sp.position = st.position + Vector2(sz * 0.66, sz * 0.06)
+			tip_sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			st_wrap.add_child(tip_sp)
+			_star_sparkles.append(tip_sp)
+		else:
+			st.modulate = Color(0.18, 0.22, 0.34, 0.48)
+
+	# 6. Giant Hero Headline ("GREAT JOB!" / "OUT OF SHOTS!")
+	var head := CartoonHeadline.new()
+	if _won:
+		head.setup_text(headline_txt, 78, Color("#FF9E1B"), Color("#FEF08A"), Color("#0EA5E9"), Color("#0369A1"))
+	else:
+		head.setup_text(headline_txt, 66, Color("#FB7185"), Color("#FFE4E6"), Color("#38BDF8"), Color("#1E3A8A"))
+	_content_vb.add_child(head)
+
+	# 7. Compact frameless Score + Coin readout pill (keeps screen ultra-clean)
+	var coin_val_lbl: Label = null
+	if _won:
+		var stat_row := HBoxContainer.new()
+		stat_row.alignment = BoxContainer.ALIGNMENT_CENTER
+		stat_row.add_theme_constant_override("separation", 24)
+		stat_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_content_vb.add_child(stat_row)
+
+		var sc_lbl := Label.new()
+		sc_lbl.text = "%d" % score_val
+		sc_lbl.add_theme_font_size_override("font_size", 32)
+		sc_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		UiTheme.style_cartoon_title(sc_lbl, Color("#E0F2FE"), Color("#0C4A6E"), 6)
+		stat_row.add_child(sc_lbl)
+
+		var sep_dot := Label.new()
+		sep_dot.text = "•"
+		sep_dot.add_theme_font_size_override("font_size", 28)
+		sep_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		UiTheme.style_label(sep_dot, Color("#38BDF8"))
+		stat_row.add_child(sep_dot)
+
+		var coin_grp := HBoxContainer.new()
+		coin_grp.alignment = BoxContainer.ALIGNMENT_CENTER
+		coin_grp.add_theme_constant_override("separation", 8)
+		coin_grp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		stat_row.add_child(coin_grp)
+
+		var coin_ic := TextureRect.new()
+		coin_ic.texture = COIN_TEX
+		coin_ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		coin_ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		coin_ic.custom_minimum_size = Vector2(38.0, 38.0)
+		coin_ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		coin_grp.add_child(coin_ic)
+
+		coin_val_lbl = Label.new()
+		coin_val_lbl.text = "+%d" % reward_coins
+		coin_val_lbl.add_theme_font_size_override("font_size", 32)
+		coin_val_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		UiTheme.style_cartoon_title(coin_val_lbl, Color("#FEF08A"), Color("#78350F"), 6)
+		coin_grp.add_child(coin_val_lbl)
+
+		if chest_icon != null and not chest_text.is_empty():
+			var ch_row := HBoxContainer.new()
+			ch_row.alignment = BoxContainer.ALIGNMENT_CENTER
+			ch_row.add_theme_constant_override("separation", 10)
+			ch_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_content_vb.add_child(ch_row)
+
+			var ch_ic := TextureRect.new()
+			ch_ic.texture = CHEST_TEX
+			ch_ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			ch_ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			ch_ic.custom_minimum_size = Vector2(40.0, 40.0)
+			ch_ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			ch_row.add_child(ch_ic)
+
+			var rw_ic := TextureRect.new()
+			rw_ic.texture = chest_icon
+			rw_ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			rw_ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			rw_ic.custom_minimum_size = Vector2(36.0, 36.0)
+			rw_ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			ch_row.add_child(rw_ic)
+
+			var ch_lbl := Label.new()
+			ch_lbl.text = "%s +1" % chest_text
+			ch_lbl.add_theme_font_size_override("font_size", 24)
+			ch_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			UiTheme.style_label(ch_lbl, Color("#FDE68A"))
+			ch_row.add_child(ch_lbl)
+
+	if not sub_info.is_empty():
+		var sub_lbl := Label.new()
+		sub_lbl.text = sub_info
+		sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		sub_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		sub_lbl.add_theme_font_size_override("font_size", 24)
+		sub_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		UiTheme.style_label(sub_lbl, Color("#CBD5E1"))
+		_content_vb.add_child(sub_lbl)
+
+	# 8. Signature Row of 4 Glossy Squircle Icon Buttons (Home, Levels Grid, Replay, Next)
+	var btn_row := HBoxContainer.new()
+	btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	btn_row.add_theme_constant_override("separation", 22)
+	btn_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_content_vb.add_child(btn_row)
+
+	var btn_home := SquircleActionButton.new()
+	btn_home.setup_squircle("home", Color("#7C3AED"), Color("#DDD6FE"), Color(0.55, 0.30, 0.96, 0.45))
+	btn_home.pressed.connect(func() -> void:
+		EventBus.sfx_requested.emit("ui_click", 1.0)
+		if on_home.is_valid():
+			on_home.call()
+	)
+	btn_row.add_child(btn_home)
+
+	var btn_grid := SquircleActionButton.new()
+	btn_grid.setup_squircle("grid", Color("#0EA5E9"), Color("#BAE6FD"), Color(0.14, 0.68, 0.98, 0.45))
+	btn_grid.pressed.connect(func() -> void:
+		EventBus.sfx_requested.emit("ui_click", 1.0)
+		if on_map.is_valid():
+			on_map.call()
+	)
+	btn_row.add_child(btn_grid)
+
+	var btn_replay := SquircleActionButton.new()
+	btn_replay.setup_squircle("replay", Color("#EC4899"), Color("#FBCFE8"), Color(0.94, 0.28, 0.62, 0.45))
+	btn_replay.pressed.connect(func() -> void:
+		EventBus.sfx_requested.emit("ui_click", 1.0)
+		if on_replay.is_valid():
+			on_replay.call()
+	)
+	btn_row.add_child(btn_replay)
+
+	if _won:
+		var btn_next := SquircleActionButton.new()
+		btn_next.setup_squircle("next", Color("#F59E0B"), Color("#FEF08A"), Color(0.98, 0.68, 0.14, 0.50))
+		btn_next.pressed.connect(func() -> void:
+			EventBus.sfx_requested.emit("ui_click", 1.0)
+			if on_next.is_valid():
+				on_next.call()
+		)
+		btn_row.add_child(btn_next)
+
+	# 9. Sleek Rewarded Ad Pill right beneath the 4 squircle buttons (x2 Coins / +5 Shots / +20s)
+	if not ad_text.is_empty() and on_ad.is_valid():
+		var ad_wrap := CenterContainer.new()
+		ad_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_content_vb.add_child(ad_wrap)
+
+		var btn_ad := Button.new()
+		btn_ad.custom_minimum_size = Vector2(530.0, 82.0)
+		btn_ad.add_theme_font_size_override("font_size", 26)
+		btn_ad.add_theme_constant_override("icon_max_width", 38)
+		btn_ad.text = ad_text
+		if _won:
+			btn_ad.icon = COIN_TEX
+			btn_ad.expand_icon = true
+			UiTheme.style_glossy_cta(btn_ad, Color("#D97706"), Color("#FDE047"), Color(0.96, 0.68, 0.16, 0.42), 40)
+		else:
+			UiTheme.style_glossy_cta(btn_ad, Color("#DB2777"), Color("#FBCFE8"), Color(0.94, 0.28, 0.62, 0.48), 40)
+		UiTheme.attach_press_bounce(btn_ad)
+		btn_ad.pressed.connect(func() -> void:
+			EventBus.sfx_requested.emit("ui_click", 1.0)
+			on_ad.call(btn_ad, coin_val_lbl, ad_claimed_text)
+		)
+		ad_wrap.add_child(btn_ad)
+
+func _init_particles() -> void:
+	_confetti.clear()
+	_fireworks.clear()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = Time.get_ticks_msec() % 100000
+
+	for i: int in range(56):
+		_confetti.append({
+			"rx": rng.randf_range(0.03, 0.97),
+			"ry": rng.randf_range(0.03, 0.97),
+			"r": rng.randf_range(3.0, 7.5),
+			"vy": rng.randf_range(10.0, 32.0),
+			"phase": rng.randf_range(0.0, TAU),
+			"col": RAY_COLORS[i % RAY_COLORS.size()],
+		})
+
+	if _won:
+		# 3 signature stylized starburst fireworks (top-left, top-right, behind headline)
+		_fireworks = [
+			{"rx": 0.21, "ry": 0.34, "rad": 118.0, "rays": 9, "rot": 0.18, "delay": 0.05},
+			{"rx": 0.78, "ry": 0.35, "rad": 134.0, "rays": 10, "rot": -0.25, "delay": 0.22},
+			{"rx": 0.50, "ry": 0.55, "rad": 122.0, "rays": 9, "rot": 0.42, "delay": 0.38},
+		]
+
+func _ready() -> void:
+	get_viewport().size_changed.connect(_apply_safe_layout)
+	_apply_safe_layout()
+	_play_enter_animation()
+
+func _apply_safe_layout() -> void:
+	if _safe_margin == null or _content_vb == null:
+		return
+	var layout := ViewportAdapter.compute(
+		get_viewport_rect().size,
+		DisplayServer.get_display_safe_area(),
+		DisplayServer.window_get_size(),
+		0
+	)
+	var m_top: int = int(ceilf(layout.safe_top + 24.0))
+	var m_bot: int = int(ceilf(layout.safe_bottom + 28.0))
+	var m_left: int = int(ceilf(maxf(24.0, layout.safe_left + 16.0)))
+	var m_right: int = int(ceilf(maxf(24.0, layout.safe_right + 16.0)))
+	_safe_margin.add_theme_constant_override("margin_top", m_top)
+	_safe_margin.add_theme_constant_override("margin_bottom", m_bot)
+	_safe_margin.add_theme_constant_override("margin_left", m_left)
+	_safe_margin.add_theme_constant_override("margin_right", m_right)
+
+	var avail_w: float = maxf(360.0, layout.viewport_size.x - float(m_left + m_right))
+	_content_vb.custom_minimum_size = Vector2(minf(860.0, avail_w), 0.0)
+
+func _play_enter_animation() -> void:
+	var tw_bg: Tween = _bg_rect.create_tween()
+	tw_bg.tween_property(_bg_rect, "color:a", 0.88, 0.24).set_trans(Tween.TRANS_SINE)
+
+	_content_vb.modulate.a = 0.0
+	_content_vb.scale = Vector2(0.86, 0.86)
+	call_deferred("_sync_pivot")
+	var tw: Tween = _content_vb.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(_content_vb, "scale", Vector2.ONE, 0.30).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_content_vb, "modulate:a", 1.0, 0.22).set_trans(Tween.TRANS_SINE)
+
+func _sync_pivot() -> void:
+	if _content_vb != null:
+		_content_vb.pivot_offset = _content_vb.size * 0.5
+
+func close_overlay() -> void:
+	if _is_closing:
+		return
+	_is_closing = true
+	_sync_pivot()
+	var tw: Tween = create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(_bg_rect, "color:a", 0.0, 0.16)
+	tw.tween_property(_content_vb, "scale", Vector2(0.88, 0.88), 0.16)
+	tw.tween_property(_content_vb, "modulate:a", 0.0, 0.14)
+	tw.chain().tween_callback(queue_free)
+
+func _process(delta: float) -> void:
+	_anim_time += delta
+	for i: int in range(_star_sparkles.size()):
+		var sp: TextureRect = _star_sparkles[i]
+		var tw: float = 0.55 + 0.45 * sin(_anim_time * 4.2 + float(i) * 1.4)
+		sp.scale = Vector2(tw, tw)
+		sp.rotation = _anim_time * 0.9 + float(i)
+	if _fx_canvas != null:
+		_fx_canvas.queue_redraw()
+
+func _draw_celebration_fx() -> void:
+	var sz: Vector2 = _fx_canvas.size
+	if sz.x < 10.0 or sz.y < 10.0:
+		return
+
+	# 1. Drifting colorful confetti dots across the midnight backdrop
+	for c: Dictionary in _confetti:
+		var x: float = float(c["rx"]) * sz.x + sin(_anim_time * 1.1 + float(c["phase"])) * 10.0
+		var y: float = fposmod(float(c["ry"]) * sz.y + _anim_time * float(c["vy"]), sz.y)
+		var r: float = float(c["r"])
+		var col: Color = c["col"] as Color
+		var a: float = 0.55 + 0.40 * (sin(_anim_time * 2.4 + float(c["phase"])) * 0.5 + 0.5)
+		_fx_canvas.draw_circle(Vector2(x, y), r, Color(col.r, col.g, col.b, a))
+
+	# 2. Animated rainbow starburst fireworks (tapered rays + 4-point star tips)
+	for fw_idx: int in range(_fireworks.size()):
+		var fw: Dictionary = _fireworks[fw_idx]
+		var local_t: float = maxf(0.0, _anim_time - float(fw["delay"]))
+		var burst_p: float = clampf(local_t / 0.42, 0.0, 1.0)
+		var ease_p: float = 1.0 - pow(1.0 - burst_p, 3.0)
+		if ease_p <= 0.02:
+			continue
+		var breath: float = 0.95 + 0.07 * sin(_anim_time * 2.6 + float(fw_idx) * 1.7)
+		var center := Vector2(float(fw["rx"]) * sz.x, float(fw["ry"]) * sz.y)
+		var base_rad: float = float(fw["rad"]) * ease_p * breath
+		var ray_count: int = int(fw["rays"])
+		var base_rot: float = float(fw["rot"])
+
+		for r_i: int in range(ray_count):
+			var ang: float = base_rot + float(r_i) * (TAU / float(ray_count))
+			var dir := Vector2(cos(ang), sin(ang))
+			var perp := Vector2(-dir.y, dir.x)
+			var len_m: float = 1.0 if (r_i % 2 == 0) else 0.78
+			var r_inner: float = 18.0 * ease_p
+			var r_outer: float = base_rad * len_m
+			var half_w: float = 6.5 if (r_i % 2 == 0) else 5.0
+			var p_in: Vector2 = center + dir * r_inner
+			var p_out: Vector2 = center + dir * r_outer
+			var tri := PackedVector2Array([
+				p_in,
+				p_out + perp * half_w,
+				p_out - perp * half_w,
+			])
+			var r_col: Color = RAY_COLORS[(r_i + fw_idx * 2) % RAY_COLORS.size()]
+			_fx_canvas.draw_colored_polygon(tri, Color(r_col.r, r_col.g, r_col.b, 0.88 * ease_p))
+
+			# Crisp white 4-point sparkle at the tip of every ray
+			var tip_s: float = (18.0 if (r_i % 2 == 0) else 13.0) * ease_p
+			_fx_canvas.draw_texture_rect(
+				SPARKLE_TEX,
+				Rect2(p_out - Vector2(tip_s, tip_s) * 0.5, Vector2(tip_s, tip_s)),
+				false,
+				Color(1.0, 1.0, 0.96, 0.92 * ease_p)
+			)

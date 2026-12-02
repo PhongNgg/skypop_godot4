@@ -127,3 +127,83 @@ static func style_top_orb(btn: Button, bg: Color, border: Color, glow_col: Color
 	btn.add_theme_stylebox_override("pressed", make_top_orb_style(bg.darkened(0.15), border, glow_col, radius, pad))
 	btn.add_theme_stylebox_override("disabled", make_top_orb_style(Color(0.15, 0.20, 0.30, 0.72), Color("#475569"), Color(0, 0, 0, 0.2), radius, pad))
 	btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+
+static func style_glossy_cta(btn: Button, bg: Color, border: Color, glow_col: Color = Color(0.0, 0.0, 0.0, 0.36), radius: int = 26) -> void:
+	var mk := func(c_bg: Color, c_border: Color, bot_w: int) -> StyleBoxFlat:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = c_bg
+		sb.border_color = c_border
+		sb.set_border_width_all(3)
+		sb.border_width_top = 4
+		sb.border_width_bottom = bot_w
+		sb.set_corner_radius_all(radius)
+		sb.content_margin_left = 20
+		sb.content_margin_right = 20
+		sb.content_margin_top = 12
+		sb.content_margin_bottom = 14
+		sb.shadow_color = glow_col
+		sb.shadow_size = 12
+		sb.shadow_offset = Vector2(0, 5)
+		return sb
+	btn.add_theme_stylebox_override("normal", mk.call(bg, border, 9))
+	btn.add_theme_stylebox_override("hover", mk.call(bg.lightened(0.10), border.lightened(0.12), 9))
+	btn.add_theme_stylebox_override("pressed", mk.call(bg.darkened(0.14), border, 4))
+	btn.add_theme_stylebox_override("disabled", mk.call(Color("#334155"), Color("#64748B"), 5))
+	btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	btn.add_theme_font_override("font", get_cartoon_font())
+	btn.add_theme_color_override("font_color", Color("#FFFFFF"))
+	btn.add_theme_color_override("font_hover_color", Color("#FFFFFF"))
+	btn.add_theme_color_override("font_pressed_color", Color("#F1F5F9"))
+	btn.add_theme_color_override("font_disabled_color", Color("#94A3B8"))
+	btn.add_theme_color_override("font_outline_color", Color("#0F172A"))
+	btn.add_theme_constant_override("outline_size", 6)
+
+static func style_inner_card(panel: PanelContainer, bg: Color, border: Color, radius: int = 24) -> void:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(3)
+	sb.border_width_bottom = 6
+	sb.set_corner_radius_all(radius)
+	sb.content_margin_left = 18
+	sb.content_margin_right = 18
+	sb.content_margin_top = 14
+	sb.content_margin_bottom = 14
+	sb.shadow_color = Color(0.02, 0.08, 0.22, 0.30)
+	sb.shadow_size = 8
+	sb.shadow_offset = Vector2(0, 4)
+	panel.add_theme_stylebox_override("panel", sb)
+
+static func style_progress_bar(bar: ProgressBar, fill_col: Color, bg_col: Color = Color(0.06, 0.14, 0.30, 0.90), radius: int = 12) -> void:
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.show_percentage = false
+	var sb_bg := StyleBoxFlat.new()
+	sb_bg.bg_color = bg_col
+	sb_bg.border_color = Color(0.55, 0.80, 1.0, 0.35)
+	sb_bg.set_border_width_all(2)
+	sb_bg.set_corner_radius_all(radius)
+	var sb_fill := StyleBoxFlat.new()
+	sb_fill.bg_color = fill_col
+	sb_fill.border_color = fill_col.lightened(0.35)
+	sb_fill.border_width_top = 3
+	sb_fill.set_corner_radius_all(maxi(2, radius - 2))
+	bar.add_theme_stylebox_override("background", sb_bg)
+	bar.add_theme_stylebox_override("fill", sb_fill)
+
+static func style_cartoon_title(lbl: Label, fill_col: Color = Color("#FEF08A"), outline_col: Color = Color("#0F172A"), outline_sz: int = 9) -> void:
+	lbl.add_theme_font_override("font", get_cartoon_font())
+	lbl.add_theme_color_override("font_color", fill_col)
+	lbl.add_theme_color_override("font_outline_color", outline_col)
+	lbl.add_theme_constant_override("outline_size", outline_sz)
+
+static func attach_press_bounce(btn: BaseButton) -> void:
+	btn.button_down.connect(func() -> void:
+		btn.pivot_offset = btn.size * 0.5
+		var tw: Tween = btn.create_tween()
+		tw.tween_property(btn, "scale", Vector2(0.94, 0.94), 0.06).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	)
+	btn.button_up.connect(func() -> void:
+		btn.pivot_offset = btn.size * 0.5
+		var tw: Tween = btn.create_tween()
+		tw.tween_property(btn, "scale", Vector2.ONE, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	)

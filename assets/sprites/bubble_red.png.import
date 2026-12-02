@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cvrdrrrewymdu"
-path="res://.godot/imported/bubble_red.png-c5ccbba0b9dd89650e9e0146754c757e.ctex"
+path.s3tc="res://.godot/imported/bubble_red.png-c5ccbba0b9dd89650e9e0146754c757e.s3tc.ctex"
+path.etc2="res://.godot/imported/bubble_red.png-c5ccbba0b9dd89650e9e0146754c757e.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/sprites/bubble_red.png"
-dest_files=["res://.godot/imported/bubble_red.png-c5ccbba0b9dd89650e9e0146754c757e.ctex"]
+dest_files=["res://.godot/imported/bubble_red.png-c5ccbba0b9dd89650e9e0146754c757e.s3tc.ctex", "res://.godot/imported/bubble_red.png-c5ccbba0b9dd89650e9e0146754c757e.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

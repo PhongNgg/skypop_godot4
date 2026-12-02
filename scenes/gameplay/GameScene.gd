@@ -22,6 +22,8 @@ const LAUNCHER_POD_TEX: Texture2D = preload("res://assets/sprites/launcher_pod.p
 const GLOW_TEX: Texture2D = preload("res://assets/sprites/glow_soft.png")
 const SPARKLE_TEX: Texture2D = preload("res://assets/sprites/sparkle_star.png")
 const STAR_TEX: Texture2D = preload("res://assets/sprites/star_gold.png")
+const COIN_TEX: Texture2D = preload("res://assets/sprites/icon_coin.png")
+const CHEST_TEX: Texture2D = preload("res://assets/sprites/chest_island.png")
 
 const LIGHTNING_SHADER: Shader = preload("res://shaders/lightning_glow.gdshader")
 
@@ -1309,162 +1311,128 @@ func _check_end_state() -> void:
 		EventBus.sfx_requested.emit("lose", 1.0)
 		_show_end_popup(false, 0, 0)
 
+func _get_booster_icon(pid: String) -> Texture2D:
+	match pid:
+		"bomb":
+			return BUBBLE_BOMB_TEX
+		"rainbow":
+			return BUBBLE_RAINBOW_TEX
+		"fire":
+			return BUBBLE_FIRE_TEX
+		"lightning":
+			return BUBBLE_LIGHTNING_TEX
+		"aim_line":
+			return IC_AIM
+	return STAR_TEX
+
 func _show_end_popup(won: bool, stars: int, reward_coins: int) -> void:
 	_aim_touch_index = -1
 	_is_aiming = false
 	AdManager.hide_banner()
 
-	var dim := ColorRect.new()
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color(0.03, 0.06, 0.14, 0.0)
-	popup_layer.add_child(dim)
-	var tw_dim: Tween = dim.create_tween()
-	tw_dim.tween_property(dim, "color:a", 0.62, 0.24)
+	var lv_title: String
+	if game_mode == "TIMED":
+		lv_title = tr("UI_TIMED_SHORT") % GameManager.timed_stage_id
+	elif game_mode == "BOSS":
+		lv_title = tr("UI_BOSS_SHORT") % GameManager.boss_stage_id
+	elif game_mode == "BLITZ":
+		lv_title = tr("UI_BLITZ_WAVE") % blitz_wave
+	else:
+		lv_title = "Level %03d" % GameManager.current_level_id
 
-	var center_wrap := CenterContainer.new()
-	center_wrap.set_anchors_preset(Control.PRESET_FULL_RECT)
-	popup_layer.add_child(center_wrap)
-
-	var panel := PanelContainer.new()
-	UiTheme.style_panel(panel, Color(0.07, 0.11, 0.24, 0.96), Color("#FDE047") if won else Color("#7DD3FC"))
-	panel.custom_minimum_size = Vector2(layout.popup_width, 640.0 if won else 560.0)
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 22)
-	panel.add_child(vb)
-
-	# Animated 3D Golden Stars showcase on victory
-	if won:
-		var stars_row := HBoxContainer.new()
-		stars_row.alignment = BoxContainer.ALIGNMENT_CENTER
-		stars_row.add_theme_constant_override("separation", 20)
-		for s_i: int in range(3):
-			var st := TextureRect.new()
-			st.texture = STAR_TEX
-			st.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			st.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			var sz: float = 112.0 if s_i == 1 else 90.0
-			st.custom_minimum_size = Vector2(sz, sz)
-			st.pivot_offset = Vector2(sz, sz) * 0.5
-			if s_i < stars:
-				st.scale = Vector2(0.01, 0.01)
-				var tw_st: Tween = st.create_tween()
-				tw_st.tween_property(st, "scale", Vector2.ONE, 0.34).set_delay(0.18 + float(s_i) * 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-			else:
-				st.modulate = Color(0.22, 0.26, 0.38, 0.55)
-			stars_row.add_child(st)
-		vb.add_child(stars_row)
-
-	var title := Label.new()
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 48)
-	UiTheme.style_label(title, Color("#FEF08A"))
+	var headline_txt: String
 	if game_mode == "BLITZ":
-		title.text = tr("BLITZ_FINISH_TITLE") % blitz_wave
+		headline_txt = tr("BLITZ_FINISH_TITLE") % blitz_wave
+	elif won:
+		headline_txt = tr("WIN_GREAT_JOB")
 	else:
-		title.text = (tr("WIN_TITLE") % stars) if won else (tr("LOSE_TIME_TITLE") if is_shape_mode else tr("LOSE_TITLE"))
-	vb.add_child(title)
+		headline_txt = tr("LOSE_TIME_TITLE") if is_shape_mode else tr("LOSE_TITLE")
 
-	var info := Label.new()
-	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	info.add_theme_font_size_override("font_size", 30)
-	UiTheme.style_label(info, Color("#F8FAFC"))
+	var sub_txt: String = ""
 	if won:
-		if game_mode == "CLASSIC":
-			info.text = "%s\n%s" % [tr("WIN_INFO") % [score, reward_coins], tr("WIN_SHOTS_USED") % [shots_used, star_shot_limits[0], star_shot_limits[1], star_shot_limits[2]]]
-		else:
-			info.text = tr("WIN_INFO") % [score, reward_coins]
+		if game_mode == "CLASSIC" and star_shot_limits.size() >= 3:
+			sub_txt = tr("WIN_SHOTS_USED") % [shots_used, star_shot_limits[0], star_shot_limits[1], star_shot_limits[2]]
 	else:
-		info.text = tr("LOSE_TIME_INFO") if is_shape_mode else tr("LOSE_INFO")
-	vb.add_child(info)
+		sub_txt = tr("LOSE_TIME_INFO") if is_shape_mode else tr("LOSE_INFO")
 
-	if won:
-		var btn_x2 := Button.new()
-		btn_x2.custom_minimum_size = Vector2(0, 86)
-		btn_x2.add_theme_font_size_override("font_size", 30)
-		btn_x2.text = tr("WIN_AD_X2") % reward_coins
-		UiTheme.style_button(btn_x2, Color("#D97706"), Color("#FDE047"), 22)
-		btn_x2.pressed.connect(func() -> void:
+	var chest_ic: Texture2D = null
+	var chest_txt: String = ""
+	if won and level_cfg != null and not level_cfg.chest_reward.is_empty():
+		chest_ic = _get_booster_icon(level_cfg.chest_reward)
+		chest_txt = tr("UI_HARD_CHEST").replace("\n", " ")
+
+	var overlay := CompletedPopupOverlay.new()
+	var lv_ref: int = GameManager.timed_stage_id if game_mode == "TIMED" else (GameManager.boss_stage_id if game_mode == "BOSS" else GameManager.current_level_id)
+
+	var on_replay := func() -> void:
+		AdManager.try_show_interstitial(lv_ref, func() -> void:
+			if game_mode == "TIMED":
+				GameManager.start_timed_mode(GameManager.timed_stage_id)
+			elif game_mode == "BOSS":
+				GameManager.start_boss_mode(GameManager.boss_stage_id)
+			elif game_mode == "BLITZ":
+				GameManager.start_blitz_mode()
+			else:
+				GameManager.start_level(GameManager.current_level_id)
+		)
+
+	var on_next := func() -> void:
+		AdManager.try_show_interstitial(lv_ref, func() -> void:
+			if game_mode == "TIMED":
+				GameManager.start_timed_mode(GameManager.timed_stage_id + 1)
+			elif game_mode == "BOSS":
+				GameManager.start_boss_mode(GameManager.boss_stage_id + 1)
+			elif game_mode == "BLITZ":
+				GameManager.start_blitz_mode()
+			else:
+				GameManager.start_level(GameManager.current_level_id + 1)
+		)
+
+	var on_ad := func(btn_ad: Button, coin_lbl: Label, claimed_txt: String) -> void:
+		if won:
 			AdManager.show_rewarded("win_double_coins", func() -> void:
 				SaveManager.add_coins(reward_coins)
 				EventBus.sfx_requested.emit("coin", 1.0)
-				btn_x2.disabled = true
-				btn_x2.text = tr("WIN_AD_CLAIMED")
+				btn_ad.disabled = true
+				btn_ad.text = claimed_txt
+				if coin_lbl != null:
+					coin_lbl.text = "+%d" % (reward_coins * 2)
+					coin_lbl.pivot_offset = coin_lbl.size * 0.5
+					var tw_c: Tween = coin_lbl.create_tween()
+					tw_c.tween_property(coin_lbl, "scale", Vector2(1.26, 1.26), 0.10).set_trans(Tween.TRANS_BACK)
+					tw_c.tween_property(coin_lbl, "scale", Vector2.ONE, 0.16)
 			)
-		)
-		vb.add_child(btn_x2)
-
-		var btn_next := Button.new()
-		btn_next.custom_minimum_size = Vector2(0, 92)
-		btn_next.add_theme_font_size_override("font_size", 34)
-		btn_next.text = tr("BLITZ_AGAIN") if game_mode == "BLITZ" else tr("WIN_NEXT")
-		UiTheme.style_button(btn_next, Color("#059669"), Color("#6EE7B7"), 22)
-		btn_next.pressed.connect(func() -> void:
-			var lv_ref: int = GameManager.timed_stage_id if game_mode == "TIMED" else (GameManager.boss_stage_id if game_mode == "BOSS" else GameManager.current_level_id)
-			AdManager.try_show_interstitial(lv_ref, func() -> void:
-				if game_mode == "TIMED":
-					GameManager.start_timed_mode(GameManager.timed_stage_id + 1)
-				elif game_mode == "BOSS":
-					GameManager.start_boss_mode(GameManager.boss_stage_id + 1)
-				elif game_mode == "BLITZ":
-					GameManager.start_blitz_mode()
-				else:
-					GameManager.start_level(GameManager.current_level_id + 1)
-			)
-		)
-		vb.add_child(btn_next)
-	else:
-		var btn_extra := Button.new()
-		btn_extra.custom_minimum_size = Vector2(0, 92)
-		btn_extra.add_theme_font_size_override("font_size", 32)
-		btn_extra.text = tr("LOSE_AD_TIME") if is_shape_mode else tr("LOSE_AD_EXTRA")
-		UiTheme.style_button(btn_extra, Color("#DB2777"), Color("#F9A8D4"), 22)
-		btn_extra.pressed.connect(func() -> void:
+		else:
 			AdManager.show_rewarded("lose_extra", func() -> void:
 				if is_shape_mode:
 					time_left += 20.0
 				else:
 					shots_left += 5
 				_game_over = false
-				dim.queue_free()
-				center_wrap.queue_free()
+				overlay.close_overlay()
 				AdManager.show_banner()
 				_refresh_hud()
 			)
-		)
-		vb.add_child(btn_extra)
 
-		var btn_retry := Button.new()
-		btn_retry.custom_minimum_size = Vector2(0, 88)
-		btn_retry.add_theme_font_size_override("font_size", 32)
-		btn_retry.text = tr("LOSE_RETRY")
-		UiTheme.style_button(btn_retry, Color("#0284C7"), Color("#7DD3FC"), 22)
-		btn_retry.pressed.connect(func() -> void:
-			var lv_ref: int = GameManager.timed_stage_id if game_mode == "TIMED" else (GameManager.boss_stage_id if game_mode == "BOSS" else GameManager.current_level_id)
-			AdManager.try_show_interstitial(lv_ref, func() -> void:
-				if game_mode == "TIMED":
-					GameManager.start_timed_mode(GameManager.timed_stage_id)
-				elif game_mode == "BOSS":
-					GameManager.start_boss_mode(GameManager.boss_stage_id)
-				else:
-					GameManager.start_level(GameManager.current_level_id)
-			)
-		)
-		vb.add_child(btn_retry)
-
-	var btn_menu := Button.new()
-	btn_menu.custom_minimum_size = Vector2(0, 82)
-	btn_menu.add_theme_font_size_override("font_size", 28)
-	btn_menu.text = tr("END_MENU")
-	UiTheme.style_button(btn_menu, Color("#334155"), Color("#94A3B8"), 22)
-	btn_menu.pressed.connect(func() -> void:
-		if game_mode == "CLASSIC":
-			GameManager.go_to_level_map()
-		else:
-			GameManager.go_to_mode_hub()
-	)
-	vb.add_child(btn_menu)
-	center_wrap.add_child(panel)
-	UiTheme.animate_popup_enter(panel)
+	overlay.build({
+		"won": won,
+		"stars": stars,
+		"level_title": lv_title,
+		"headline": headline_txt,
+		"score": score,
+		"reward_coins": reward_coins,
+		"sub_info": sub_txt,
+		"chest_icon": chest_ic,
+		"chest_text": chest_txt,
+		"ad_text": (tr("WIN_AD_X2") % reward_coins) if won else (tr("LOSE_AD_TIME") if is_shape_mode else tr("LOSE_AD_EXTRA")),
+		"ad_claimed_text": tr("WIN_AD_CLAIMED"),
+		"on_home": func() -> void: GameManager.go_to_mode_hub(),
+		"on_map": func() -> void: GameManager.go_to_level_map(),
+		"on_replay": on_replay,
+		"on_next": on_next,
+		"on_ad": on_ad,
+	})
+	popup_layer.add_child(overlay)
 
 func _on_powerup_pressed(pid: String) -> void:
 	if _game_over or _flying_bubble != null:

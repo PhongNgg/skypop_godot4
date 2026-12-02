@@ -243,3 +243,6 @@ msgstr "CHÍ MẠNG -%d HP!"
 
 msgid "BLITZ_WAVE_CLEAR"
 msgstr "QUÉT SẠCH! x%d!"
+
+msgid "WIN_GREAT_JOB"
+msgstr "TUYỆT VỜI!"

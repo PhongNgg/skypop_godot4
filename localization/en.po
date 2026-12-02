@@ -243,3 +243,6 @@ msgstr "CRIT -%d HP!"
 
 msgid "BLITZ_WAVE_CLEAR"
 msgstr "WAVE CLEAR! x%d!"
+
+msgid "WIN_GREAT_JOB"
+msgstr "GREAT JOB!"

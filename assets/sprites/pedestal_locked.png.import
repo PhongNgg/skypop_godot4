@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b10g0x8u4um67"
-path="res://.godot/imported/pedestal_locked.png-518906346cbfa2a49e41ae71600ac849.ctex"
+path.s3tc="res://.godot/imported/pedestal_locked.png-518906346cbfa2a49e41ae71600ac849.s3tc.ctex"
+path.etc2="res://.godot/imported/pedestal_locked.png-518906346cbfa2a49e41ae71600ac849.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/sprites/pedestal_locked.png"
-dest_files=["res://.godot/imported/pedestal_locked.png-518906346cbfa2a49e41ae71600ac849.ctex"]
+dest_files=["res://.godot/imported/pedestal_locked.png-518906346cbfa2a49e41ae71600ac849.s3tc.ctex", "res://.godot/imported/pedestal_locked.png-518906346cbfa2a49e41ae71600ac849.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

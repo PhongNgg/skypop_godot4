@@ -9,11 +9,16 @@ const CLOUD_TEX: Texture2D = preload("res://assets/ui/cloud_puff.svg")
 const COIN_TEX: Texture2D = preload("res://assets/sprites/icon_coin.png")
 const STAR_TEX: Texture2D = preload("res://assets/sprites/star_gold.png")
 const CHEST_TEX: Texture2D = preload("res://assets/sprites/chest_island.png")
+const SHOP_CHEST_TEX: Texture2D = preload("res://assets/sprites/icon_shop_chest.png")
 const GLOW_TEX: Texture2D = preload("res://assets/sprites/glow_soft.png")
 const SPARKLE_TEX: Texture2D = preload("res://assets/sprites/sparkle_star.png")
 const BUBBLE_BLUE: Texture2D = preload("res://assets/sprites/bubble_blue.png")
 const BUBBLE_PINK: Texture2D = preload("res://assets/sprites/bubble_pink.png")
 const BUBBLE_YELLOW: Texture2D = preload("res://assets/sprites/bubble_yellow.png")
+const BUBBLE_BOMB_TEX: Texture2D = preload("res://assets/sprites/bubble_bomb.png")
+const BUBBLE_RAINBOW_TEX: Texture2D = preload("res://assets/sprites/bubble_rainbow.png")
+const BUBBLE_LIGHTNING_TEX: Texture2D = preload("res://assets/sprites/bubble_lightning.png")
+const IC_AIM: Texture2D = preload("res://assets/ui/ic_aim.svg")
 
 const ISLAND_CLASSIC: Texture2D = preload("res://assets/sprites/island_classic.png")
 const ISLAND_TIMED: Texture2D = preload("res://assets/sprites/island_timed.png")
@@ -565,166 +570,453 @@ func _on_shop_pressed() -> void:
 	EventBus.sfx_requested.emit("ui_click", 1.0)
 	_open_shop_popup()
 
+func _get_item_icon(item_id: String) -> Texture2D:
+	match item_id:
+		"bomb":
+			return BUBBLE_BOMB_TEX
+		"rainbow":
+			return BUBBLE_RAINBOW_TEX
+		"lightning":
+			return BUBBLE_LIGHTNING_TEX
+		"aim_line":
+			return IC_AIM
+	return STAR_TEX
+
+func _make_coin_balance_strip(initial_coins: int) -> Dictionary:
+	var strip := PanelContainer.new()
+	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UiTheme.style_inner_card(strip, Color(0.06, 0.14, 0.30, 0.88), Color("#FDE047"), 22)
+
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 10)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	strip.add_child(row)
+
+	var ic := TextureRect.new()
+	ic.texture = COIN_TEX
+	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ic.custom_minimum_size = Vector2(44.0, 44.0)
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(ic)
+
+	var val_lbl := Label.new()
+	val_lbl.text = str(initial_coins)
+	val_lbl.add_theme_font_size_override("font_size", 34)
+	val_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UiTheme.style_cartoon_title(val_lbl, Color("#FEF08A"), Color("#78350F"), 6)
+	row.add_child(val_lbl)
+
+	return {"panel": strip, "label": val_lbl}
+
 func _open_daily_quests_popup() -> void:
+	if popup_host.get_child_count() > 0:
+		return
 	AdManager.hide_banner()
-	var layout := ViewportAdapter.compute(
-		get_viewport_rect().size,
-		DisplayServer.get_display_safe_area(),
-		DisplayServer.window_get_size(),
-		0
-	)
-	var dim := ColorRect.new()
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color(0.03, 0.06, 0.14, 0.58)
-	popup_host.add_child(dim)
 
-	var center_wrap := CenterContainer.new()
-	center_wrap.set_anchors_preset(Control.PRESET_FULL_RECT)
-	popup_host.add_child(center_wrap)
+	var popup := SkyPopupCard.new()
+	popup.setup("QUEST", tr("QUEST_TITLE"), STAR_TEX, true, true)
+	popup.set_preferred_body_height(520.0)
+	popup.closed.connect(func() -> void: AdManager.show_banner())
+	popup_host.add_child(popup)
 
-	var panel := PanelContainer.new()
-	UiTheme.style_panel(panel)
-	panel.custom_minimum_size = Vector2(layout.popup_width, 620.0)
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 20)
-	panel.add_child(vb)
+	var body: VBoxContainer = popup.body_vbox
+	var footer: VBoxContainer = popup.footer_vbox
 
-	var title := Label.new()
-	title.text = tr("QUEST_TITLE")
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 42)
-	UiTheme.style_label(title, Color("#FEF08A"))
-	vb.add_child(title)
+	# Top summary bar: live coin pill + completed counter
+	var quests: Array = SaveManager.data["daily_quests"].get("quests", [])
+	var top_strip := HBoxContainer.new()
+	top_strip.add_theme_constant_override("separation", 12)
+	top_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	body.add_child(top_strip)
 
-	for q in SaveManager.data["daily_quests"].get("quests", []):
+	var bal_info: Dictionary = _make_coin_balance_strip(int(SaveManager.data.get("coins", 0)))
+	var bal_panel: PanelContainer = bal_info["panel"] as PanelContainer
+	var bal_lbl: Label = bal_info["label"] as Label
+	bal_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top_strip.add_child(bal_panel)
+
+	var prog_pill := PanelContainer.new()
+	prog_pill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	prog_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UiTheme.style_inner_card(prog_pill, Color(0.14, 0.10, 0.34, 0.88), Color("#C4B5FD"), 22)
+	top_strip.add_child(prog_pill)
+
+	var prog_row := HBoxContainer.new()
+	prog_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	prog_row.add_theme_constant_override("separation", 8)
+	prog_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	prog_pill.add_child(prog_row)
+
+	var p_ic := TextureRect.new()
+	p_ic.texture = CHEST_TEX
+	p_ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	p_ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	p_ic.custom_minimum_size = Vector2(44.0, 44.0)
+	p_ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	prog_row.add_child(p_ic)
+
+	var claimed_cnt_lbl := Label.new()
+	claimed_cnt_lbl.add_theme_font_size_override("font_size", 30)
+	claimed_cnt_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UiTheme.style_cartoon_title(claimed_cnt_lbl, Color("#E9D5FF"), Color("#3B0764"), 6)
+	prog_row.add_child(claimed_cnt_lbl)
+
+	var update_summary := func() -> void:
+		var done_n: int = 0
+		for q_it in quests:
+			if bool(q_it.get("claimed", false)):
+				done_n += 1
+		claimed_cnt_lbl.text = "%d / %d" % [done_n, quests.size()]
+		bal_lbl.text = str(int(SaveManager.data.get("coins", 0)))
+	update_summary.call()
+
+	# Quest cards
+	for q in quests:
+		var qid: String = str(q.get("id", ""))
+		var prog: int = int(q.get("progress", 0))
+		var target: int = maxi(1, int(q.get("target", 1)))
+		var is_claimed: bool = bool(q.get("claimed", false))
+		var is_ready: bool = (not is_claimed) and (prog >= target)
+		var rw_coins: int = int(q.get("reward_coins", 0))
+		var rw_item: String = str(q.get("reward_item", ""))
+
+		var card := PanelContainer.new()
+		card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var card_bg: Color = Color(0.07, 0.24, 0.28, 0.92) if is_ready else (Color(0.08, 0.14, 0.26, 0.78) if is_claimed else Color(0.08, 0.16, 0.34, 0.90))
+		var card_bd: Color = Color("#6EE7B7") if is_ready else (Color("#64748B") if is_claimed else Color("#818CF8"))
+		UiTheme.style_inner_card(card, card_bg, card_bd, 24)
+		body.add_child(card)
+
 		var row := HBoxContainer.new()
-		var lbl := Label.new()
-		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		lbl.add_theme_font_size_override("font_size", 26)
-		var q_title: String = tr(str(q.get("title_key", q.get("title", ""))))
-		lbl.text = "%s (%d/%d)" % [q_title, int(q["progress"]), int(q["target"])]
-		UiTheme.style_label(lbl)
-		row.add_child(lbl)
+		row.add_theme_constant_override("separation", 14)
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.add_child(row)
 
+		# Left icon orb
+		var ic_badge := PanelContainer.new()
+		ic_badge.custom_minimum_size = Vector2(76.0, 76.0)
+		ic_badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		ic_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var sb_ic := StyleBoxFlat.new()
+		sb_ic.bg_color = Color(0.16, 0.12, 0.38, 0.92)
+		sb_ic.border_color = Color("#E9D5FF") if not is_claimed else Color("#64748B")
+		sb_ic.set_border_width_all(3)
+		sb_ic.set_corner_radius_all(38)
+		sb_ic.content_margin_left = 10
+		sb_ic.content_margin_right = 10
+		sb_ic.content_margin_top = 10
+		sb_ic.content_margin_bottom = 10
+		ic_badge.add_theme_stylebox_override("panel", sb_ic)
+		row.add_child(ic_badge)
+
+		var q_ic := TextureRect.new()
+		q_ic.texture = BUBBLE_BLUE if qid == "pop_100" else (BUBBLE_YELLOW if qid == "drop_20" else STAR_TEX)
+		q_ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		q_ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		q_ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ic_badge.add_child(q_ic)
+
+		# Middle info + progress bar + reward chips
+		var mid_vb := VBoxContainer.new()
+		mid_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		mid_vb.add_theme_constant_override("separation", 6)
+		mid_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(mid_vb)
+
+		var lbl := Label.new()
+		lbl.text = tr(str(q.get("title_key", q.get("title", ""))))
+		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		lbl.add_theme_font_size_override("font_size", 24)
+		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		UiTheme.style_label(lbl, Color("#FFFFFF") if not is_claimed else Color("#94A3B8"))
+		mid_vb.add_child(lbl)
+
+		var bar_wrap := Control.new()
+		bar_wrap.custom_minimum_size = Vector2(0.0, 26.0)
+		bar_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		mid_vb.add_child(bar_wrap)
+
+		var bar := ProgressBar.new()
+		bar.set_anchors_preset(Control.PRESET_FULL_RECT)
+		bar.max_value = float(target)
+		bar.value = float(mini(prog, target))
+		UiTheme.style_progress_bar(bar, Color("#10B981") if (is_ready or is_claimed) else Color("#38BDF8"), Color(0.05, 0.11, 0.24, 0.92), 12)
+		bar_wrap.add_child(bar)
+
+		var bar_lbl := Label.new()
+		bar_lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
+		bar_lbl.text = "%d / %d" % [mini(prog, target), target]
+		bar_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		bar_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		bar_lbl.add_theme_font_size_override("font_size", 18)
+		bar_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		UiTheme.style_label(bar_lbl, Color("#F8FAFC"))
+		bar_wrap.add_child(bar_lbl)
+
+		var rw_row := HBoxContainer.new()
+		rw_row.add_theme_constant_override("separation", 8)
+		rw_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		mid_vb.add_child(rw_row)
+
+		var rw_coin_ic := TextureRect.new()
+		rw_coin_ic.texture = COIN_TEX
+		rw_coin_ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		rw_coin_ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		rw_coin_ic.custom_minimum_size = Vector2(26.0, 26.0)
+		rw_coin_ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rw_row.add_child(rw_coin_ic)
+
+		var rw_coin_lbl := Label.new()
+		rw_coin_lbl.text = "+%d" % rw_coins
+		rw_coin_lbl.add_theme_font_size_override("font_size", 21)
+		rw_coin_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		UiTheme.style_label(rw_coin_lbl, Color("#FEF08A"))
+		rw_row.add_child(rw_coin_lbl)
+
+		if not rw_item.is_empty():
+			var rw_it_ic := TextureRect.new()
+			rw_it_ic.texture = _get_item_icon(rw_item)
+			rw_it_ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			rw_it_ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			rw_it_ic.custom_minimum_size = Vector2(28.0, 28.0)
+			rw_it_ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			rw_row.add_child(rw_it_ic)
+
+			var rw_it_lbl := Label.new()
+			rw_it_lbl.text = "+1"
+			rw_it_lbl.add_theme_font_size_override("font_size", 21)
+			rw_it_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			UiTheme.style_label(rw_it_lbl, Color("#7DD3FC"))
+			rw_row.add_child(rw_it_lbl)
+
+		# Right action button (Thumb Zone >= 80px tall; PASS lets touch-drag scroll ScrollContainer)
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(200, 68)
-		btn.add_theme_font_size_override("font_size", 24)
-		var qid := str(q["id"])
-		if bool(q["claimed"]):
+		btn.custom_minimum_size = Vector2(186.0, 80.0)
+		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		btn.mouse_filter = Control.MOUSE_FILTER_PASS
+		btn.add_theme_font_size_override("font_size", 22)
+		if is_claimed:
 			btn.text = tr("QUEST_CLAIMED")
 			btn.disabled = true
-			UiTheme.style_button(btn, Color("#334155"), Color("#475569"), 16)
-		elif int(q["progress"]) >= int(q["target"]):
-			btn.text = tr("QUEST_CLAIM") % int(q["reward_coins"])
-			UiTheme.style_button(btn, Color("#059669"), Color("#6EE7B7"), 16)
-			btn.pressed.connect(func():
+			UiTheme.style_glossy_cta(btn, Color("#334155"), Color("#64748B"), Color(0, 0, 0, 0.20), 20)
+		elif is_ready:
+			btn.text = tr("QUEST_CLAIM") % rw_coins
+			UiTheme.style_glossy_cta(btn, Color("#10B981"), Color("#A7F3D0"), Color(0.16, 0.85, 0.58, 0.45), 20)
+			UiTheme.attach_press_bounce(btn)
+			btn.pressed.connect(func() -> void:
 				if SaveManager.claim_quest(qid):
 					EventBus.sfx_requested.emit("coin", 1.0)
 					btn.text = tr("QUEST_CLAIMED")
 					btn.disabled = true
+					UiTheme.style_inner_card(card, Color(0.08, 0.14, 0.26, 0.78), Color("#64748B"), 24)
+					update_summary.call()
+					bal_lbl.pivot_offset = bal_lbl.size * 0.5
+					var tw_b: Tween = bal_lbl.create_tween()
+					tw_b.tween_property(bal_lbl, "scale", Vector2(1.24, 1.24), 0.10).set_trans(Tween.TRANS_BACK)
+					tw_b.tween_property(bal_lbl, "scale", Vector2.ONE, 0.15)
 					_refresh_ui()
 			)
 		else:
 			btn.text = tr("QUEST_IN_PROGRESS")
 			btn.disabled = true
-			UiTheme.style_button(btn, Color("#334155"), Color("#475569"), 16)
+			UiTheme.style_glossy_cta(btn, Color("#334155"), Color("#64748B"), Color(0, 0, 0, 0.20), 20)
 		row.add_child(btn)
-		vb.add_child(row)
 
 	var close_btn := Button.new()
-	close_btn.custom_minimum_size = Vector2(0, 80)
+	close_btn.custom_minimum_size = Vector2(0.0, 84.0)
 	close_btn.add_theme_font_size_override("font_size", 30)
 	close_btn.text = tr("UI_CLOSE")
-	UiTheme.style_button(close_btn, Color("#0284C7"), Color("#7DD3FC"), 20)
-	close_btn.pressed.connect(func():
-		dim.queue_free()
-		center_wrap.queue_free()
-		AdManager.show_banner()
+	UiTheme.style_glossy_cta(close_btn, Color("#0284C7"), Color("#7DD3FC"), Color(0.14, 0.64, 0.96, 0.42), 24)
+	UiTheme.attach_press_bounce(close_btn)
+	close_btn.pressed.connect(func() -> void:
+		EventBus.sfx_requested.emit("ui_click", 1.0)
+		popup.close_popup()
 	)
-	vb.add_child(close_btn)
-	center_wrap.add_child(panel)
-	UiTheme.animate_popup_enter(panel)
+	footer.add_child(close_btn)
 
 func _open_shop_popup() -> void:
+	if popup_host.get_child_count() > 0:
+		return
 	AdManager.hide_banner()
-	var layout := ViewportAdapter.compute(
-		get_viewport_rect().size,
-		DisplayServer.get_display_safe_area(),
-		DisplayServer.window_get_size(),
-		0
-	)
-	var dim := ColorRect.new()
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color(0.03, 0.06, 0.14, 0.58)
-	popup_host.add_child(dim)
 
-	var center_wrap := CenterContainer.new()
-	center_wrap.set_anchors_preset(Control.PRESET_FULL_RECT)
-	popup_host.add_child(center_wrap)
+	var popup := SkyPopupCard.new()
+	popup.setup("SHOP", tr("SHOP_TITLE"), SHOP_CHEST_TEX, true, true)
+	popup.set_preferred_body_height(560.0)
+	popup.closed.connect(func() -> void: AdManager.show_banner())
+	popup_host.add_child(popup)
 
-	var panel := PanelContainer.new()
-	UiTheme.style_panel(panel)
-	panel.custom_minimum_size = Vector2(layout.popup_width, 680.0)
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 18)
-	panel.add_child(vb)
+	var body: VBoxContainer = popup.body_vbox
+	var footer: VBoxContainer = popup.footer_vbox
 
-	var title := Label.new()
-	title.text = tr("SHOP_TITLE")
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 42)
-	UiTheme.style_label(title, Color("#FEF08A"))
-	vb.add_child(title)
+	# Live Coin Balance Banner inside Shop
+	var bal_info: Dictionary = _make_coin_balance_strip(int(SaveManager.data.get("coins", 0)))
+	var bal_panel: PanelContainer = bal_info["panel"] as PanelContainer
+	var bal_lbl: Label = bal_info["label"] as Label
+	body.add_child(bal_panel)
+
+	var buy_entries: Array[Dictionary] = []
+	var refresh_shop_state := func() -> void:
+		var cur_coins: int = int(SaveManager.data.get("coins", 0))
+		bal_lbl.text = str(cur_coins)
+		for entry: Dictionary in buy_entries:
+			var b: Button = entry["btn"] as Button
+			var cost: int = int(entry["cost"])
+			var owned_lbl: Label = entry["owned_lbl"] as Label
+			var desc_lbl: Label = entry["desc_lbl"] as Label
+			var cfg_ref: PowerUpConfig = entry["cfg"] as PowerUpConfig
+			var cnt: int = SaveManager.get_item_count(cfg_ref.id)
+			owned_lbl.text = "x%d" % cnt
+			desc_lbl.text = tr(cfg_ref.shop_desc_key) % cnt
+			b.disabled = cur_coins < cost
 
 	var catalog: Array[PowerUpConfig] = GameManager.get_shop_powerups()
 	for cfg: PowerUpConfig in catalog:
+		var card := PanelContainer.new()
+		card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		UiTheme.style_inner_card(card, Color(0.08, 0.16, 0.34, 0.92), cfg.border_color, 24)
+		body.add_child(card)
+
 		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 14)
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.add_child(row)
+
+		# Left glossy booster orb with owned count badge
+		var orb_wrap := Control.new()
+		orb_wrap.custom_minimum_size = Vector2(88.0, 88.0)
+		orb_wrap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		orb_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(orb_wrap)
+
+		var orb := PanelContainer.new()
+		orb.set_anchors_preset(Control.PRESET_FULL_RECT)
+		orb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var sb_orb := StyleBoxFlat.new()
+		sb_orb.bg_color = cfg.bg_color
+		sb_orb.border_color = cfg.border_color
+		sb_orb.set_border_width_all(3)
+		sb_orb.set_corner_radius_all(44)
+		sb_orb.content_margin_left = 12
+		sb_orb.content_margin_right = 12
+		sb_orb.content_margin_top = 12
+		sb_orb.content_margin_bottom = 12
+		sb_orb.shadow_color = Color(cfg.border_color.r, cfg.border_color.g, cfg.border_color.b, 0.40)
+		sb_orb.shadow_size = 10
+		orb.add_theme_stylebox_override("panel", sb_orb)
+		orb_wrap.add_child(orb)
+
+		var item_ic := TextureRect.new()
+		item_ic.texture = _get_item_icon(cfg.id)
+		item_ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		item_ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		item_ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		orb.add_child(item_ic)
+
+		var badge := PanelContainer.new()
+		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		badge.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+		badge.offset_left = -40.0
+		badge.offset_top = -30.0
+		badge.offset_right = 4.0
+		badge.offset_bottom = 4.0
+		var sb_bdg := StyleBoxFlat.new()
+		sb_bdg.bg_color = Color("#0F172A")
+		sb_bdg.border_color = Color("#7DD3FC")
+		sb_bdg.set_border_width_all(2)
+		sb_bdg.set_corner_radius_all(14)
+		sb_bdg.content_margin_left = 6
+		sb_bdg.content_margin_right = 6
+		badge.add_theme_stylebox_override("panel", sb_bdg)
+		orb_wrap.add_child(badge)
+
+		var owned_lbl := Label.new()
+		owned_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		owned_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		owned_lbl.add_theme_font_size_override("font_size", 18)
+		owned_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		UiTheme.style_label(owned_lbl, Color("#FEF08A"))
+		badge.add_child(owned_lbl)
+
+		# Middle description
 		var lbl := Label.new()
 		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		lbl.add_theme_font_size_override("font_size", 26)
-		lbl.text = tr(cfg.shop_desc_key) % SaveManager.get_item_count(cfg.id)
-		UiTheme.style_label(lbl)
+		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		lbl.add_theme_font_size_override("font_size", 24)
+		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		UiTheme.style_label(lbl, Color("#F8FAFC"))
 		row.add_child(lbl)
 
+		# Right chunky golden Buy button (Thumb Zone >= 82px tall; PASS lets touch-drag scroll)
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(210, 66)
-		btn.add_theme_font_size_override("font_size", 24)
+		btn.custom_minimum_size = Vector2(196.0, 82.0)
+		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		btn.mouse_filter = Control.MOUSE_FILTER_PASS
+		btn.add_theme_font_size_override("font_size", 22)
+		btn.add_theme_constant_override("icon_max_width", 34)
 		btn.text = tr("SHOP_BUY") % cfg.coin_cost
-		UiTheme.style_button(btn, Color("#D97706"), Color("#FDE047"), 16)
+		btn.icon = COIN_TEX
+		btn.expand_icon = true
+		UiTheme.style_glossy_cta(btn, Color("#D97706"), Color("#FDE047"), Color(0.96, 0.68, 0.16, 0.42), 20)
+		UiTheme.attach_press_bounce(btn)
 		btn.pressed.connect(func() -> void:
 			if SaveManager.spend_coins(cfg.coin_cost):
 				SaveManager.add_item(cfg.id, 1)
 				EventBus.sfx_requested.emit("coin", 1.0)
-				lbl.text = tr(cfg.shop_desc_key) % SaveManager.get_item_count(cfg.id)
+				refresh_shop_state.call()
+				badge.pivot_offset = badge.size * 0.5
+				var tw_own: Tween = badge.create_tween()
+				tw_own.tween_property(badge, "scale", Vector2(1.30, 1.30), 0.09).set_trans(Tween.TRANS_BACK)
+				tw_own.tween_property(badge, "scale", Vector2.ONE, 0.14)
 				_refresh_ui()
 		)
 		row.add_child(btn)
-		vb.add_child(row)
+
+		buy_entries.append({
+			"btn": btn,
+			"cost": cfg.coin_cost,
+			"owned_lbl": owned_lbl,
+			"desc_lbl": lbl,
+			"cfg": cfg,
+		})
+
+	refresh_shop_state.call()
 
 	var btn_ad := Button.new()
-	btn_ad.custom_minimum_size = Vector2(0, 78)
-	btn_ad.add_theme_font_size_override("font_size", 28)
+	btn_ad.custom_minimum_size = Vector2(0.0, 90.0)
+	btn_ad.add_theme_font_size_override("font_size", 29)
+	btn_ad.add_theme_constant_override("icon_max_width", 42)
 	btn_ad.text = tr("SHOP_FREE_AD")
-	UiTheme.style_button(btn_ad, Color("#DB2777"), Color("#F9A8D4"), 20)
-	btn_ad.pressed.connect(func():
-		AdManager.show_rewarded("shop_free_coins", func():
+	btn_ad.icon = COIN_TEX
+	btn_ad.expand_icon = true
+	UiTheme.style_glossy_cta(btn_ad, Color("#DB2777"), Color("#FBCFE8"), Color(0.92, 0.28, 0.62, 0.46), 26)
+	UiTheme.attach_press_bounce(btn_ad)
+	btn_ad.pressed.connect(func() -> void:
+		EventBus.sfx_requested.emit("ui_click", 1.0)
+		AdManager.show_rewarded("shop_free_coins", func() -> void:
 			SaveManager.add_coins(60)
 			EventBus.sfx_requested.emit("coin", 1.0)
+			refresh_shop_state.call()
+			bal_lbl.pivot_offset = bal_lbl.size * 0.5
+			var tw_b: Tween = bal_lbl.create_tween()
+			tw_b.tween_property(bal_lbl, "scale", Vector2(1.26, 1.26), 0.10).set_trans(Tween.TRANS_BACK)
+			tw_b.tween_property(bal_lbl, "scale", Vector2.ONE, 0.15)
 			_refresh_ui()
 		)
 	)
-	vb.add_child(btn_ad)
+	footer.add_child(btn_ad)
 
 	var close_btn := Button.new()
-	close_btn.custom_minimum_size = Vector2(0, 80)
+	close_btn.custom_minimum_size = Vector2(0.0, 82.0)
 	close_btn.add_theme_font_size_override("font_size", 30)
 	close_btn.text = tr("UI_CLOSE")
-	UiTheme.style_button(close_btn, Color("#0284C7"), Color("#7DD3FC"), 20)
-	close_btn.pressed.connect(func():
-		dim.queue_free()
-		center_wrap.queue_free()
-		AdManager.show_banner()
+	UiTheme.style_glossy_cta(close_btn, Color("#0284C7"), Color("#7DD3FC"), Color(0.14, 0.64, 0.96, 0.42), 24)
+	UiTheme.attach_press_bounce(close_btn)
+	close_btn.pressed.connect(func() -> void:
+		EventBus.sfx_requested.emit("ui_click", 1.0)
+		popup.close_popup()
 	)
-	vb.add_child(close_btn)
-	center_wrap.add_child(panel)
-	UiTheme.animate_popup_enter(panel)
+	footer.add_child(close_btn)
