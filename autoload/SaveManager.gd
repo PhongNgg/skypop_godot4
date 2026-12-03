@@ -20,6 +20,13 @@ var data: Dictionary = {
 		"lightning": 0,
 		"aim_line": 1
 	},
+	"seen_booster_guides": {
+		"bomb": false,
+		"rainbow": false,
+		"fire": false,
+		"lightning": false,
+		"aim_line": false
+	},
 	"daily_quests": {
 		"last_reset_date": "",
 		"daily_chest_claimed": false,
@@ -52,6 +59,27 @@ func load_save() -> void:
 			if str(key) == "blitz_high_score":
 				continue
 			data[key] = parsed[key]
+	_ensure_seen_booster_guides()
+
+func _ensure_seen_booster_guides() -> void:
+	if not (data.get("seen_booster_guides", null) is Dictionary):
+		data["seen_booster_guides"] = {}
+	var sg: Dictionary = data["seen_booster_guides"]
+	for bid: String in ["bomb", "rainbow", "fire", "lightning", "aim_line"]:
+		if not sg.has(bid):
+			sg[bid] = false
+
+func has_seen_booster_guide(booster_id: String) -> bool:
+	_ensure_seen_booster_guides()
+	var sg: Dictionary = data["seen_booster_guides"]
+	return bool(sg.get(booster_id, false))
+
+func mark_booster_guide_seen(booster_id: String) -> void:
+	_ensure_seen_booster_guides()
+	var sg: Dictionary = data["seen_booster_guides"]
+	if not bool(sg.get(booster_id, false)):
+		sg[booster_id] = true
+		save_now()
 
 func save_now() -> void:
 	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)

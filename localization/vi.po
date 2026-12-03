@@ -321,3 +321,39 @@ msgstr "CHÚC MỪNG!"
 
 msgid "CHEST_CONTINUE"
 msgstr "Tiếp tục"
+
+msgid "GUIDE_GOT_IT"
+msgstr "Đã hiểu!"
+
+msgid "GUIDE_TAP_CANCEL"
+msgstr "Chạm lại để hủy"
+
+msgid "GUIDE_BOMB_TITLE"
+msgstr "BÓNG BOM"
+
+msgid "GUIDE_BOMB_DESC"
+msgstr "Nổ tung mọi bóng trong bán kính 2 ô quanh điểm chạm."
+
+msgid "GUIDE_RAINBOW_TITLE"
+msgstr "BÓNG CẦU VỒNG"
+
+msgid "GUIDE_RAINBOW_DESC"
+msgstr "Tự ghép màu và phá cùng lúc mọi cụm bóng chạm vào."
+
+msgid "GUIDE_FIRE_TITLE"
+msgstr "CẦU LỬA"
+
+msgid "GUIDE_FIRE_DESC"
+msgstr "Xuyên thẳng qua toàn bộ bóng trên đường bay, không bị chặn."
+
+msgid "GUIDE_LIGHTNING_TITLE"
+msgstr "TIA SÉT"
+
+msgid "GUIDE_LIGHTNING_DESC"
+msgstr "Quét sạch toàn bộ hàng ngang tại vị trí bóng chạm."
+
+msgid "GUIDE_AIM_TITLE"
+msgstr "TIA NGẮM 3 BẬT"
+
+msgid "GUIDE_AIM_DESC"
+msgstr "Hiển thị đường ngắm bật tường 3 lần cho cả màn chơi."

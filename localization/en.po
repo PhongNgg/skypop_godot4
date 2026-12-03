@@ -321,3 +321,39 @@ msgstr "CONGRATULATIONS!"
 
 msgid "CHEST_CONTINUE"
 msgstr "Continue"
+
+msgid "GUIDE_GOT_IT"
+msgstr "Got it!"
+
+msgid "GUIDE_TAP_CANCEL"
+msgstr "Tap again to cancel"
+
+msgid "GUIDE_BOMB_TITLE"
+msgstr "BOMB BUBBLE"
+
+msgid "GUIDE_BOMB_DESC"
+msgstr "Explodes all bubbles within a 2-tile radius around impact."
+
+msgid "GUIDE_RAINBOW_TITLE"
+msgstr "RAINBOW BUBBLE"
+
+msgid "GUIDE_RAINBOW_DESC"
+msgstr "Matches and clears every adjacent color cluster at once."
+
+msgid "GUIDE_FIRE_TITLE"
+msgstr "FIREBALL"
+
+msgid "GUIDE_FIRE_DESC"
+msgstr "Pierces straight through every bubble along its flight path."
+
+msgid "GUIDE_LIGHTNING_TITLE"
+msgstr "LIGHTNING"
+
+msgid "GUIDE_LIGHTNING_DESC"
+msgstr "Zaps and clears the entire horizontal row at impact."
+
+msgid "GUIDE_AIM_TITLE"
+msgstr "3-BOUNCE AIM"
+
+msgid "GUIDE_AIM_DESC"
+msgstr "Reveals a precision 3-bounce aim trajectory for the whole level."
