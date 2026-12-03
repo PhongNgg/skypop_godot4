@@ -279,3 +279,15 @@ msgstr "CRIT -%d HP!"
 
 msgid "WIN_GREAT_JOB"
 msgstr "GREAT JOB!"
+
+msgid "CHEST_OVERLAY_TITLE"
+msgstr "TREASURE CHEST!"
+
+msgid "CHEST_TAP_OPEN"
+msgstr "Tap to Open"
+
+msgid "CHEST_CONGRATS"
+msgstr "CONGRATULATIONS!"
+
+msgid "CHEST_CONTINUE"
+msgstr "Continue"

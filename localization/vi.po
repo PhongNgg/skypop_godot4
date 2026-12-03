@@ -279,3 +279,15 @@ msgstr "CHÍ MẠNG -%d HP!"
 
 msgid "WIN_GREAT_JOB"
 msgstr "TUYỆT VỜI!"
+
+msgid "CHEST_OVERLAY_TITLE"
+msgstr "RƯƠNG THƯỞNG!"
+
+msgid "CHEST_TAP_OPEN"
+msgstr "Chạm để mở"
+
+msgid "CHEST_CONGRATS"
+msgstr "CHÚC MỪNG!"
+
+msgid "CHEST_CONTINUE"
+msgstr "Tiếp tục"

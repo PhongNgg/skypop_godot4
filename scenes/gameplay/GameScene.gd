@@ -1438,8 +1438,9 @@ func _check_end_state() -> void:
 			elif score >= star_thresholds[1]:
 				stars = 2
 		var reward_coins: int = 15
+		var was_cleared: bool = false
 		if game_mode == "CLASSIC":
-			var was_cleared: bool = SaveManager.is_level_cleared(GameManager.current_level_id)
+			was_cleared = SaveManager.is_level_cleared(GameManager.current_level_id)
 			if was_cleared:
 				reward_coins = 10 if stars >= 3 else (8 if stars == 2 else 5)
 			else:
@@ -1454,8 +1455,21 @@ func _check_end_state() -> void:
 			elif game_mode == "SKY_FALL":
 				SaveManager.record_skyfall_stage(GameManager.skyfall_stage_id, score)
 		SaveManager.add_coins(reward_coins)
-		if not level_cfg.chest_reward.is_empty():
-			SaveManager.add_item(level_cfg.chest_reward, 1)
+		if game_mode == "CLASSIC" and not level_cfg.chest_reward.is_empty() and not was_cleared:
+			_aim_touch_index = -1
+			_is_aiming = false
+			AdManager.hide_banner()
+			EventBus.sfx_requested.emit("win", 1.0)
+			var cleared_lv: int = GameManager.current_level_id
+			var chest_overlay := ChestRewardOverlay.new()
+			chest_overlay.finished.connect(func() -> void:
+				GameManager.current_level_id = cleared_lv + 1
+				AdManager.try_show_interstitial(cleared_lv, func() -> void:
+					GameManager.start_level(GameManager.current_level_id)
+				)
+			)
+			popup_layer.add_child(chest_overlay)
+			return
 		EventBus.sfx_requested.emit("win", 1.0)
 		_show_end_popup(true, stars, reward_coins)
 	elif game_mode == "SKY_FALL" and _is_skyfall_danger_breached():
