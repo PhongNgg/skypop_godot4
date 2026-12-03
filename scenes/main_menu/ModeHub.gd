@@ -571,14 +571,15 @@ func _get_item_icon(item_id: String) -> Texture2D:
 			return IC_AIM
 	return STAR_TEX
 
-func _make_coin_balance_strip(initial_coins: int) -> Dictionary:
+func _make_coin_balance_strip(initial_coins: int, s: float = 1.0, min_h: float = 92.0, font_px: float = 44.0) -> Dictionary:
 	var strip := PanelContainer.new()
+	strip.custom_minimum_size = Vector2(0.0, min_h * s)
 	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	UiTheme.style_inner_card(strip, Color(0.06, 0.14, 0.30, 0.88), Color("#FDE047"), 22)
+	UiTheme.style_inner_card(strip, Color(0.06, 0.14, 0.30, 0.90), Color("#FDE047"), int(roundf(24.0 * s)))
 
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 10)
+	row.add_theme_constant_override("separation", int(roundf(14.0 * s)))
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	strip.add_child(row)
 
@@ -586,18 +587,35 @@ func _make_coin_balance_strip(initial_coins: int) -> Dictionary:
 	ic.texture = COIN_TEX
 	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	ic.custom_minimum_size = Vector2(44.0, 44.0)
+	ic.custom_minimum_size = Vector2(58.0 * s, 58.0 * s)
 	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(ic)
 
 	var val_lbl := Label.new()
 	val_lbl.text = str(initial_coins)
-	val_lbl.add_theme_font_size_override("font_size", 34)
+	val_lbl.add_theme_font_size_override("font_size", int(roundf(font_px * s)))
 	val_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	UiTheme.style_cartoon_title(val_lbl, Color("#FEF08A"), Color("#78350F"), 6)
+	UiTheme.style_cartoon_title(val_lbl, Color("#FEF08A"), Color("#78350F"), 7)
 	row.add_child(val_lbl)
 
 	return {"panel": strip, "label": val_lbl}
+
+func _style_quest_card_panel(panel: PanelContainer, bg: Color, border: Color, s: float) -> void:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(3)
+	sb.border_width_bottom = 7
+	sb.set_corner_radius_all(int(roundf(28.0 * s)))
+	var pad: int = int(roundf(20.0 * s))
+	sb.content_margin_left = pad
+	sb.content_margin_right = pad
+	sb.content_margin_top = pad
+	sb.content_margin_bottom = pad
+	sb.shadow_color = Color(0.02, 0.08, 0.22, 0.34)
+	sb.shadow_size = 10
+	sb.shadow_offset = Vector2(0, 5)
+	panel.add_theme_stylebox_override("panel", sb)
 
 func _open_quest_popup() -> void:
 	_open_daily_quests_popup()
@@ -607,9 +625,17 @@ func _open_daily_quests_popup() -> void:
 		return
 	AdManager.hide_banner()
 
+	var layout := ViewportAdapter.compute(
+		get_viewport_rect().size,
+		DisplayServer.get_display_safe_area(),
+		DisplayServer.window_get_size(),
+		0
+	)
+	var s: float = layout.ui_scale
+
 	var popup := SkyPopupCard.new()
 	popup.setup("QUEST", tr("QUEST_TITLE"), STAR_TEX, true, true)
-	popup.set_preferred_body_height(520.0)
+	popup.set_preferred_body_height(980.0)
 	popup.closed.connect(func() -> void: AdManager.show_banner())
 	popup_host.add_child(popup)
 
@@ -619,25 +645,26 @@ func _open_daily_quests_popup() -> void:
 	# Top summary bar: live coin pill + completed counter
 	var quests: Array = SaveManager.data["daily_quests"].get("quests", [])
 	var top_strip := HBoxContainer.new()
-	top_strip.add_theme_constant_override("separation", 12)
+	top_strip.add_theme_constant_override("separation", int(roundf(16.0 * s)))
 	top_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	body.add_child(top_strip)
 
-	var bal_info: Dictionary = _make_coin_balance_strip(int(SaveManager.data.get("coins", 0)))
+	var bal_info: Dictionary = _make_coin_balance_strip(int(SaveManager.data.get("coins", 0)), s, 92.0, 44.0)
 	var bal_panel: PanelContainer = bal_info["panel"] as PanelContainer
 	var bal_lbl: Label = bal_info["label"] as Label
 	bal_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top_strip.add_child(bal_panel)
 
 	var prog_pill := PanelContainer.new()
+	prog_pill.custom_minimum_size = Vector2(0.0, 92.0 * s)
 	prog_pill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	prog_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	UiTheme.style_inner_card(prog_pill, Color(0.14, 0.10, 0.34, 0.88), Color("#C4B5FD"), 22)
+	UiTheme.style_inner_card(prog_pill, Color(0.14, 0.10, 0.34, 0.90), Color("#C4B5FD"), int(roundf(24.0 * s)))
 	top_strip.add_child(prog_pill)
 
 	var prog_row := HBoxContainer.new()
 	prog_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	prog_row.add_theme_constant_override("separation", 8)
+	prog_row.add_theme_constant_override("separation", int(roundf(12.0 * s)))
 	prog_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	prog_pill.add_child(prog_row)
 
@@ -645,14 +672,14 @@ func _open_daily_quests_popup() -> void:
 	p_ic.texture = CHEST_TEX
 	p_ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	p_ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	p_ic.custom_minimum_size = Vector2(44.0, 44.0)
+	p_ic.custom_minimum_size = Vector2(58.0 * s, 58.0 * s)
 	p_ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	prog_row.add_child(p_ic)
 
 	var claimed_cnt_lbl := Label.new()
-	claimed_cnt_lbl.add_theme_font_size_override("font_size", 30)
+	claimed_cnt_lbl.add_theme_font_size_override("font_size", int(roundf(44.0 * s)))
 	claimed_cnt_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	UiTheme.style_cartoon_title(claimed_cnt_lbl, Color("#E9D5FF"), Color("#3B0764"), 6)
+	UiTheme.style_cartoon_title(claimed_cnt_lbl, Color("#E9D5FF"), Color("#3B0764"), 7)
 	prog_row.add_child(claimed_cnt_lbl)
 
 	var refresh_chest_row: Callable = func() -> void: pass
@@ -677,32 +704,34 @@ func _open_daily_quests_popup() -> void:
 		var rw_item: String = str(q.get("reward_item", ""))
 
 		var card := PanelContainer.new()
-		card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var card_bg: Color = Color(0.07, 0.24, 0.28, 0.92) if is_ready else (Color(0.08, 0.14, 0.26, 0.78) if is_claimed else Color(0.08, 0.16, 0.34, 0.90))
+		card.custom_minimum_size = Vector2(0.0, 176.0 * s)
+		card.mouse_filter = Control.MOUSE_FILTER_PASS
+		var card_bg: Color = Color(0.07, 0.24, 0.28, 0.94) if is_ready else (Color(0.08, 0.14, 0.26, 0.78) if is_claimed else Color(0.08, 0.16, 0.34, 0.92))
 		var card_bd: Color = Color("#6EE7B7") if is_ready else (Color("#64748B") if is_claimed else Color("#818CF8"))
-		UiTheme.style_inner_card(card, card_bg, card_bd, 24)
+		_style_quest_card_panel(card, card_bg, card_bd, s)
 		body.add_child(card)
 
 		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 14)
+		row.add_theme_constant_override("separation", int(roundf(18.0 * s)))
 		row.alignment = BoxContainer.ALIGNMENT_CENTER
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(row)
 
-		# Left icon orb
+		# Left icon orb (108x108 * s, corner_radius = 54 * s)
 		var ic_badge := PanelContainer.new()
-		ic_badge.custom_minimum_size = Vector2(76.0, 76.0)
+		ic_badge.custom_minimum_size = Vector2(108.0 * s, 108.0 * s)
 		ic_badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		ic_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var sb_ic := StyleBoxFlat.new()
-		sb_ic.bg_color = Color(0.16, 0.12, 0.38, 0.92)
+		sb_ic.bg_color = Color(0.16, 0.12, 0.38, 0.94)
 		sb_ic.border_color = Color("#E9D5FF") if not is_claimed else Color("#64748B")
-		sb_ic.set_border_width_all(3)
-		sb_ic.set_corner_radius_all(38)
-		sb_ic.content_margin_left = 10
-		sb_ic.content_margin_right = 10
-		sb_ic.content_margin_top = 10
-		sb_ic.content_margin_bottom = 10
+		sb_ic.set_border_width_all(4)
+		sb_ic.set_corner_radius_all(int(roundf(54.0 * s)))
+		var ic_pad: int = int(roundf(14.0 * s))
+		sb_ic.content_margin_left = ic_pad
+		sb_ic.content_margin_right = ic_pad
+		sb_ic.content_margin_top = ic_pad
+		sb_ic.content_margin_bottom = ic_pad
 		ic_badge.add_theme_stylebox_override("panel", sb_ic)
 		row.add_child(ic_badge)
 
@@ -716,20 +745,20 @@ func _open_daily_quests_popup() -> void:
 		# Middle info + progress bar + reward chips
 		var mid_vb := VBoxContainer.new()
 		mid_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		mid_vb.add_theme_constant_override("separation", 6)
+		mid_vb.add_theme_constant_override("separation", int(roundf(10.0 * s)))
 		mid_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_child(mid_vb)
 
 		var lbl := Label.new()
 		lbl.text = tr(str(q.get("title_key", q.get("title", ""))))
 		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		lbl.add_theme_font_size_override("font_size", 24)
+		lbl.add_theme_font_size_override("font_size", int(roundf(33.0 * s)))
 		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		UiTheme.style_label(lbl, Color("#FFFFFF") if not is_claimed else Color("#94A3B8"))
 		mid_vb.add_child(lbl)
 
 		var bar_wrap := Control.new()
-		bar_wrap.custom_minimum_size = Vector2(0.0, 26.0)
+		bar_wrap.custom_minimum_size = Vector2(0.0, 42.0 * s)
 		bar_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		mid_vb.add_child(bar_wrap)
 
@@ -737,7 +766,7 @@ func _open_daily_quests_popup() -> void:
 		bar.set_anchors_preset(Control.PRESET_FULL_RECT)
 		bar.max_value = float(target)
 		bar.value = float(mini(prog, target))
-		UiTheme.style_progress_bar(bar, Color("#10B981") if (is_ready or is_claimed) else Color("#38BDF8"), Color(0.05, 0.11, 0.24, 0.92), 12)
+		UiTheme.style_progress_bar(bar, Color("#10B981") if (is_ready or is_claimed) else Color("#38BDF8"), Color(0.05, 0.11, 0.24, 0.94), int(roundf(20.0 * s)))
 		bar_wrap.add_child(bar)
 
 		var bar_lbl := Label.new()
@@ -745,13 +774,13 @@ func _open_daily_quests_popup() -> void:
 		bar_lbl.text = "%d / %d" % [mini(prog, target), target]
 		bar_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		bar_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		bar_lbl.add_theme_font_size_override("font_size", 18)
+		bar_lbl.add_theme_font_size_override("font_size", int(roundf(26.0 * s)))
 		bar_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		UiTheme.style_label(bar_lbl, Color("#F8FAFC"))
+		UiTheme.style_cartoon_title(bar_lbl, Color("#F8FAFC"), Color("#0F172A"), 5)
 		bar_wrap.add_child(bar_lbl)
 
 		var rw_row := HBoxContainer.new()
-		rw_row.add_theme_constant_override("separation", 8)
+		rw_row.add_theme_constant_override("separation", int(roundf(10.0 * s)))
 		rw_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		mid_vb.add_child(rw_row)
 
@@ -759,15 +788,15 @@ func _open_daily_quests_popup() -> void:
 		rw_coin_ic.texture = COIN_TEX
 		rw_coin_ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		rw_coin_ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		rw_coin_ic.custom_minimum_size = Vector2(26.0, 26.0)
+		rw_coin_ic.custom_minimum_size = Vector2(40.0 * s, 40.0 * s)
 		rw_coin_ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		rw_row.add_child(rw_coin_ic)
 
 		var rw_coin_lbl := Label.new()
 		rw_coin_lbl.text = "+%d" % rw_coins
-		rw_coin_lbl.add_theme_font_size_override("font_size", 21)
+		rw_coin_lbl.add_theme_font_size_override("font_size", int(roundf(30.0 * s)))
 		rw_coin_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		UiTheme.style_label(rw_coin_lbl, Color("#FEF08A"))
+		UiTheme.style_cartoon_title(rw_coin_lbl, Color("#FEF08A"), Color("#78350F"), 5)
 		rw_row.add_child(rw_coin_lbl)
 
 		if not rw_item.is_empty():
@@ -775,37 +804,46 @@ func _open_daily_quests_popup() -> void:
 			rw_it_ic.texture = _get_item_icon(rw_item)
 			rw_it_ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			rw_it_ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			rw_it_ic.custom_minimum_size = Vector2(28.0, 28.0)
+			rw_it_ic.custom_minimum_size = Vector2(42.0 * s, 42.0 * s)
 			rw_it_ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			rw_row.add_child(rw_it_ic)
 
 			var rw_it_lbl := Label.new()
 			rw_it_lbl.text = "+1"
-			rw_it_lbl.add_theme_font_size_override("font_size", 21)
+			rw_it_lbl.add_theme_font_size_override("font_size", int(roundf(30.0 * s)))
 			rw_it_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			UiTheme.style_label(rw_it_lbl, Color("#7DD3FC"))
+			UiTheme.style_cartoon_title(rw_it_lbl, Color("#7DD3FC"), Color("#0C4A6E"), 5)
 			rw_row.add_child(rw_it_lbl)
 
-		# Right action button (Thumb Zone >= 80px tall; PASS lets touch-drag scroll ScrollContainer)
+		# Right action button (236x100 * s generous thumb target, MOUSE_FILTER_PASS)
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(186.0, 80.0)
+		btn.custom_minimum_size = Vector2(236.0 * s, 100.0 * s)
+		btn.pivot_offset = Vector2(118.0 * s, 50.0 * s)
 		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		btn.mouse_filter = Control.MOUSE_FILTER_PASS
-		btn.add_theme_font_size_override("font_size", 22)
+		btn.add_theme_font_size_override("font_size", int(roundf(30.0 * s)))
 		if is_claimed:
 			btn.text = tr("QUEST_CLAIMED")
 			btn.disabled = true
-			UiTheme.style_glossy_cta(btn, Color("#334155"), Color("#64748B"), Color(0, 0, 0, 0.20), 20)
+			UiTheme.style_glossy_cta(btn, Color("#334155"), Color("#64748B"), Color(0, 0, 0, 0.20), int(roundf(24.0 * s)))
 		elif is_ready:
 			btn.text = tr("QUEST_CLAIM") % rw_coins
-			UiTheme.style_glossy_cta(btn, Color("#10B981"), Color("#A7F3D0"), Color(0.16, 0.85, 0.58, 0.45), 20)
+			UiTheme.style_glossy_cta(btn, Color("#10B981"), Color("#A7F3D0"), Color(0.16, 0.85, 0.58, 0.48), int(roundf(24.0 * s)))
 			UiTheme.attach_press_bounce(btn)
+			var tw_pulse: Tween = btn.create_tween().set_loops()
+			tw_pulse.tween_property(btn, "scale", Vector2(1.05, 1.05), 0.55).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+			tw_pulse.tween_property(btn, "scale", Vector2.ONE, 0.55).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 			btn.pressed.connect(func() -> void:
+				if popup.is_scroll_dragging():
+					return
 				if SaveManager.claim_quest(qid):
+					if tw_pulse != null and tw_pulse.is_valid():
+						tw_pulse.kill()
+					btn.scale = Vector2.ONE
 					EventBus.sfx_requested.emit("coin", 1.0)
 					btn.text = tr("QUEST_CLAIMED")
 					btn.disabled = true
-					UiTheme.style_inner_card(card, Color(0.08, 0.14, 0.26, 0.78), Color("#64748B"), 24)
+					_style_quest_card_panel(card, Color(0.08, 0.14, 0.26, 0.78), Color("#64748B"), s)
 					update_summary.call()
 					bal_lbl.pivot_offset = bal_lbl.size * 0.5
 					var tw_b: Tween = bal_lbl.create_tween()
@@ -816,33 +854,35 @@ func _open_daily_quests_popup() -> void:
 		else:
 			btn.text = tr("QUEST_IN_PROGRESS")
 			btn.disabled = true
-			UiTheme.style_glossy_cta(btn, Color("#334155"), Color("#64748B"), Color(0, 0, 0, 0.20), 20)
+			UiTheme.style_glossy_cta(btn, Color("#334155"), Color("#64748B"), Color(0, 0, 0, 0.20), int(roundf(24.0 * s)))
 		row.add_child(btn)
 
 	# Daily Bonus Chest (3/3) Milestone Row
 	var chest_card := PanelContainer.new()
-	chest_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chest_card.custom_minimum_size = Vector2(0.0, 176.0 * s)
+	chest_card.mouse_filter = Control.MOUSE_FILTER_PASS
 	body.add_child(chest_card)
 
 	var chest_row := HBoxContainer.new()
-	chest_row.add_theme_constant_override("separation", 14)
+	chest_row.add_theme_constant_override("separation", int(roundf(18.0 * s)))
 	chest_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	chest_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	chest_card.add_child(chest_row)
 
 	var chest_badge := PanelContainer.new()
-	chest_badge.custom_minimum_size = Vector2(82.0, 82.0)
+	chest_badge.custom_minimum_size = Vector2(108.0 * s, 108.0 * s)
 	chest_badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	chest_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var sb_cbadge := StyleBoxFlat.new()
 	sb_cbadge.bg_color = Color(0.32, 0.16, 0.04, 0.94)
 	sb_cbadge.border_color = Color("#FDE047")
-	sb_cbadge.set_border_width_all(3)
-	sb_cbadge.set_corner_radius_all(41)
-	sb_cbadge.content_margin_left = 8
-	sb_cbadge.content_margin_right = 8
-	sb_cbadge.content_margin_top = 8
-	sb_cbadge.content_margin_bottom = 8
+	sb_cbadge.set_border_width_all(4)
+	sb_cbadge.set_corner_radius_all(int(roundf(54.0 * s)))
+	var c_pad: int = int(roundf(12.0 * s))
+	sb_cbadge.content_margin_left = c_pad
+	sb_cbadge.content_margin_right = c_pad
+	sb_cbadge.content_margin_top = c_pad
+	sb_cbadge.content_margin_bottom = c_pad
 	chest_badge.add_theme_stylebox_override("panel", sb_cbadge)
 	chest_row.add_child(chest_badge)
 
@@ -855,14 +895,14 @@ func _open_daily_quests_popup() -> void:
 
 	var chest_mid := VBoxContainer.new()
 	chest_mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	chest_mid.add_theme_constant_override("separation", 6)
+	chest_mid.add_theme_constant_override("separation", int(roundf(8.0 * s)))
 	chest_mid.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	chest_row.add_child(chest_mid)
 
 	var chest_title := Label.new()
 	chest_title.text = tr("QUEST_CHEST_TITLE")
 	chest_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	chest_title.add_theme_font_size_override("font_size", 24)
+	chest_title.add_theme_font_size_override("font_size", int(roundf(32.0 * s)))
 	chest_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	UiTheme.style_cartoon_title(chest_title, Color("#FEF08A"), Color("#78350F"), 6)
 	chest_mid.add_child(chest_title)
@@ -870,20 +910,26 @@ func _open_daily_quests_popup() -> void:
 	var chest_rw_lbl := Label.new()
 	chest_rw_lbl.text = tr("QUEST_CHEST_REWARD")
 	chest_rw_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	chest_rw_lbl.add_theme_font_size_override("font_size", 20)
+	chest_rw_lbl.add_theme_font_size_override("font_size", int(roundf(26.0 * s)))
 	chest_rw_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	UiTheme.style_label(chest_rw_lbl, Color("#FDE68A"))
 	chest_mid.add_child(chest_rw_lbl)
 
 	var chest_btn := Button.new()
-	chest_btn.custom_minimum_size = Vector2(186.0, 80.0)
+	chest_btn.custom_minimum_size = Vector2(236.0 * s, 100.0 * s)
+	chest_btn.pivot_offset = Vector2(118.0 * s, 50.0 * s)
 	chest_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	chest_btn.mouse_filter = Control.MOUSE_FILTER_PASS
-	chest_btn.add_theme_font_size_override("font_size", 22)
+	chest_btn.add_theme_font_size_override("font_size", int(roundf(30.0 * s)))
 	UiTheme.attach_press_bounce(chest_btn)
 	chest_row.add_child(chest_btn)
 
+	var chest_pulse_holder: Dictionary = {"tw": null}
 	refresh_chest_row = func() -> void:
+		var old_tw: Tween = chest_pulse_holder["tw"] as Tween
+		if old_tw != null and old_tw.is_valid():
+			old_tw.kill()
+		chest_btn.scale = Vector2.ONE
 		var chest_done: bool = bool(SaveManager.data["daily_quests"].get("daily_chest_claimed", false))
 		var chest_ready: bool = SaveManager.can_claim_daily_chest()
 		var done_cnt: int = 0
@@ -893,20 +939,26 @@ func _open_daily_quests_popup() -> void:
 		if chest_done:
 			chest_btn.text = tr("QUEST_CLAIMED")
 			chest_btn.disabled = true
-			UiTheme.style_glossy_cta(chest_btn, Color("#334155"), Color("#64748B"), Color(0, 0, 0, 0.20), 20)
-			UiTheme.style_inner_card(chest_card, Color(0.10, 0.14, 0.26, 0.80), Color("#64748B"), 24)
+			UiTheme.style_glossy_cta(chest_btn, Color("#334155"), Color("#64748B"), Color(0, 0, 0, 0.20), int(roundf(24.0 * s)))
+			_style_quest_card_panel(chest_card, Color(0.10, 0.14, 0.26, 0.80), Color("#64748B"), s)
 		elif chest_ready:
 			chest_btn.text = tr("QUEST_CHEST_CLAIM")
 			chest_btn.disabled = false
-			UiTheme.style_glossy_cta(chest_btn, Color("#D97706"), Color("#FEF08A"), Color(0.98, 0.72, 0.18, 0.50), 20)
-			UiTheme.style_inner_card(chest_card, Color(0.28, 0.15, 0.04, 0.94), Color("#FDE047"), 24)
+			UiTheme.style_glossy_cta(chest_btn, Color("#D97706"), Color("#FEF08A"), Color(0.98, 0.72, 0.18, 0.50), int(roundf(24.0 * s)))
+			_style_quest_card_panel(chest_card, Color(0.28, 0.15, 0.04, 0.94), Color("#FDE047"), s)
+			var tw_cp: Tween = chest_btn.create_tween().set_loops()
+			tw_cp.tween_property(chest_btn, "scale", Vector2(1.05, 1.05), 0.55).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+			tw_cp.tween_property(chest_btn, "scale", Vector2.ONE, 0.55).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+			chest_pulse_holder["tw"] = tw_cp
 		else:
 			chest_btn.text = "%d / %d" % [done_cnt, quests.size()]
 			chest_btn.disabled = true
-			UiTheme.style_glossy_cta(chest_btn, Color("#334155"), Color("#64748B"), Color(0, 0, 0, 0.20), 20)
-			UiTheme.style_inner_card(chest_card, Color(0.16, 0.11, 0.08, 0.88), Color("#F59E0B"), 24)
+			UiTheme.style_glossy_cta(chest_btn, Color("#334155"), Color("#64748B"), Color(0, 0, 0, 0.20), int(roundf(24.0 * s)))
+			_style_quest_card_panel(chest_card, Color(0.16, 0.11, 0.08, 0.88), Color("#F59E0B"), s)
 
 	chest_btn.pressed.connect(func() -> void:
+		if popup.is_scroll_dragging():
+			return
 		var loot: Dictionary = SaveManager.claim_daily_chest()
 		if not loot.is_empty():
 			EventBus.sfx_requested.emit("win", 1.0)
@@ -922,10 +974,10 @@ func _open_daily_quests_popup() -> void:
 	refresh_chest_row.call()
 
 	var close_btn := Button.new()
-	close_btn.custom_minimum_size = Vector2(0.0, 84.0)
-	close_btn.add_theme_font_size_override("font_size", 30)
+	close_btn.custom_minimum_size = Vector2(0.0, 104.0 * s)
+	close_btn.add_theme_font_size_override("font_size", int(roundf(38.0 * s)))
 	close_btn.text = tr("UI_CLOSE")
-	UiTheme.style_glossy_cta(close_btn, Color("#0284C7"), Color("#7DD3FC"), Color(0.14, 0.64, 0.96, 0.42), 24)
+	UiTheme.style_glossy_cta(close_btn, Color("#0284C7"), Color("#7DD3FC"), Color(0.14, 0.64, 0.96, 0.42), int(roundf(28.0 * s)))
 	UiTheme.attach_press_bounce(close_btn)
 	close_btn.pressed.connect(func() -> void:
 		EventBus.sfx_requested.emit("ui_click", 1.0)
