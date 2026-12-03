@@ -35,6 +35,10 @@ var _confetti: Array[Dictionary] = []
 var _fireworks: Array[Dictionary] = []
 var _star_nodes: Array[TextureRect] = []
 var _star_sparkles: Array[TextureRect] = []
+var _cta_buttons: Array[Button] = []
+var _primary_next_btn: Button = null
+var _star_stage: Control = null
+var _btn_row: HBoxContainer = null
 var _anim_time: float = 0.0
 var _is_closing: bool = false
 
@@ -43,28 +47,30 @@ class SquircleActionButton extends Button:
 	var glyph_type: String = "next"
 	var _icon_layer: Control
 
-	func setup_squircle(p_glyph: String, bg_col: Color, border_col: Color, glow_col: Color) -> void:
+	func setup_squircle(p_glyph: String, bg_col: Color, border_col: Color, glow_col: Color, side_px: float = 152.0) -> void:
 		glyph_type = p_glyph
 		text = ""
-		custom_minimum_size = Vector2(116.0, 116.0)
+		custom_minimum_size = Vector2(side_px, side_px)
+		pivot_offset = Vector2(side_px * 0.5, side_px * 0.5)
 		size_flags_vertical = Control.SIZE_SHRINK_CENTER
 
+		var rad: int = int(roundf(side_px * 0.24))
 		var mk := func(c_bg: Color, c_bd: Color, bot_w: int) -> StyleBoxFlat:
 			var sb := StyleBoxFlat.new()
 			sb.bg_color = c_bg
 			sb.border_color = c_bd
-			sb.set_border_width_all(3)
-			sb.border_width_top = 4
+			sb.set_border_width_all(4)
+			sb.border_width_top = 5
 			sb.border_width_bottom = bot_w
-			sb.set_corner_radius_all(26)
+			sb.set_corner_radius_all(rad)
 			sb.shadow_color = glow_col
-			sb.shadow_size = 14
-			sb.shadow_offset = Vector2(0, 6)
+			sb.shadow_size = 16
+			sb.shadow_offset = Vector2(0, 7)
 			return sb
-		add_theme_stylebox_override("normal", mk.call(bg_col, border_col, 9))
-		add_theme_stylebox_override("hover", mk.call(bg_col.lightened(0.12), border_col.lightened(0.14), 9))
-		add_theme_stylebox_override("pressed", mk.call(bg_col.darkened(0.14), border_col, 4))
-		add_theme_stylebox_override("disabled", mk.call(Color("#334155"), Color("#64748B"), 5))
+		add_theme_stylebox_override("normal", mk.call(bg_col, border_col, 11))
+		add_theme_stylebox_override("hover", mk.call(bg_col.lightened(0.12), border_col.lightened(0.14), 11))
+		add_theme_stylebox_override("pressed", mk.call(bg_col.darkened(0.14), border_col, 5))
+		add_theme_stylebox_override("disabled", mk.call(Color("#334155"), Color("#64748B"), 6))
 		add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 
 		_icon_layer = Control.new()
@@ -76,61 +82,58 @@ class SquircleActionButton extends Button:
 
 	func _draw_glyph() -> void:
 		var sz: Vector2 = _icon_layer.size
-		var c: Vector2 = sz * 0.5 + Vector2(0.0, -2.0)
+		var k: float = maxf(0.6, minf(sz.x, sz.y) / 116.0)
+		var c: Vector2 = sz * 0.5 + Vector2(0.0, -2.0 * k)
 		# Glossy upper highlight bar matching 3D cartoon squircle
-		_icon_layer.draw_rect(Rect2(Vector2(18.0, 8.0), Vector2(sz.x - 36.0, 9.0)), Color(1.0, 1.0, 1.0, 0.30), true)
+		_icon_layer.draw_rect(Rect2(Vector2(20.0 * k, 9.0 * k), Vector2(maxf(12.0, sz.x - 40.0 * k), 10.0 * k)), Color(1.0, 1.0, 1.0, 0.30), true)
 
 		var col := Color(1.0, 1.0, 1.0, 0.45) if disabled else Color("#FFFFFF")
 		match glyph_type:
 			"home":
-				# Crisp rounded house outline
 				var roof := PackedVector2Array([
-					c + Vector2(-24.0, -1.0),
-					c + Vector2(0.0, -23.0),
-					c + Vector2(24.0, -1.0),
+					c + Vector2(-24.0, -1.0) * k,
+					c + Vector2(0.0, -23.0) * k,
+					c + Vector2(24.0, -1.0) * k,
 				])
-				_icon_layer.draw_polyline(roof, col, 6.5, true)
+				_icon_layer.draw_polyline(roof, col, 6.8 * k, true)
 				var walls := PackedVector2Array([
-					c + Vector2(-17.0, -3.0),
-					c + Vector2(-17.0, 20.0),
-					c + Vector2(17.0, 20.0),
-					c + Vector2(17.0, -3.0),
+					c + Vector2(-17.0, -3.0) * k,
+					c + Vector2(-17.0, 20.0) * k,
+					c + Vector2(17.0, 20.0) * k,
+					c + Vector2(17.0, -3.0) * k,
 				])
-				_icon_layer.draw_polyline(walls, col, 6.5, true)
-				_icon_layer.draw_rect(Rect2(c + Vector2(-6.0, 4.0), Vector2(12.0, 16.0)), col, true)
+				_icon_layer.draw_polyline(walls, col, 6.8 * k, true)
+				_icon_layer.draw_rect(Rect2(c + Vector2(-6.0, 4.0) * k, Vector2(12.0, 16.0) * k), col, true)
 			"grid":
-				# 2x2 crisp white rounded squares (level map)
-				var s: float = 16.0
-				var gap: float = 8.0
+				var sq: float = 16.0 * k
+				var gap: float = 8.0 * k
 				for gx: int in range(2):
 					for gy: int in range(2):
-						var ox: float = (-s - gap * 0.5) if gx == 0 else (gap * 0.5)
-						var oy: float = (-s - gap * 0.5) if gy == 0 else (gap * 0.5)
-						_icon_layer.draw_rect(Rect2(c + Vector2(ox, oy), Vector2(s, s)), col, true)
+						var ox: float = (-sq - gap * 0.5) if gx == 0 else (gap * 0.5)
+						var oy: float = (-sq - gap * 0.5) if gy == 0 else (gap * 0.5)
+						_icon_layer.draw_rect(Rect2(c + Vector2(ox, oy), Vector2(sq, sq)), col, true)
 			"replay":
-				# Circular clockwise arrow replay glyph (symmetrical arrowhead at 12 o'clock)
-				var r: float = 19.0
+				var r: float = 19.5 * k
 				var start_a: float = -PI * 0.08
 				var end_a: float = PI * 1.52
-				_icon_layer.draw_arc(c, r, start_a, end_a, 28, col, 6.5, true)
+				_icon_layer.draw_arc(c, r, start_a, end_a, 32, col, 6.8 * k, true)
 				var tip: Vector2 = c + Vector2(cos(end_a), sin(end_a)) * r
 				var fwd := Vector2(-sin(end_a), cos(end_a))
 				var out := Vector2(cos(end_a), sin(end_a))
 				var head := PackedVector2Array([
-					tip + fwd * 12.0,
-					tip - fwd * 4.0 + out * 10.0,
-					tip - fwd * 4.0 - out * 10.0,
+					tip + fwd * (12.5 * k),
+					tip - fwd * (4.0 * k) + out * (10.5 * k),
+					tip - fwd * (4.0 * k) - out * (10.5 * k),
 				])
 				_icon_layer.draw_colored_polygon(head, col)
 			"next":
-				# Play triangle + vertical skip bar (▶|)
 				var tri := PackedVector2Array([
-					c + Vector2(-18.0, -18.0),
-					c + Vector2(10.0, 0.0),
-					c + Vector2(-18.0, 18.0),
+					c + Vector2(-18.0, -19.0) * k,
+					c + Vector2(11.0, 0.0) * k,
+					c + Vector2(-18.0, 19.0) * k,
 				])
 				_icon_layer.draw_colored_polygon(tri, col)
-				_icon_layer.draw_rect(Rect2(c + Vector2(13.0, -18.0), Vector2(7.0, 36.0)), col, true)
+				_icon_layer.draw_rect(Rect2(c + Vector2(14.0, -19.0) * k, Vector2(7.5, 38.0) * k), col, true)
 
 ## Internal dual-layer cartoon text (supports straight or rainbow-curved arch)
 class CartoonHeadline extends Control:
@@ -178,7 +181,7 @@ class CartoonHeadline extends Control:
 		var sz: Vector2 = size
 		var draw_size: int = font_size
 		var txt_w: float = _font.get_string_size(label_text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, draw_size).x
-		var max_w: float = maxf(120.0, sz.x - 36.0)
+		var max_w: float = maxf(120.0, sz.x * 0.92)
 		if sz.x > 40.0 and txt_w > max_w:
 			draw_size = maxi(32, int(floorf(float(draw_size) * (max_w / maxf(1.0, txt_w)))))
 			txt_w = _font.get_string_size(label_text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, draw_size).x
@@ -275,8 +278,24 @@ func build(cfg: Dictionary) -> void:
 	var on_ad: Callable = cfg.get("on_ad", Callable()) as Callable
 	var on_coin_continue: Callable = cfg.get("on_coin_continue", Callable()) as Callable
 
+	var vp_init: Vector2 = Vector2(1080.0, 1920.0)
+	if Engine.get_main_loop() is SceneTree:
+		var tree: SceneTree = Engine.get_main_loop() as SceneTree
+		if tree.root != null:
+			vp_init = tree.root.get_visible_rect().size
+	var layout := ViewportAdapter.compute(
+		vp_init,
+		DisplayServer.get_display_safe_area(),
+		DisplayServer.window_get_size(),
+		0
+	)
+	var s: float = layout.ui_scale
+	var avail_w_init: float = maxf(360.0, layout.viewport_size.x - 48.0)
+
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	_cta_buttons.clear()
+	_primary_next_btn = null
 
 	# 1. Deep midnight-indigo translucent backdrop (blocks touch bleed-through)
 	_bg_rect = ColorRect.new()
@@ -305,48 +324,48 @@ func build(cfg: Dictionary) -> void:
 
 	_content_vb = VBoxContainer.new()
 	_content_vb.alignment = BoxContainer.ALIGNMENT_CENTER
-	_content_vb.add_theme_constant_override("separation", 20)
+	_content_vb.add_theme_constant_override("separation", int(roundf(28.0 * s)))
 	_content_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	center.add_child(_content_vb)
 
-	# 4. Top "Level 025" cartoon label (matches Game Screen ArchedCartoonLabel style)
+	# 4. Top "Level 025" cartoon label (font_size = 58 * s)
 	var lv_lbl := CartoonHeadline.new()
-	lv_lbl.setup_text(level_title, 48, UiTheme.GAME_TEXT_FILL, UiTheme.GAME_TEXT_HIGHLIGHT, UiTheme.GAME_TEXT_OUTLINE, UiTheme.GAME_TEXT_EXTRUDE)
+	lv_lbl.setup_text(level_title, int(roundf(58.0 * s)), UiTheme.GAME_TEXT_FILL, UiTheme.GAME_TEXT_HIGHLIGHT, UiTheme.GAME_TEXT_OUTLINE, UiTheme.GAME_TEXT_EXTRUDE)
 	_content_vb.add_child(lv_lbl)
 
-	# 5. Hero 3 Golden Stars Arc (Victory) or dimmed stars (Defeat)
-	var star_stage := Control.new()
-	star_stage.custom_minimum_size = Vector2(560.0, 196.0)
-	star_stage.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	star_stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_content_vb.add_child(star_stage)
+	# 5. Hero 3 Golden Stars Arc (740x260 * s; side 172 * s, center 216 * s, glow 680x320 * s)
+	_star_stage = Control.new()
+	_star_stage.custom_minimum_size = Vector2(minf(740.0 * s, avail_w_init), 260.0 * s)
+	_star_stage.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_star_stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_content_vb.add_child(_star_stage)
 
 	var star_aura := TextureRect.new()
 	star_aura.texture = GLOW_TEX
 	star_aura.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	star_aura.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	star_aura.set_anchors_preset(Control.PRESET_CENTER)
-	star_aura.offset_left = -260.0
-	star_aura.offset_right = 260.0
-	star_aura.offset_top = -125.0
-	star_aura.offset_bottom = 125.0
-	star_aura.modulate = Color(1.0, 0.85, 0.30, 0.65) if _won else Color(0.38, 0.62, 0.96, 0.30)
+	star_aura.offset_left = -340.0 * s
+	star_aura.offset_right = 340.0 * s
+	star_aura.offset_top = -160.0 * s
+	star_aura.offset_bottom = 160.0 * s
+	star_aura.modulate = Color(1.0, 0.85, 0.30, 0.68) if _won else Color(0.38, 0.62, 0.96, 0.32)
 	star_aura.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	star_stage.add_child(star_aura)
+	_star_stage.add_child(star_aura)
 
 	var stars_row := HBoxContainer.new()
 	stars_row.set_anchors_preset(Control.PRESET_FULL_RECT)
 	stars_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	stars_row.add_theme_constant_override("separation", 18)
+	stars_row.add_theme_constant_override("separation", int(roundf(22.0 * s)))
 	stars_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	star_stage.add_child(stars_row)
+	_star_stage.add_child(stars_row)
 
 	_star_nodes.clear()
 	_star_sparkles.clear()
 	for s_i: int in range(3):
-		var sz: float = 172.0 if s_i == 1 else 132.0
+		var sz: float = (216.0 if s_i == 1 else 172.0) * s
 		var st_wrap := Control.new()
-		st_wrap.custom_minimum_size = Vector2(sz, 188.0)
+		st_wrap.custom_minimum_size = Vector2(sz, 248.0 * s)
 		st_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		stars_row.add_child(st_wrap)
 
@@ -355,7 +374,7 @@ func build(cfg: Dictionary) -> void:
 		st.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		st.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		st.size = Vector2(sz, sz)
-		st.position = Vector2(0.0, 0.0 if s_i == 1 else 42.0)
+		st.position = Vector2(0.0, 0.0 if s_i == 1 else (50.0 * s))
 		st.pivot_offset = Vector2(sz, sz) * 0.5
 		st.rotation = -0.14 if s_i == 0 else (0.14 if s_i == 2 else 0.0)
 		st.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -373,7 +392,7 @@ func build(cfg: Dictionary) -> void:
 			tip_sp.texture = SPARKLE_TEX
 			tip_sp.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			tip_sp.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			var sp_sz: float = 46.0 if s_i == 1 else 36.0
+			var sp_sz: float = (58.0 if s_i == 1 else 46.0) * s
 			tip_sp.size = Vector2(sp_sz, sp_sz)
 			tip_sp.pivot_offset = Vector2(sp_sz, sp_sz) * 0.5
 			tip_sp.position = st.position + Vector2(sz * 0.66, sz * 0.06)
@@ -383,40 +402,63 @@ func build(cfg: Dictionary) -> void:
 		else:
 			st.modulate = Color(0.18, 0.22, 0.34, 0.48)
 
-	# 6. Giant Curved Hero Headline (2x size, rainbow arch matching Game Screen style)
+	# 6. Curved Rainbow Hero Headline (font_size = 98 * s, auto-clamped to avail_w * 0.92)
 	var head := CartoonHeadline.new()
 	if _won:
-		head.setup_text(headline_txt, 152, UiTheme.GAME_TEXT_FILL, UiTheme.GAME_TEXT_HIGHLIGHT, UiTheme.GAME_TEXT_OUTLINE, UiTheme.GAME_TEXT_EXTRUDE, true, 1450.0)
+		head.setup_text(headline_txt, int(roundf(98.0 * s)), UiTheme.GAME_TEXT_FILL, UiTheme.GAME_TEXT_HIGHLIGHT, UiTheme.GAME_TEXT_OUTLINE, UiTheme.GAME_TEXT_EXTRUDE, true, 1450.0 * s)
 	else:
-		head.setup_text(headline_txt, 128, Color("#FF9E7D"), Color("#FFD6C2"), UiTheme.GAME_TEXT_OUTLINE, UiTheme.GAME_TEXT_EXTRUDE, true, 1450.0)
+		head.setup_text(headline_txt, int(roundf(98.0 * s)), Color("#FF9E7D"), Color("#FFD6C2"), UiTheme.GAME_TEXT_OUTLINE, UiTheme.GAME_TEXT_EXTRUDE, true, 1450.0 * s)
 	_content_vb.add_child(head)
 
-	# 7. Compact frameless Score + Coin readout pill (keeps screen ultra-clean)
+	# 7. Sleek Frosted Dark-Blue / Gold Score & Reward Pill (min_height = 96 * s, corner_radius = 48)
 	var coin_val_lbl: Label = null
 	if _won:
+		var pill_wrap := CenterContainer.new()
+		pill_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_content_vb.add_child(pill_wrap)
+
+		var reward_pill := PanelContainer.new()
+		reward_pill.custom_minimum_size = Vector2(0.0, 96.0 * s)
+		reward_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var sb_pill := StyleBoxFlat.new()
+		sb_pill.bg_color = Color(0.06, 0.14, 0.32, 0.88)
+		sb_pill.border_color = Color("#FDE047")
+		sb_pill.set_border_width_all(3)
+		sb_pill.border_width_bottom = 7
+		sb_pill.set_corner_radius_all(int(roundf(48.0 * s)))
+		sb_pill.content_margin_left = int(roundf(38.0 * s))
+		sb_pill.content_margin_right = int(roundf(38.0 * s))
+		sb_pill.content_margin_top = int(roundf(14.0 * s))
+		sb_pill.content_margin_bottom = int(roundf(16.0 * s))
+		sb_pill.shadow_color = Color(0.0, 0.0, 0.0, 0.40)
+		sb_pill.shadow_size = 14
+		sb_pill.shadow_offset = Vector2(0, 6)
+		reward_pill.add_theme_stylebox_override("panel", sb_pill)
+		pill_wrap.add_child(reward_pill)
+
 		var stat_row := HBoxContainer.new()
 		stat_row.alignment = BoxContainer.ALIGNMENT_CENTER
-		stat_row.add_theme_constant_override("separation", 24)
+		stat_row.add_theme_constant_override("separation", int(roundf(26.0 * s)))
 		stat_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_content_vb.add_child(stat_row)
+		reward_pill.add_child(stat_row)
 
 		var sc_lbl := Label.new()
 		sc_lbl.text = "%d" % score_val
-		sc_lbl.add_theme_font_size_override("font_size", 34)
+		sc_lbl.add_theme_font_size_override("font_size", int(roundf(44.0 * s)))
 		sc_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		UiTheme.style_game_text(sc_lbl, Color("#FFFBEB"), UiTheme.GAME_TEXT_OUTLINE, 7, UiTheme.GAME_TEXT_EXTRUDE, Vector2i(0, 3))
+		UiTheme.style_game_text(sc_lbl, Color("#FFFBEB"), UiTheme.GAME_TEXT_OUTLINE, 8, UiTheme.GAME_TEXT_EXTRUDE, Vector2i(0, 3))
 		stat_row.add_child(sc_lbl)
 
 		var sep_dot := Label.new()
 		sep_dot.text = "•"
-		sep_dot.add_theme_font_size_override("font_size", 28)
+		sep_dot.add_theme_font_size_override("font_size", int(roundf(34.0 * s)))
 		sep_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		UiTheme.style_game_text(sep_dot, UiTheme.GAME_TEXT_FILL, UiTheme.GAME_TEXT_OUTLINE, 5, UiTheme.GAME_TEXT_EXTRUDE, Vector2i(0, 2))
+		UiTheme.style_game_text(sep_dot, UiTheme.GAME_TEXT_FILL, UiTheme.GAME_TEXT_OUTLINE, 6, UiTheme.GAME_TEXT_EXTRUDE, Vector2i(0, 2))
 		stat_row.add_child(sep_dot)
 
 		var coin_grp := HBoxContainer.new()
 		coin_grp.alignment = BoxContainer.ALIGNMENT_CENTER
-		coin_grp.add_theme_constant_override("separation", 8)
+		coin_grp.add_theme_constant_override("separation", int(roundf(10.0 * s)))
 		coin_grp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		stat_row.add_child(coin_grp)
 
@@ -424,21 +466,21 @@ func build(cfg: Dictionary) -> void:
 		coin_ic.texture = COIN_TEX
 		coin_ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		coin_ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		coin_ic.custom_minimum_size = Vector2(38.0, 38.0)
+		coin_ic.custom_minimum_size = Vector2(54.0 * s, 54.0 * s)
 		coin_ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		coin_grp.add_child(coin_ic)
 
 		coin_val_lbl = Label.new()
 		coin_val_lbl.text = "+%d" % reward_coins
-		coin_val_lbl.add_theme_font_size_override("font_size", 34)
+		coin_val_lbl.add_theme_font_size_override("font_size", int(roundf(44.0 * s)))
 		coin_val_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		UiTheme.style_game_text(coin_val_lbl, UiTheme.GAME_TEXT_FILL, UiTheme.GAME_TEXT_OUTLINE, 7, UiTheme.GAME_TEXT_EXTRUDE, Vector2i(0, 3))
+		UiTheme.style_game_text(coin_val_lbl, UiTheme.GAME_TEXT_FILL, UiTheme.GAME_TEXT_OUTLINE, 8, UiTheme.GAME_TEXT_EXTRUDE, Vector2i(0, 3))
 		coin_grp.add_child(coin_val_lbl)
 
 		if chest_icon != null and not chest_text.is_empty():
 			var ch_row := HBoxContainer.new()
 			ch_row.alignment = BoxContainer.ALIGNMENT_CENTER
-			ch_row.add_theme_constant_override("separation", 10)
+			ch_row.add_theme_constant_override("separation", int(roundf(12.0 * s)))
 			ch_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			_content_vb.add_child(ch_row)
 
@@ -446,7 +488,7 @@ func build(cfg: Dictionary) -> void:
 			ch_ic.texture = CHEST_TEX
 			ch_ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			ch_ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			ch_ic.custom_minimum_size = Vector2(40.0, 40.0)
+			ch_ic.custom_minimum_size = Vector2(48.0 * s, 48.0 * s)
 			ch_ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			ch_row.add_child(ch_ic)
 
@@ -454,13 +496,13 @@ func build(cfg: Dictionary) -> void:
 			rw_ic.texture = chest_icon
 			rw_ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			rw_ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			rw_ic.custom_minimum_size = Vector2(36.0, 36.0)
+			rw_ic.custom_minimum_size = Vector2(44.0 * s, 44.0 * s)
 			rw_ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			ch_row.add_child(rw_ic)
 
 			var ch_lbl := Label.new()
 			ch_lbl.text = "%s +1" % chest_text
-			ch_lbl.add_theme_font_size_override("font_size", 24)
+			ch_lbl.add_theme_font_size_override("font_size", int(roundf(30.0 * s)))
 			ch_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			UiTheme.style_game_text(ch_lbl, UiTheme.GAME_TEXT_FILL, UiTheme.GAME_TEXT_OUTLINE, 6, UiTheme.GAME_TEXT_EXTRUDE, Vector2i(0, 2))
 			ch_row.add_child(ch_lbl)
@@ -470,76 +512,85 @@ func build(cfg: Dictionary) -> void:
 		sub_lbl.text = sub_info
 		sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		sub_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		sub_lbl.add_theme_font_size_override("font_size", 24)
+		sub_lbl.add_theme_font_size_override("font_size", int(roundf(32.0 * s)))
 		sub_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		UiTheme.style_game_text(sub_lbl, Color("#FFFBEB"), UiTheme.GAME_TEXT_OUTLINE, 6, UiTheme.GAME_TEXT_EXTRUDE, Vector2i(0, 2))
+		UiTheme.style_game_text(sub_lbl, Color("#FFFBEB"), UiTheme.GAME_TEXT_OUTLINE, 7, UiTheme.GAME_TEXT_EXTRUDE, Vector2i(0, 3))
 		_content_vb.add_child(sub_lbl)
 
-	# 8. Signature Row of 4 Glossy Squircle Icon Buttons (Home, Levels Grid, Replay, Next)
-	var btn_row := HBoxContainer.new()
-	btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	btn_row.add_theme_constant_override("separation", 22)
-	btn_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_content_vb.add_child(btn_row)
+	# 8. Signature Row of Glossy Squircle Icon Buttons (152x152 * s, Next prominent at 168x168 * s)
+	_btn_row = HBoxContainer.new()
+	_btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_btn_row.add_theme_constant_override("separation", int(roundf(26.0 * s)))
+	_btn_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_content_vb.add_child(_btn_row)
+
+	var sq_side: float = 152.0 * s
+	var sq_next_side: float = 168.0 * s
 
 	var btn_home := SquircleActionButton.new()
-	btn_home.setup_squircle("home", Color("#7C3AED"), Color("#DDD6FE"), Color(0.55, 0.30, 0.96, 0.45))
+	btn_home.setup_squircle("home", Color("#7C3AED"), Color("#DDD6FE"), Color(0.55, 0.30, 0.96, 0.45), sq_side)
 	btn_home.pressed.connect(func() -> void:
 		EventBus.sfx_requested.emit("ui_click", 1.0)
 		if on_home.is_valid():
 			on_home.call()
 	)
-	btn_row.add_child(btn_home)
+	_btn_row.add_child(btn_home)
 
 	var btn_grid := SquircleActionButton.new()
-	btn_grid.setup_squircle("grid", Color("#0EA5E9"), Color("#BAE6FD"), Color(0.14, 0.68, 0.98, 0.45))
+	btn_grid.setup_squircle("grid", Color("#0EA5E9"), Color("#BAE6FD"), Color(0.14, 0.68, 0.98, 0.45), sq_side)
 	btn_grid.pressed.connect(func() -> void:
 		EventBus.sfx_requested.emit("ui_click", 1.0)
 		if on_map.is_valid():
 			on_map.call()
 	)
-	btn_row.add_child(btn_grid)
+	_btn_row.add_child(btn_grid)
 
 	var btn_replay := SquircleActionButton.new()
-	btn_replay.setup_squircle("replay", Color("#EC4899"), Color("#FBCFE8"), Color(0.94, 0.28, 0.62, 0.45))
+	btn_replay.setup_squircle("replay", Color("#EC4899"), Color("#FBCFE8"), Color(0.94, 0.28, 0.62, 0.45), sq_side)
 	btn_replay.pressed.connect(func() -> void:
 		EventBus.sfx_requested.emit("ui_click", 1.0)
 		if on_replay.is_valid():
 			on_replay.call()
 	)
-	btn_row.add_child(btn_replay)
+	_btn_row.add_child(btn_replay)
 
 	if _won:
 		var btn_next := SquircleActionButton.new()
-		btn_next.setup_squircle("next", Color("#F59E0B"), Color("#FEF08A"), Color(0.98, 0.68, 0.14, 0.50))
+		btn_next.setup_squircle("next", Color("#F59E0B"), Color("#FEF08A"), Color(0.98, 0.68, 0.14, 0.55), sq_next_side)
 		btn_next.pressed.connect(func() -> void:
 			EventBus.sfx_requested.emit("ui_click", 1.0)
 			if on_next.is_valid():
 				on_next.call()
 		)
-		btn_row.add_child(btn_next)
+		_btn_row.add_child(btn_next)
+		_primary_next_btn = btn_next
 
-	# 9. Coin Continue Sink (Defeat) + Sleek Rewarded Ad Pill right beneath the squircle buttons
+	# 9. Coin Continue Sink (Defeat) + Rewarded Ad Pill (minf(760 * s, avail_w * 0.90) x 112 * s, font 36 * s, icon 50 * s)
+	var cta_w: float = minf(760.0 * s, avail_w_init * 0.90)
+	var cta_h: float = 112.0 * s
+	var cta_rad: int = int(roundf(52.0 * s))
+
 	if not _won and not coin_continue_text.is_empty() and on_coin_continue.is_valid():
 		var coin_cont_wrap := CenterContainer.new()
 		coin_cont_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_content_vb.add_child(coin_cont_wrap)
 
 		var btn_coin_cont := Button.new()
-		btn_coin_cont.custom_minimum_size = Vector2(530.0, 82.0)
-		btn_coin_cont.add_theme_font_size_override("font_size", 26)
-		btn_coin_cont.add_theme_constant_override("icon_max_width", 38)
+		btn_coin_cont.custom_minimum_size = Vector2(cta_w, cta_h)
+		btn_coin_cont.add_theme_font_size_override("font_size", int(roundf(36.0 * s)))
+		btn_coin_cont.add_theme_constant_override("icon_max_width", int(roundf(50.0 * s)))
 		btn_coin_cont.text = coin_continue_text
 		btn_coin_cont.icon = COIN_TEX
 		btn_coin_cont.expand_icon = true
 		btn_coin_cont.disabled = not coin_continue_enabled
-		UiTheme.style_glossy_cta(btn_coin_cont, Color("#D97706"), Color("#FDE047"), Color(0.96, 0.68, 0.16, 0.44), 40)
+		UiTheme.style_glossy_cta(btn_coin_cont, Color("#D97706"), Color("#FDE047"), Color(0.96, 0.68, 0.16, 0.44), cta_rad)
 		UiTheme.attach_press_bounce(btn_coin_cont)
 		btn_coin_cont.pressed.connect(func() -> void:
 			EventBus.sfx_requested.emit("ui_click", 1.0)
 			on_coin_continue.call()
 		)
 		coin_cont_wrap.add_child(btn_coin_cont)
+		_cta_buttons.append(btn_coin_cont)
 
 	if not ad_text.is_empty() and on_ad.is_valid():
 		var ad_wrap := CenterContainer.new()
@@ -547,22 +598,23 @@ func build(cfg: Dictionary) -> void:
 		_content_vb.add_child(ad_wrap)
 
 		var btn_ad := Button.new()
-		btn_ad.custom_minimum_size = Vector2(530.0, 82.0)
-		btn_ad.add_theme_font_size_override("font_size", 26)
-		btn_ad.add_theme_constant_override("icon_max_width", 38)
+		btn_ad.custom_minimum_size = Vector2(cta_w, cta_h)
+		btn_ad.add_theme_font_size_override("font_size", int(roundf(36.0 * s)))
+		btn_ad.add_theme_constant_override("icon_max_width", int(roundf(50.0 * s)))
 		btn_ad.text = ad_text
 		if _won:
 			btn_ad.icon = COIN_TEX
 			btn_ad.expand_icon = true
-			UiTheme.style_glossy_cta(btn_ad, Color("#D97706"), Color("#FDE047"), Color(0.96, 0.68, 0.16, 0.42), 40)
+			UiTheme.style_glossy_cta(btn_ad, Color("#D97706"), Color("#FDE047"), Color(0.96, 0.68, 0.16, 0.42), cta_rad)
 		else:
-			UiTheme.style_glossy_cta(btn_ad, Color("#DB2777"), Color("#FBCFE8"), Color(0.94, 0.28, 0.62, 0.48), 40)
+			UiTheme.style_glossy_cta(btn_ad, Color("#DB2777"), Color("#FBCFE8"), Color(0.94, 0.28, 0.62, 0.48), cta_rad)
 		UiTheme.attach_press_bounce(btn_ad)
 		btn_ad.pressed.connect(func() -> void:
 			EventBus.sfx_requested.emit("ui_click", 1.0)
 			on_ad.call(btn_ad, coin_val_lbl, ad_claimed_text)
 		)
 		ad_wrap.add_child(btn_ad)
+		_cta_buttons.append(btn_ad)
 
 func _init_particles() -> void:
 	_confetti.clear()
@@ -602,6 +654,7 @@ func _apply_safe_layout() -> void:
 		DisplayServer.window_get_size(),
 		0
 	)
+	var s: float = layout.ui_scale
 	var m_top: int = int(ceilf(layout.safe_top + 24.0))
 	var m_bot: int = int(ceilf(layout.safe_bottom + 28.0))
 	var m_left: int = int(ceilf(maxf(24.0, layout.safe_left + 16.0)))
@@ -612,7 +665,22 @@ func _apply_safe_layout() -> void:
 	_safe_margin.add_theme_constant_override("margin_right", m_right)
 
 	var avail_w: float = maxf(360.0, layout.viewport_size.x - float(m_left + m_right))
-	_content_vb.custom_minimum_size = Vector2(minf(1020.0, avail_w), 0.0)
+	var avail_h: float = maxf(640.0, layout.viewport_size.y - float(m_top + m_bot))
+	_content_vb.custom_minimum_size = Vector2(minf(1040.0 * s, avail_w), 0.0)
+
+	# Adapt vertical spacing dynamically (26-36px) across 16:9, 20:9, 21:9, foldables, and tablets
+	var sep_t: float = clampf((avail_h - 1720.0) / 560.0, 0.0, 1.0)
+	var vb_sep: float = lerpf(26.0, 36.0, sep_t) * s
+	_content_vb.add_theme_constant_override("separation", int(roundf(vb_sep)))
+
+	if _star_stage != null:
+		_star_stage.custom_minimum_size = Vector2(minf(740.0 * s, avail_w), 260.0 * s)
+
+	var cta_w: float = minf(760.0 * s, avail_w * 0.90)
+	var cta_h: float = 112.0 * s
+	for btn_cta: Button in _cta_buttons:
+		if is_instance_valid(btn_cta):
+			btn_cta.custom_minimum_size = Vector2(cta_w, cta_h)
 
 func _play_enter_animation() -> void:
 	var tw_bg: Tween = _bg_rect.create_tween()
@@ -649,6 +717,10 @@ func _process(delta: float) -> void:
 		var tw: float = 0.55 + 0.45 * sin(_anim_time * 4.2 + float(i) * 1.4)
 		sp.scale = Vector2(tw, tw)
 		sp.rotation = _anim_time * 0.9 + float(i)
+	if _primary_next_btn != null and is_instance_valid(_primary_next_btn) and not _primary_next_btn.is_pressed():
+		var pulse_n: float = 1.0 + 0.035 * sin(_anim_time * 3.8)
+		_primary_next_btn.pivot_offset = _primary_next_btn.size * 0.5
+		_primary_next_btn.scale = Vector2(pulse_n, pulse_n)
 	if _fx_canvas != null:
 		_fx_canvas.queue_redraw()
 
