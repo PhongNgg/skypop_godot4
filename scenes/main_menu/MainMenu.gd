@@ -228,6 +228,14 @@ func _apply_adaptive_layout() -> void:
 	foliage_left.offset_top = -376.0
 	foliage_right.offset_bottom = 24.0
 	foliage_right.offset_top = -376.0
+	call_deferred("_clamp_scroll_bounds")
+
+func _clamp_scroll_bounds() -> void:
+	if scroll == null or stage_map == null:
+		return
+	var max_s: float = _get_max_scroll()
+	_scroll_y_float = clampf(float(scroll.scroll_vertical), 0.0, max_s)
+	scroll.scroll_vertical = int(roundf(_scroll_y_float))
 
 func _scroll_to_current_level() -> void:
 	await get_tree().process_frame

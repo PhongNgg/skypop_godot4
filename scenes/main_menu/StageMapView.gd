@@ -17,6 +17,9 @@ const PEDESTAL_LOCKED: Texture2D = preload("res://assets/sprites/pedestal_locked
 
 var _map_height: float = 2800.0
 var _max_visible_level: int = 15
+var _playable_start_d: float = 0.0
+var _playable_end_d: float = 0.0
+var _last_center_x: float = -1.0
 var _curve: Curve2D = Curve2D.new()
 var _level_positions: Array[Vector2] = []
 var _chest_nodes: Array[Dictionary] = []
@@ -29,36 +32,70 @@ var _sparkles: Array[Dictionary] = []
 var _cloud_puffs: Array[Dictionary] = []
 var _time: float = 0.0
 
+func _get_map_center_x() -> float:
+	var eff_w: float = maxf(1080.0, size.x if size.x > 100.0 else get_viewport_rect().size.x)
+	return eff_w * 0.5
+
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_PASS
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	resized.connect(_on_resized)
+	_rebuild_stage_map()
+
+func _on_resized() -> void:
+	var cx: float = _get_map_center_x()
+	if absf(cx - _last_center_x) > 2.0:
+		_rebuild_stage_map()
+
+func _rebuild_stage_map() -> void:
+	for ch: Node in get_children():
+		ch.queue_free()
+	_current_aura = null
 	var unlocked: int = int(SaveManager.data.get("unlocked_level", 1))
 	_max_visible_level = maxi(16, unlocked + 8)
 	_map_height = maxf(2800.0, float(_max_visible_level) * 230.0)
-	custom_minimum_size = Vector2(1080.0, _map_height)
+	var eff_w: float = maxf(1080.0, size.x if size.x > 100.0 else get_viewport_rect().size.x)
+	custom_minimum_size = Vector2(eff_w, _map_height)
+	_last_center_x = eff_w * 0.5
 	_build_winding_curve()
 	_build_decorations()
 	_populate_nodes(unlocked)
+	queue_redraw()
 
 func _build_winding_curve() -> void:
 	_curve.clear_points()
 	var segs: int = maxi(7, _max_visible_level / 2)
+	var bottom_edge_y: float = _map_height + 140.0
 	var bottom_y: float = _map_height - 340.0
-	var top_y: float = 260.0
-	var x_shift: float = maxf(0.0, (get_viewport_rect().size.x - 1080.0) * 0.5)
+	var highest_node_y: float = maxf(220.0, GameManager.get_safe_top_inset() + 140.0)
+	var top_edge_y: float = -140.0
+	var center_x: float = _get_map_center_x()
+
+	# 1. Bottom scenic tail extending below _map_height + 100 so bottom scroll has zero cut-off
+	_curve.add_point(Vector2(center_x + 210.0, bottom_edge_y), Vector2.ZERO, Vector2(-35.0, -165.0))
+
+	# 2. Playable winding S-curve from bottom_y up to highest_node_y
+	var first_playable := Vector2(center_x + 100.0, bottom_y)
+	var last_playable := Vector2(center_x - 80.0, highest_node_y)
 	for i: int in range(segs + 1):
 		var ratio: float = float(i) / float(segs)
-		var y_pos: float = lerpf(bottom_y, top_y, ratio)
+		var y_pos: float = lerpf(bottom_y, highest_node_y, ratio)
 		var x_pos: float
 		if i == 0:
-			x_pos = 640.0 + x_shift
+			x_pos = first_playable.x
 		elif i == segs:
-			x_pos = 460.0 + x_shift
+			x_pos = last_playable.x
 		else:
-			x_pos = (270.0 if (i % 2 == 1) else 810.0) + x_shift
-		var in_v := Vector2(0.0, 155.0) if i > 0 else Vector2.ZERO
-		var out_v := Vector2(0.0, -155.0) if i < segs else Vector2.ZERO
+			x_pos = (center_x - 270.0) if (i % 2 == 1) else (center_x + 270.0)
+		var in_v := Vector2(0.0, 155.0)
+		var out_v := Vector2(0.0, -155.0)
 		_curve.add_point(Vector2(x_pos, y_pos), in_v, out_v)
+
+	# 3. Top scenic continuation tail extending seamlessly past y = 0 to top_edge_y = -140.0
+	_curve.add_point(Vector2(center_x + 135.0, top_edge_y), Vector2(0.0, 165.0), Vector2.ZERO)
+
+	_playable_start_d = _curve.get_closest_offset(first_playable)
+	_playable_end_d = _curve.get_closest_offset(last_playable)
 
 func _build_decorations() -> void:
 	_cliff_rocks.clear()
@@ -103,20 +140,21 @@ func _build_decorations() -> void:
 		})
 
 	# Soft misty cloud puffs weaving around the floating island
-	var cloud_count: int = int(_map_height / 360.0)
+	var map_w: float = _get_map_center_x() * 2.0
+	var cloud_count: int = int(_map_height / 340.0)
 	for i: int in range(cloud_count):
 		_cloud_puffs.append({
-			"x": rng.randf_range(40.0, 1040.0),
-			"y": rng.randf_range(160.0, _map_height - 200.0),
+			"x": rng.randf_range(40.0, map_w - 40.0),
+			"y": rng.randf_range(-40.0, _map_height + 40.0),
 			"scale": rng.randf_range(0.65, 1.35),
 			"speed": rng.randf_range(8.0, 22.0) * (1.0 if i % 2 == 0 else -1.0),
 			"alpha": rng.randf_range(0.18, 0.34),
 		})
 
 	# Ambient magical stardust sparkles
-	for i: int in range(36):
+	for i: int in range(38):
 		_sparkles.append({
-			"pos": Vector2(rng.randf_range(60.0, 1020.0), rng.randf_range(120.0, _map_height - 140.0)),
+			"pos": Vector2(rng.randf_range(60.0, map_w - 60.0), rng.randf_range(20.0, _map_height - 40.0)),
 			"phase": rng.randf_range(0.0, TAU),
 			"size": rng.randf_range(12.0, 26.0),
 			"warm": i % 2 == 0,
@@ -129,12 +167,13 @@ func _populate_nodes(unlocked: int) -> void:
 	_tree_sprites.clear()
 	_star_sprites.clear()
 
-	# Place lush 3D fantasy trees along outer bends of the island
+	# Place lush 3D fantasy trees along outer bends of the entire extended island
+	var map_w: float = _get_map_center_x() * 2.0
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7711
-	var tree_samples: int = maxi(8, _max_visible_level - 2)
+	var tree_samples: int = maxi(10, _max_visible_level)
 	for t_i: int in range(tree_samples):
-		var ratio: float = (float(t_i) + 0.42) / float(tree_samples)
+		var ratio: float = (float(t_i) + 0.35) / float(tree_samples)
 		var d: float = ratio * total_len
 		var pos: Vector2 = _curve.sample_baked(d)
 		var pos_next: Vector2 = _curve.sample_baked(minf(total_len, d + 12.0))
@@ -142,7 +181,7 @@ func _populate_nodes(unlocked: int) -> void:
 		var normal: Vector2 = Vector2(-tangent.y, tangent.x)
 		var side: float = -1.0 if (t_i % 2 == 0) else 1.0
 		var tree_pos: Vector2 = pos + normal * side * rng.randf_range(84.0, 114.0)
-		tree_pos.x = clampf(tree_pos.x, 86.0, 994.0)
+		tree_pos.x = clampf(tree_pos.x, 86.0, map_w - 86.0)
 		var sp := Sprite2D.new()
 		sp.texture = TREE_TEX
 		var sc: float = rng.randf_range(0.42, 0.62)
@@ -153,11 +192,13 @@ func _populate_nodes(unlocked: int) -> void:
 		add_child(sp)
 		_tree_sprites.append({"node": sp, "phase": rng.randf_range(0.0, TAU)})
 
-	# Level Pedestal Nodes + 3D Stars
+	# Level Pedestal Nodes + 3D Stars sampled strictly along the playable span [bottom_y -> highest_node_y]
 	var completed_pedestals: Array[Texture2D] = [PEDESTAL_PINK, PEDESTAL_PURPLE, PEDESTAL_BLUE]
+	var center_x: float = _get_map_center_x()
 	for lv: int in range(1, _max_visible_level + 1):
 		var ratio: float = float(lv - 1) / float(maxi(1, _max_visible_level - 1))
-		var pos: Vector2 = _curve.sample_baked(ratio * total_len)
+		var d_lv: float = lerpf(_playable_start_d, _playable_end_d, ratio)
+		var pos: Vector2 = _curve.sample_baked(d_lv)
 		_level_positions.append(pos)
 
 		# Current level pulsing golden aura beneath pedestal
@@ -239,8 +280,7 @@ func _populate_nodes(unlocked: int) -> void:
 
 		# Floating Treasure Chest Island floating cleanly in the open sky pocket opposite the bend
 		if lv == 5 or (lv >= 10 and lv % 5 == 0):
-			var map_mid_x: float = 540.0 + maxf(0.0, (get_viewport_rect().size.x - 1080.0) * 0.5)
-			var cx: float = (map_mid_x + 295.0) if pos.x < map_mid_x else (map_mid_x - 295.0)
+			var cx: float = (center_x + 295.0) if pos.x < center_x else (center_x - 295.0)
 			var cpos := Vector2(cx, pos.y - 38.0)
 
 			var aura := Sprite2D.new()
