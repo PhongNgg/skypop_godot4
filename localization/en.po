@@ -79,6 +79,36 @@ msgstr "Lightning Bolt (Owned: %d)"
 msgid "SHOP_AIM_DESC"
 msgstr "3-Bounce Aim (Owned: %d)"
 
+msgid "SHOP_NAME_AIM"
+msgstr "3-Bounce Aim"
+
+msgid "SHOP_SUB_AIM"
+msgstr "3-bounce trajectory all level"
+
+msgid "SHOP_NAME_BOMB"
+msgstr "Blast Bomb"
+
+msgid "SHOP_SUB_BOMB"
+msgstr "2-tile radius area blast"
+
+msgid "SHOP_NAME_FIRE"
+msgstr "Fireball"
+
+msgid "SHOP_SUB_FIRE"
+msgstr "Pierces entire flight path"
+
+msgid "SHOP_NAME_RAINBOW"
+msgstr "Rainbow Orb"
+
+msgid "SHOP_SUB_RAINBOW"
+msgstr "Clears every adjacent color"
+
+msgid "SHOP_NAME_LIGHTNING"
+msgstr "Lightning Bolt"
+
+msgid "SHOP_SUB_LIGHTNING"
+msgstr "Zaps entire horizontal row"
+
 msgid "SHOP_BUY"
 msgstr "Buy (%d)"
 

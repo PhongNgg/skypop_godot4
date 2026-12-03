@@ -985,25 +985,73 @@ func _open_daily_quests_popup() -> void:
 	)
 	footer.add_child(close_btn)
 
+func _get_shop_item_texts(item_id: String) -> Array[String]:
+	match item_id:
+		"aim_line":
+			return [tr("SHOP_NAME_AIM"), tr("SHOP_SUB_AIM")]
+		"bomb":
+			return [tr("SHOP_NAME_BOMB"), tr("SHOP_SUB_BOMB")]
+		"fire":
+			return [tr("SHOP_NAME_FIRE"), tr("SHOP_SUB_FIRE")]
+		"rainbow":
+			return [tr("SHOP_NAME_RAINBOW"), tr("SHOP_SUB_RAINBOW")]
+		"lightning":
+			return [tr("SHOP_NAME_LIGHTNING"), tr("SHOP_SUB_LIGHTNING")]
+	return [item_id.capitalize(), ""]
+
+func _spawn_shop_buy_feedback(host_card: Control, s: float) -> void:
+	var fb := Label.new()
+	fb.text = "+1"
+	fb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	fb.add_theme_font_size_override("font_size", int(roundf(40.0 * s)))
+	fb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UiTheme.style_game_text(fb, UiTheme.GAME_TEXT_FILL, UiTheme.GAME_TEXT_OUTLINE, 8, UiTheme.GAME_TEXT_EXTRUDE, Vector2i(0, 3))
+	fb.size = Vector2(120.0 * s, 54.0 * s)
+	fb.position = Vector2((host_card.size.x - 120.0 * s) * 0.5, host_card.size.y * 0.28)
+	fb.z_index = 10
+	host_card.add_child(fb)
+	var tw: Tween = fb.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(fb, "position:y", fb.position.y - 68.0 * s, 0.55).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(fb, "modulate:a", 0.0, 0.55).set_delay(0.12)
+	tw.chain().tween_callback(fb.queue_free)
+
 func _open_shop_popup() -> void:
 	if popup_host.get_child_count() > 0:
 		return
 	AdManager.hide_banner()
 
+	var layout := ViewportAdapter.compute(
+		get_viewport_rect().size,
+		DisplayServer.get_display_safe_area(),
+		DisplayServer.window_get_size(),
+		0
+	)
+	var s: float = layout.ui_scale
+
 	var popup := SkyPopupCard.new()
 	popup.setup("SHOP", tr("SHOP_TITLE"), SHOP_CHEST_TEX, true, true)
-	popup.set_preferred_body_height(560.0)
+	popup.set_preferred_body_height(1060.0)
 	popup.closed.connect(func() -> void: AdManager.show_banner())
 	popup_host.add_child(popup)
 
 	var body: VBoxContainer = popup.body_vbox
 	var footer: VBoxContainer = popup.footer_vbox
 
-	# Live Coin Balance Banner inside Shop
-	var bal_info: Dictionary = _make_coin_balance_strip(int(SaveManager.data.get("coins", 0)))
+	# Top Live Coin Balance Banner (height 96px * s, 58x58 coin icon, 46px cartoon balance)
+	var bal_info: Dictionary = _make_coin_balance_strip(int(SaveManager.data.get("coins", 0)), s, 96.0, 46.0)
 	var bal_panel: PanelContainer = bal_info["panel"] as PanelContainer
 	var bal_lbl: Label = bal_info["label"] as Label
 	body.add_child(bal_panel)
+
+	# 2-Column Tactile Storefront Grid (switches to 1-column only on ultra-narrow viewports < 700px)
+	var grid := GridContainer.new()
+	grid.columns = 1 if layout.viewport_size.x < 700.0 else 2
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", int(roundf(20.0 * s)))
+	grid.add_theme_constant_override("v_separation", int(roundf(20.0 * s)))
+	grid.mouse_filter = Control.MOUSE_FILTER_PASS
+	body.add_child(grid)
 
 	var buy_entries: Array[Dictionary] = []
 	var refresh_shop_state := func() -> void:
@@ -1013,49 +1061,75 @@ func _open_shop_popup() -> void:
 			var b: Button = entry["btn"] as Button
 			var cost: int = int(entry["cost"])
 			var owned_lbl: Label = entry["owned_lbl"] as Label
-			var desc_lbl: Label = entry["desc_lbl"] as Label
 			var cfg_ref: PowerUpConfig = entry["cfg"] as PowerUpConfig
 			var cnt: int = SaveManager.get_item_count(cfg_ref.id)
 			owned_lbl.text = "x%d" % cnt
-			desc_lbl.text = tr(cfg_ref.shop_desc_key) % cnt
-			b.disabled = cur_coins < cost
+			var affordable: bool = cur_coins >= cost
+			b.disabled = not affordable
+			if affordable:
+				UiTheme.style_glossy_cta(b, Color("#D97706"), Color("#FDE047"), Color(0.96, 0.68, 0.16, 0.45), int(roundf(24.0 * s)))
+			else:
+				UiTheme.style_glossy_cta(b, Color("#334155"), Color("#64748B"), Color(0.0, 0.0, 0.0, 0.22), int(roundf(24.0 * s)))
 
 	var catalog: Array[PowerUpConfig] = GameManager.get_shop_powerups()
 	for cfg: PowerUpConfig in catalog:
 		var card := PanelContainer.new()
-		card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		UiTheme.style_inner_card(card, Color(0.08, 0.16, 0.34, 0.92), cfg.border_color, 24)
-		body.add_child(card)
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.custom_minimum_size = Vector2(0.0, 330.0 * s)
+		card.mouse_filter = Control.MOUSE_FILTER_PASS
+		var sb_c := StyleBoxFlat.new()
+		sb_c.bg_color = Color(0.08, 0.16, 0.34, 0.94)
+		sb_c.border_color = cfg.border_color
+		sb_c.set_border_width_all(3)
+		sb_c.border_width_bottom = 8
+		sb_c.set_corner_radius_all(int(roundf(28.0 * s)))
+		var c_pad: int = int(roundf(18.0 * s))
+		sb_c.content_margin_left = c_pad
+		sb_c.content_margin_right = c_pad
+		sb_c.content_margin_top = int(roundf(16.0 * s))
+		sb_c.content_margin_bottom = c_pad
+		sb_c.shadow_color = Color(0.02, 0.08, 0.22, 0.36)
+		sb_c.shadow_size = 10
+		sb_c.shadow_offset = Vector2(0, 5)
+		card.add_theme_stylebox_override("panel", sb_c)
+		grid.add_child(card)
 
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 14)
-		row.alignment = BoxContainer.ALIGNMENT_CENTER
-		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		card.add_child(row)
+		var card_vb := VBoxContainer.new()
+		card_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+		card_vb.add_theme_constant_override("separation", int(roundf(10.0 * s)))
+		card_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.add_child(card_vb)
 
-		# Left glossy booster orb with owned count badge
-		var orb_wrap := Control.new()
-		orb_wrap.custom_minimum_size = Vector2(88.0, 88.0)
-		orb_wrap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		orb_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.add_child(orb_wrap)
+		# Hero stage with top-right Owned Pill Badge + Center 144x144 Glowing Orb
+		var hero_stage := Control.new()
+		hero_stage.custom_minimum_size = Vector2(0.0, 152.0 * s)
+		hero_stage.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hero_stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card_vb.add_child(hero_stage)
 
 		var orb := PanelContainer.new()
-		orb.set_anchors_preset(Control.PRESET_FULL_RECT)
+		var orb_sz: float = 144.0 * s
+		orb.set_anchors_preset(Control.PRESET_CENTER)
+		orb.custom_minimum_size = Vector2(orb_sz, orb_sz)
+		orb.offset_left = -orb_sz * 0.5
+		orb.offset_right = orb_sz * 0.5
+		orb.offset_top = -orb_sz * 0.5 + 4.0 * s
+		orb.offset_bottom = orb_sz * 0.5 + 4.0 * s
 		orb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var sb_orb := StyleBoxFlat.new()
 		sb_orb.bg_color = cfg.bg_color
 		sb_orb.border_color = cfg.border_color
-		sb_orb.set_border_width_all(3)
-		sb_orb.set_corner_radius_all(44)
-		sb_orb.content_margin_left = 12
-		sb_orb.content_margin_right = 12
-		sb_orb.content_margin_top = 12
-		sb_orb.content_margin_bottom = 12
-		sb_orb.shadow_color = Color(cfg.border_color.r, cfg.border_color.g, cfg.border_color.b, 0.40)
-		sb_orb.shadow_size = 10
+		sb_orb.set_border_width_all(4)
+		sb_orb.set_corner_radius_all(int(roundf(72.0 * s)))
+		var o_pad: int = int(roundf(20.0 * s))
+		sb_orb.content_margin_left = o_pad
+		sb_orb.content_margin_right = o_pad
+		sb_orb.content_margin_top = o_pad
+		sb_orb.content_margin_bottom = o_pad
+		sb_orb.shadow_color = Color(cfg.border_color.r, cfg.border_color.g, cfg.border_color.b, 0.48)
+		sb_orb.shadow_size = 16
 		orb.add_theme_stylebox_override("panel", sb_orb)
-		orb_wrap.add_child(orb)
+		hero_stage.add_child(orb)
 
 		var item_ic := TextureRect.new()
 		item_ic.texture = _get_item_icon(cfg.id)
@@ -1066,81 +1140,97 @@ func _open_shop_popup() -> void:
 
 		var badge := PanelContainer.new()
 		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		badge.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-		badge.offset_left = -40.0
-		badge.offset_top = -30.0
-		badge.offset_right = 4.0
-		badge.offset_bottom = 4.0
+		badge.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		badge.offset_left = -82.0 * s
+		badge.offset_top = 0.0
+		badge.offset_right = 0.0
+		badge.offset_bottom = 44.0 * s
 		var sb_bdg := StyleBoxFlat.new()
 		sb_bdg.bg_color = Color("#0F172A")
-		sb_bdg.border_color = Color("#7DD3FC")
-		sb_bdg.set_border_width_all(2)
-		sb_bdg.set_corner_radius_all(14)
-		sb_bdg.content_margin_left = 6
-		sb_bdg.content_margin_right = 6
+		sb_bdg.border_color = Color("#FDE047")
+		sb_bdg.set_border_width_all(3)
+		sb_bdg.set_corner_radius_all(int(roundf(22.0 * s)))
+		sb_bdg.content_margin_left = int(roundf(12.0 * s))
+		sb_bdg.content_margin_right = int(roundf(12.0 * s))
+		sb_bdg.content_margin_top = 2
+		sb_bdg.content_margin_bottom = 2
 		badge.add_theme_stylebox_override("panel", sb_bdg)
-		orb_wrap.add_child(badge)
+		hero_stage.add_child(badge)
 
 		var owned_lbl := Label.new()
 		owned_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		owned_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		owned_lbl.add_theme_font_size_override("font_size", 18)
+		owned_lbl.add_theme_font_size_override("font_size", int(roundf(28.0 * s)))
 		owned_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		UiTheme.style_label(owned_lbl, Color("#FEF08A"))
+		UiTheme.style_cartoon_title(owned_lbl, Color("#FEF08A"), Color("#78350F"), 5)
 		badge.add_child(owned_lbl)
 
-		# Middle description
-		var lbl := Label.new()
-		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		lbl.add_theme_font_size_override("font_size", 24)
-		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		UiTheme.style_label(lbl, Color("#F8FAFC"))
-		row.add_child(lbl)
+		# Item Name & Short Benefit
+		var texts: Array[String] = _get_shop_item_texts(cfg.id)
+		var name_lbl := Label.new()
+		name_lbl.text = texts[0]
+		name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		name_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		name_lbl.add_theme_font_size_override("font_size", int(roundf(32.0 * s)))
+		name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		UiTheme.style_cartoon_title(name_lbl, Color("#FFFFFF"), Color("#0F172A"), 6)
+		card_vb.add_child(name_lbl)
 
-		# Right chunky golden Buy button (Thumb Zone >= 82px tall; PASS lets touch-drag scroll)
+		var sub_lbl := Label.new()
+		sub_lbl.text = texts[1]
+		sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		sub_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		sub_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		sub_lbl.add_theme_font_size_override("font_size", int(roundf(24.0 * s)))
+		sub_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		UiTheme.style_label(sub_lbl, Color("#E2E8F0"))
+		card_vb.add_child(sub_lbl)
+
+		# Full-Width Bottom Buy CTA Button (height 96px * s, COIN_TEX 38x38, price 34px)
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(196.0, 82.0)
-		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		btn.custom_minimum_size = Vector2(0.0, 96.0 * s)
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btn.mouse_filter = Control.MOUSE_FILTER_PASS
-		btn.add_theme_font_size_override("font_size", 22)
-		btn.add_theme_constant_override("icon_max_width", 34)
-		btn.text = tr("SHOP_BUY") % cfg.coin_cost
+		btn.add_theme_font_size_override("font_size", int(roundf(34.0 * s)))
+		btn.add_theme_constant_override("icon_max_width", int(roundf(38.0 * s)))
+		btn.text = "%d" % cfg.coin_cost
 		btn.icon = COIN_TEX
 		btn.expand_icon = true
-		UiTheme.style_glossy_cta(btn, Color("#D97706"), Color("#FDE047"), Color(0.96, 0.68, 0.16, 0.42), 20)
+		UiTheme.style_glossy_cta(btn, Color("#D97706"), Color("#FDE047"), Color(0.96, 0.68, 0.16, 0.45), int(roundf(24.0 * s)))
 		UiTheme.attach_press_bounce(btn)
 		btn.pressed.connect(func() -> void:
+			if popup.is_scroll_dragging():
+				return
 			if SaveManager.spend_coins(cfg.coin_cost):
 				SaveManager.add_item(cfg.id, 1)
 				EventBus.sfx_requested.emit("coin", 1.0)
 				refresh_shop_state.call()
+				_spawn_shop_buy_feedback(card, s)
 				badge.pivot_offset = badge.size * 0.5
 				var tw_own: Tween = badge.create_tween()
 				tw_own.tween_property(badge, "scale", Vector2(1.30, 1.30), 0.09).set_trans(Tween.TRANS_BACK)
 				tw_own.tween_property(badge, "scale", Vector2.ONE, 0.14)
 				_refresh_ui()
 		)
-		row.add_child(btn)
+		card_vb.add_child(btn)
 
 		buy_entries.append({
 			"btn": btn,
 			"cost": cfg.coin_cost,
 			"owned_lbl": owned_lbl,
-			"desc_lbl": lbl,
 			"cfg": cfg,
 		})
 
 	refresh_shop_state.call()
 
 	var btn_ad := Button.new()
-	btn_ad.custom_minimum_size = Vector2(0.0, 90.0)
-	btn_ad.add_theme_font_size_override("font_size", 29)
-	btn_ad.add_theme_constant_override("icon_max_width", 42)
+	btn_ad.custom_minimum_size = Vector2(0.0, 104.0 * s)
+	btn_ad.add_theme_font_size_override("font_size", int(roundf(36.0 * s)))
+	btn_ad.add_theme_constant_override("icon_max_width", int(roundf(44.0 * s)))
 	btn_ad.text = tr("SHOP_FREE_AD")
 	btn_ad.icon = COIN_TEX
 	btn_ad.expand_icon = true
-	UiTheme.style_glossy_cta(btn_ad, Color("#DB2777"), Color("#FBCFE8"), Color(0.92, 0.28, 0.62, 0.46), 26)
+	UiTheme.style_glossy_cta(btn_ad, Color("#DB2777"), Color("#FBCFE8"), Color(0.92, 0.28, 0.62, 0.46), int(roundf(28.0 * s)))
 	UiTheme.attach_press_bounce(btn_ad)
 	btn_ad.pressed.connect(func() -> void:
 		EventBus.sfx_requested.emit("ui_click", 1.0)
@@ -1158,10 +1248,10 @@ func _open_shop_popup() -> void:
 	footer.add_child(btn_ad)
 
 	var close_btn := Button.new()
-	close_btn.custom_minimum_size = Vector2(0.0, 82.0)
-	close_btn.add_theme_font_size_override("font_size", 30)
+	close_btn.custom_minimum_size = Vector2(0.0, 104.0 * s)
+	close_btn.add_theme_font_size_override("font_size", int(roundf(38.0 * s)))
 	close_btn.text = tr("UI_CLOSE")
-	UiTheme.style_glossy_cta(close_btn, Color("#0284C7"), Color("#7DD3FC"), Color(0.14, 0.64, 0.96, 0.42), 24)
+	UiTheme.style_glossy_cta(close_btn, Color("#0284C7"), Color("#7DD3FC"), Color(0.14, 0.64, 0.96, 0.42), int(roundf(28.0 * s)))
 	UiTheme.attach_press_bounce(close_btn)
 	close_btn.pressed.connect(func() -> void:
 		EventBus.sfx_requested.emit("ui_click", 1.0)

@@ -79,6 +79,36 @@ msgstr "Bóng Sét quét hàng (Có: %d)"
 msgid "SHOP_AIM_DESC"
 msgstr "Thước ngắm 3 phản xạ (Có: %d)"
 
+msgid "SHOP_NAME_AIM"
+msgstr "Tia Ngắm 3 Bật"
+
+msgid "SHOP_SUB_AIM"
+msgstr "Ngắm chuẩn 3 lần bật cả màn"
+
+msgid "SHOP_NAME_BOMB"
+msgstr "Bóng Bom"
+
+msgid "SHOP_SUB_BOMB"
+msgstr "Nổ diện rộng bán kính 2 ô"
+
+msgid "SHOP_NAME_FIRE"
+msgstr "Cầu Lửa"
+
+msgid "SHOP_SUB_FIRE"
+msgstr "Xuyên thủng mọi bóng cản đường"
+
+msgid "SHOP_NAME_RAINBOW"
+msgstr "Bóng Cầu Vồng"
+
+msgid "SHOP_SUB_RAINBOW"
+msgstr "Phá cùng lúc mọi cụm màu cạnh"
+
+msgid "SHOP_NAME_LIGHTNING"
+msgstr "Tia Sét"
+
+msgid "SHOP_SUB_LIGHTNING"
+msgstr "Quét sạch toàn bộ hàng ngang"
+
 msgid "SHOP_BUY"
 msgstr "Mua (%d xu)"
 
