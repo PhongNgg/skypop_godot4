@@ -22,7 +22,9 @@ var next_pos: Vector2 = Vector2(695.0, 1545.0)
 var shape_center: Vector2 = Vector2(540.0, 660.0)
 var launch_speed: float = 2200.0
 var content_margin_x: float = 48.0
-var popup_width: float = 780.0
+var ui_scale: float = 1.0
+var popup_width: float = 994.0
+var popup_max_height: float = 1400.0
 
 static func compute(vp_size: Vector2, safe_area: Rect2i, win_size: Vector2i, banner_h: int) -> ViewportAdapter:
 	var a := ViewportAdapter.new()
@@ -55,8 +57,13 @@ static func compute(vp_size: Vector2, safe_area: Rect2i, win_size: Vector2i, ban
 	var flight_span: float = maxf(600.0, shooter_y - a.top_wall)
 	a.launch_speed = clampf(flight_span / 0.52, 1950.0, 2900.0)
 
-	# Clamp card/popup width cleanly on tablets & foldables
-	var max_card_w: float = minf(920.0, a.viewport_size.x - 72.0)
-	a.content_margin_x = maxf(36.0, (a.viewport_size.x - max_card_w) * 0.5)
-	a.popup_width = minf(840.0, a.viewport_size.x - 64.0)
+	# Adaptive UI scale and responsive popup metrics across phones, foldables, and tablets
+	a.ui_scale = clampf(minf(a.viewport_size.x / 1080.0, a.viewport_size.y / 1920.0), 0.85, 1.30)
+	var max_card_w: float = minf(1020.0, a.viewport_size.x - 56.0)
+	a.content_margin_x = maxf(28.0, (a.viewport_size.x - max_card_w) * 0.5)
+	if a.viewport_size.x <= 1200.0:
+		a.popup_width = minf(a.viewport_size.x - 56.0, 1000.0)
+	else:
+		a.popup_width = minf(a.viewport_size.x * 0.78, 1080.0)
+	a.popup_max_height = clampf((a.viewport_size.y - a.safe_top - a.safe_bottom) * 0.80, 680.0, 1680.0)
 	return a

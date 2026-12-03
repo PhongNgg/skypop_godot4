@@ -69,12 +69,22 @@ var _close_btn: Button
 var _scroll: ScrollContainer
 var _body_vbox: VBoxContainer
 var _footer_vbox: VBoxContainer
+var _card_style: StyleBoxFlat
+var _header_style: StyleBoxFlat
+var _root_vb: VBoxContainer
 var _sparkles: Array[Dictionary] = []
 var _anim_time: float = 0.0
 var _is_closing: bool = false
 var _dismiss_on_dim: bool = false
 var _allow_back_close: bool = false
 var _preferred_body_h: float = 0.0
+var _ui_scale: float = 1.0
+var _scroll_dragging: bool = false
+var _scroll_pointer_down: bool = false
+var _scroll_touch_idx: int = -1
+var _scroll_start_y: float = 0.0
+var _scroll_last_y: float = 0.0
+var _scroll_float_y: float = 0.0
 
 var body_vbox: VBoxContainer:
 	get:
@@ -134,20 +144,20 @@ func setup(
 	# 3. Main SkyPop 3D glossy card
 	_card_panel = PanelContainer.new()
 	_card_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	var sb_card := StyleBoxFlat.new()
-	sb_card.bg_color = pal["card_bg"] as Color
-	sb_card.border_color = pal["card_border"] as Color
-	sb_card.set_border_width_all(5)
-	sb_card.border_width_bottom = 11
-	sb_card.set_corner_radius_all(36)
-	sb_card.content_margin_left = 26
-	sb_card.content_margin_right = 26
-	sb_card.content_margin_top = 24
-	sb_card.content_margin_bottom = 26
-	sb_card.shadow_color = Color(0.01, 0.05, 0.16, 0.62)
-	sb_card.shadow_size = 28
-	sb_card.shadow_offset = Vector2(0, 12)
-	_card_panel.add_theme_stylebox_override("panel", sb_card)
+	_card_style = StyleBoxFlat.new()
+	_card_style.bg_color = pal["card_bg"] as Color
+	_card_style.border_color = pal["card_border"] as Color
+	_card_style.set_border_width_all(5)
+	_card_style.border_width_bottom = 12
+	_card_style.set_corner_radius_all(38)
+	_card_style.content_margin_left = 30
+	_card_style.content_margin_right = 30
+	_card_style.content_margin_top = 28
+	_card_style.content_margin_bottom = 28
+	_card_style.shadow_color = Color(0.01, 0.05, 0.16, 0.62)
+	_card_style.shadow_size = 28
+	_card_style.shadow_offset = Vector2(0, 12)
+	_card_panel.add_theme_stylebox_override("panel", _card_style)
 	_center_box.add_child(_card_panel)
 
 	# Decorative SkyPop clouds, top gloss highlight & animated twinkling stars (MOUSE_FILTER_IGNORE)
@@ -165,42 +175,42 @@ func setup(
 		{"rx": 0.96, "ry": 0.84, "sz": 26.0, "phase": 4.4},
 	]
 
-	var root_vb := VBoxContainer.new()
-	root_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root_vb.add_theme_constant_override("separation", 18)
-	_card_panel.add_child(root_vb)
+	_root_vb = VBoxContainer.new()
+	_root_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root_vb.add_theme_constant_override("separation", 20)
+	_card_panel.add_child(_root_vb)
 
 	# 4. Glossy Ribbon Header Banner
 	var header_outer := HBoxContainer.new()
 	header_outer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	header_outer.add_theme_constant_override("separation", 12)
+	header_outer.add_theme_constant_override("separation", 14)
 	header_outer.alignment = BoxContainer.ALIGNMENT_CENTER
-	root_vb.add_child(header_outer)
+	_root_vb.add_child(header_outer)
 
 	_header_bar = PanelContainer.new()
 	_header_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_header_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var sb_hdr := StyleBoxFlat.new()
-	sb_hdr.bg_color = pal["ribbon_bg"] as Color
-	sb_hdr.border_color = pal["ribbon_border"] as Color
-	sb_hdr.set_border_width_all(3)
-	sb_hdr.border_width_top = 4
-	sb_hdr.border_width_bottom = 8
-	sb_hdr.set_corner_radius_all(26)
-	sb_hdr.content_margin_left = 20
-	sb_hdr.content_margin_right = 20
-	sb_hdr.content_margin_top = 10
-	sb_hdr.content_margin_bottom = 12
-	sb_hdr.shadow_color = Color(0.0, 0.0, 0.0, 0.34)
-	sb_hdr.shadow_size = 10
-	sb_hdr.shadow_offset = Vector2(0, 4)
-	_header_bar.add_theme_stylebox_override("panel", sb_hdr)
+	_header_style = StyleBoxFlat.new()
+	_header_style.bg_color = pal["ribbon_bg"] as Color
+	_header_style.border_color = pal["ribbon_border"] as Color
+	_header_style.set_border_width_all(3)
+	_header_style.border_width_top = 4
+	_header_style.border_width_bottom = 9
+	_header_style.set_corner_radius_all(28)
+	_header_style.content_margin_left = 22
+	_header_style.content_margin_right = 22
+	_header_style.content_margin_top = 12
+	_header_style.content_margin_bottom = 14
+	_header_style.shadow_color = Color(0.0, 0.0, 0.0, 0.34)
+	_header_style.shadow_size = 10
+	_header_style.shadow_offset = Vector2(0, 4)
+	_header_bar.add_theme_stylebox_override("panel", _header_style)
 	header_outer.add_child(_header_bar)
 
 	_header_row = HBoxContainer.new()
 	_header_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_header_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	_header_row.add_theme_constant_override("separation", 12)
+	_header_row.add_theme_constant_override("separation", 14)
 	_header_bar.add_child(_header_row)
 
 	if header_icon_tex != null:
@@ -208,7 +218,7 @@ func setup(
 		_header_icon.texture = header_icon_tex
 		_header_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		_header_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		_header_icon.custom_minimum_size = Vector2(54.0, 54.0)
+		_header_icon.custom_minimum_size = Vector2(76.0, 76.0)
 		_header_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_header_row.add_child(_header_icon)
 
@@ -219,21 +229,21 @@ func setup(
 	_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_title_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_title_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_title_label.add_theme_font_size_override("font_size", 36)
+	_title_label.add_theme_font_size_override("font_size", 50)
 	UiTheme.style_cartoon_title(_title_label, pal["title_col"] as Color, pal["title_outline"] as Color, 8)
 	_header_row.add_child(_title_label)
 
 	if show_close_orb:
 		_close_btn = Button.new()
 		_close_btn.text = "✕"
-		_close_btn.custom_minimum_size = Vector2(82.0, 82.0)
+		_close_btn.custom_minimum_size = Vector2(98.0, 98.0)
 		_close_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		_close_btn.add_theme_font_size_override("font_size", 36)
-		UiTheme.style_top_orb(_close_btn, Color("#DC2626"), Color("#FECACA"), Color(0.95, 0.25, 0.25, 0.45), 41, 8)
+		_close_btn.add_theme_font_size_override("font_size", 44)
+		UiTheme.style_top_orb(_close_btn, Color("#DC2626"), Color("#FECACA"), Color(0.95, 0.25, 0.25, 0.45), 49, 8)
 		_close_btn.add_theme_font_override("font", UiTheme.get_cartoon_font())
 		_close_btn.add_theme_color_override("font_color", Color("#FFFFFF"))
 		_close_btn.add_theme_color_override("font_outline_color", Color("#7F1D1D"))
-		_close_btn.add_theme_constant_override("outline_size", 6)
+		_close_btn.add_theme_constant_override("outline_size", 7)
 		UiTheme.attach_press_bounce(_close_btn)
 		_close_btn.pressed.connect(func() -> void:
 			EventBus.sfx_requested.emit("ui_click", 1.0)
@@ -244,24 +254,26 @@ func setup(
 	# 5. Scrollable Body Container (prevents clipping on short/split screens)
 	_scroll = ScrollContainer.new()
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_scroll.follow_focus = false
-	root_vb.add_child(_scroll)
+	_root_vb.add_child(_scroll)
 
 	_body_vbox = VBoxContainer.new()
-	_body_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_body_vbox.mouse_filter = Control.MOUSE_FILTER_PASS
 	_body_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_body_vbox.add_theme_constant_override("separation", 14)
+	_body_vbox.add_theme_constant_override("separation", 18)
+	_body_vbox.minimum_size_changed.connect(func() -> void: call_deferred("_apply_safe_layout"))
 	_scroll.add_child(_body_vbox)
 
 	# 6. Footer CTA Area (stays anchored cleanly in Android Thumb Zone)
 	_footer_vbox = VBoxContainer.new()
 	_footer_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_footer_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_footer_vbox.add_theme_constant_override("separation", 12)
-	root_vb.add_child(_footer_vbox)
+	_footer_vbox.add_theme_constant_override("separation", 14)
+	_footer_vbox.child_entered_tree.connect(func(_n: Node) -> void: call_deferred("_apply_safe_layout"))
+	_root_vb.add_child(_footer_vbox)
 
 func set_preferred_body_height(pref_h: float) -> void:
 	_preferred_body_h = pref_h
@@ -283,6 +295,72 @@ func _unhandled_input(event: InputEvent) -> void:
 		EventBus.sfx_requested.emit("ui_click", 1.0)
 		close_popup()
 
+func get_ui_scale() -> float:
+	return _ui_scale
+
+func is_scroll_dragging() -> bool:
+	return _scroll_dragging
+
+func _input(event: InputEvent) -> void:
+	if _is_closing or _scroll == null or not _scroll.visible:
+		return
+	if event is InputEventScreenTouch:
+		var t: InputEventScreenTouch = event as InputEventScreenTouch
+		if t.pressed and not _scroll_pointer_down and _scroll.get_global_rect().has_point(t.position):
+			_scroll_pointer_down = true
+			_scroll_touch_idx = t.index
+			_scroll_dragging = false
+			_scroll_start_y = t.position.y
+			_scroll_last_y = t.position.y
+			_scroll_float_y = float(_scroll.scroll_vertical)
+		elif not t.pressed and _scroll_pointer_down and t.index == _scroll_touch_idx:
+			_scroll_pointer_down = false
+			_scroll_touch_idx = -1
+			if _scroll_dragging:
+				get_viewport().set_input_as_handled()
+				call_deferred("_reset_scroll_drag")
+	elif event is InputEventScreenDrag:
+		var d: InputEventScreenDrag = event as InputEventScreenDrag
+		if _scroll_pointer_down and d.index == _scroll_touch_idx:
+			_step_body_scroll(d.position.y)
+	elif event is InputEventMouseButton and event.device != InputEvent.DEVICE_ID_EMULATION:
+		var mb: InputEventMouseButton = event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_LEFT:
+			if mb.pressed and _scroll_touch_idx == -1 and _scroll.get_global_rect().has_point(mb.position):
+				_scroll_pointer_down = true
+				_scroll_dragging = false
+				_scroll_start_y = mb.position.y
+				_scroll_last_y = mb.position.y
+				_scroll_float_y = float(_scroll.scroll_vertical)
+			elif not mb.pressed and _scroll_touch_idx == -1 and _scroll_pointer_down:
+				_scroll_pointer_down = false
+				if _scroll_dragging:
+					get_viewport().set_input_as_handled()
+					call_deferred("_reset_scroll_drag")
+	elif event is InputEventMouseMotion and event.device != InputEvent.DEVICE_ID_EMULATION:
+		if _scroll_pointer_down and _scroll_touch_idx == -1:
+			_step_body_scroll((event as InputEventMouseMotion).position.y)
+
+func _step_body_scroll(cur_y: float) -> void:
+	var max_s: float = maxf(0.0, _body_vbox.size.y - _scroll.size.y)
+	if max_s <= 2.0:
+		return
+	if not _scroll_dragging:
+		if absf(cur_y - _scroll_start_y) > 14.0:
+			_scroll_dragging = true
+			_scroll_last_y = cur_y
+			_scroll_float_y = float(_scroll.scroll_vertical)
+		else:
+			return
+	var dy: float = cur_y - _scroll_last_y
+	_scroll_last_y = cur_y
+	_scroll_float_y = clampf(_scroll_float_y - dy, 0.0, max_s)
+	_scroll.scroll_vertical = int(roundf(_scroll_float_y))
+	get_viewport().set_input_as_handled()
+
+func _reset_scroll_drag() -> void:
+	_scroll_dragging = false
+
 func _apply_safe_layout() -> void:
 	if _safe_margin == null or _card_panel == null:
 		return
@@ -292,8 +370,11 @@ func _apply_safe_layout() -> void:
 		DisplayServer.window_get_size(),
 		0
 	)
-	var m_top: int = int(ceilf(layout.safe_top + 20.0))
-	var m_bot: int = int(ceilf(layout.safe_bottom + 24.0))
+	var s: float = layout.ui_scale
+	_ui_scale = s
+
+	var m_top: int = int(ceilf(layout.safe_top + 18.0))
+	var m_bot: int = int(ceilf(layout.safe_bottom + 22.0))
 	var m_left: int = int(ceilf(maxf(24.0, layout.safe_left + 16.0)))
 	var m_right: int = int(ceilf(maxf(24.0, layout.safe_right + 16.0)))
 	_safe_margin.add_theme_constant_override("margin_top", m_top)
@@ -301,17 +382,41 @@ func _apply_safe_layout() -> void:
 	_safe_margin.add_theme_constant_override("margin_left", m_left)
 	_safe_margin.add_theme_constant_override("margin_right", m_right)
 
+	if _card_style != null:
+		_card_style.content_margin_left = int(roundf(30.0 * s))
+		_card_style.content_margin_right = int(roundf(30.0 * s))
+		_card_style.content_margin_top = int(roundf(28.0 * s))
+		_card_style.content_margin_bottom = int(roundf(28.0 * s))
+
+	if _header_icon != null:
+		_header_icon.custom_minimum_size = Vector2(76.0 * s, 76.0 * s)
+	if _title_label != null:
+		_title_label.add_theme_font_size_override("font_size", int(roundf(50.0 * s)))
+		_title_label.add_theme_constant_override("outline_size", 8)
+	if _close_btn != null:
+		var close_sz: float = 98.0 * s
+		_close_btn.custom_minimum_size = Vector2(close_sz, close_sz)
+		_close_btn.add_theme_font_size_override("font_size", int(roundf(44.0 * s)))
+
+	if _footer_vbox != null:
+		for ch: Node in _footer_vbox.get_children():
+			if ch is Button:
+				var fbtn: Button = ch as Button
+				fbtn.custom_minimum_size.y = maxf(fbtn.custom_minimum_size.y, 104.0 * s)
+				fbtn.add_theme_font_size_override("font_size", int(roundf(38.0 * s)))
+
 	var avail_w: float = maxf(320.0, layout.viewport_size.x - float(m_left + m_right))
-	var avail_h: float = maxf(420.0, layout.viewport_size.y - float(m_top + m_bot))
+	var avail_h: float = maxf(480.0, layout.viewport_size.y - float(m_top + m_bot))
 	var target_w: float = minf(layout.popup_width, avail_w)
 	_card_panel.custom_minimum_size = Vector2(target_w, 0.0)
 
-	# Clamp body scroll height cleanly so header + footer buttons never clip off-screen
-	var max_body_h: float = clampf(avail_h - 360.0, 200.0, 780.0)
+	var footer_extra: float = float(maxi(0, _footer_vbox.get_child_count() - 1)) * (112.0 * s)
+	var max_body_h: float = clampf(minf(avail_h, layout.popup_max_height) - 320.0 * s - footer_extra, 420.0, 1320.0)
 	if _preferred_body_h > 0.0:
-		_scroll.custom_minimum_size = Vector2(0.0, minf(_preferred_body_h, max_body_h))
+		_scroll.custom_minimum_size = Vector2(0.0, minf(_preferred_body_h * s, max_body_h))
 	else:
-		_scroll.custom_minimum_size = Vector2(0.0, minf(260.0, max_body_h))
+		var content_h: float = maxf(420.0 * s, _body_vbox.get_combined_minimum_size().y)
+		_scroll.custom_minimum_size = Vector2(0.0, minf(content_h, max_body_h))
 	call_deferred("_sync_card_pivot")
 
 func _play_enter_animation() -> void:
