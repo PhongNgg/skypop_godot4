@@ -1733,6 +1733,7 @@ func _trigger_first_time_booster_guide(pid: String) -> void:
 	hud_layer.add_child(_guide_banner)
 	_guide_banner.setup_booster(pid, layout, _get_guide_banner_bottom_y())
 	_guide_banner.dismissed.connect(func() -> void:
+		EventBus.sfx_requested.emit("ui_click", 1.0)
 		SaveManager.mark_booster_guide_seen(pid)
 		_guide_booster_id = ""
 		_guide_banner = null

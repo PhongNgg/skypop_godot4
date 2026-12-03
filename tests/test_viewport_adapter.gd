@@ -23,3 +23,12 @@ func run_all() -> void:
 		else:
 			assert_true(a.popup_width <= 1080.0 and a.popup_width <= vp.x * 0.78 + 0.01, "%s tablet/foldable popup_width must stay capped" % p["name"])
 		assert_true(a.popup_max_height >= 680.0 and a.popup_max_height <= 1680.0, "%s popup_max_height must stay bounded" % p["name"])
+
+	# Verify BoosterGuideBanner stays compact (never inflates tall from 0-width autowrap)
+	var lay_phone := ViewportAdapter.compute(Vector2(1080, 1920), Rect2i(0, 48, 1080, 1840), Vector2i(1080, 1920), 0)
+	for bid: String in ["bomb", "rainbow", "fire", "lightning", "aim_line"]:
+		var banner := BoosterGuideBanner.new()
+		banner.setup_booster(bid, lay_phone, 1390.0)
+		assert_true(banner._card.size.y >= 120.0 and banner._card.size.y <= 210.0, "BoosterGuideBanner(%s) height must be compact (got %.1f)" % [bid, banner._card.size.y])
+		assert_true(banner._card.position.y >= 1170.0 and banner._card.position.y <= 1270.0, "BoosterGuideBanner(%s) must sit right above launcher pod (got y=%.1f)" % [bid, banner._card.position.y])
+		banner.free()
