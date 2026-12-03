@@ -6,6 +6,7 @@ func run_all() -> void:
 	_test_bfs_match_3()
 	_test_orphan_drop_top_and_core()
 	_test_time_stage6_cross_edge_snap_and_ice_pop()
+	_test_skyfall_row_parity_shift()
 
 func _test_neighbors_and_cube_distance() -> void:
 	var n_even: Array[Vector2i] = HexGrid.get_neighbors(Vector2i(5, 4))
@@ -86,7 +87,7 @@ func _test_time_stage6_cross_edge_snap_and_ice_pop() -> void:
 		assert_eq(HexGrid.hex_distance(neg_cell, n), 1, "Negative-row neighbor must have hex distance 1")
 		assert_true(g.get_cell_neighbors(n).has(neg_cell), "Neighbor relation must be symmetric at negative rows")
 
-	# 5. Match-assist magnetic snap on rotating seam graze (BOSS / BLITZ / TIME)
+	# 5. Match-assist magnetic snap on rotating seam graze (BOSS / TIME)
 	var gm := HexGrid.new()
 	gm.anchor_mode = "CORE"
 	gm.core_cell = Vector2i(5, 4)
@@ -101,3 +102,29 @@ func _test_time_stage6_cross_edge_snap_and_ice_pop() -> void:
 	gm.cells[snapped_seam] = MockBubble.new("RED")
 	var cl_seam: Array[Vector2i] = gm.get_color_cluster(snapped_seam, "RED")
 	assert_true(cl_seam.size() >= 3, "Match-assist snap at seam graze must attach to matching RED cluster and pop >= 3")
+
+func _test_skyfall_row_parity_shift() -> void:
+	var g := HexGrid.new()
+	g.anchor_mode = "TOP"
+	g.row_parity_offset = 0
+	g.cells[Vector2i(10, 0)] = MockBubble.new("RED")
+	g.cells[Vector2i(9, 1)] = MockBubble.new("RED")
+	var old_x_10: float = g.cell_to_local(Vector2i(10, 0)).x
+	var old_x_9: float = g.cell_to_local(Vector2i(9, 1)).x
+
+	# Shift down 1 row and toggle row_parity_offset
+	g.row_parity_offset = (g.row_parity_offset + 1) % 2
+	var shifted: Dictionary = {}
+	for cell: Vector2i in g.cells.keys():
+		shifted[Vector2i(cell.x, cell.y + 1)] = g.cells[cell]
+	g.cells = shifted
+	for c: int in range(HexGrid.max_cols(0, g.row_parity_offset)):
+		g.cells[Vector2i(c, 0)] = MockBubble.new("BLUE")
+
+	assert_eq(HexGrid.max_cols(0, g.row_parity_offset), 10, "Shifted parity=1 row 0 must have 10 staggered cols")
+	assert_eq(HexGrid.max_cols(1, g.row_parity_offset), 11, "Shifted parity=1 row 1 must preserve 11 cols")
+	assert_true(absf(g.cell_to_local(Vector2i(10, 1)).x - old_x_10) < 0.01, "Shifted bubble (10,0)->(10,1) must keep exact X")
+	assert_true(absf(g.cell_to_local(Vector2i(9, 2)).x - old_x_9) < 0.01, "Shifted bubble (9,1)->(9,2) must keep exact X")
+	assert_eq(g.local_to_cell(g.cell_to_local(Vector2i(10, 1))), Vector2i(10, 1), "local_to_cell must round-trip with parity=1")
+	assert_eq(g.get_color_cluster(Vector2i(10, 1), "RED").size(), 2, "Adjacent RED cluster must remain connected after parity shift")
+	assert_eq(g.get_floating_cells().size(), 0, "Shifted rows anchored to new row 0 must have 0 floating orphans")

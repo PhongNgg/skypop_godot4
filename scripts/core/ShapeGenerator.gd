@@ -1,7 +1,7 @@
 class_name ShapeGenerator
 extends RefCounted
 
-## Bộ sinh màn chơi vô tận (Endless Procedural) cho các chế độ hình xoay (TIME / BOSS / BLITZ):
+## Bộ sinh màn chơi vô tận (Endless Procedural) cho các chế độ hình xoay (TIMED / BOSS):
 ## 8 hình khối đối xứng + phân bố màu theo cụm liền kề (không còn bóng đơn lẻ khó nổ).
 
 const SHAPES: Array[String] = ["HEXAGON", "DIAMOND", "STAR", "RING", "HEART", "CROSS", "SPIRAL", "BUTTERFLY"]
@@ -97,48 +97,6 @@ static func generate_shape_cells(shape_name: String, colors: Array[String], stag
 			filtered.append(it)
 	out = filtered
 
-	return _eliminate_singletons(out)
-
-## Compact 2-ring fast-clear shapes for Blitz 120s (clearable in 10-15s per wave!)
-static func generate_blitz_wave_cells(shape_name: String, colors: Array[String], wave_idx: int) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	var c_cube := HexGrid.oddr_to_cube(CENTER_CELL)
-	for r in range(1, 8):
-		for c in range(HexGrid.max_cols(r)):
-			var cell := Vector2i(c, r)
-			if cell == CENTER_CELL:
-				out.append({"cell": cell, "color": "CORE", "obstacle": "CORE"})
-				continue
-			var p := HexGrid.oddr_to_cube(cell) - c_cube
-			var dist := maxi(absi(p.x), maxi(absi(p.y), absi(p.z)))
-			var include := false
-			match shape_name:
-				"HEXAGON":
-					include = dist <= 2
-				"DIAMOND":
-					include = dist <= 2 and (absi(p.x) + absi(p.z) <= 3)
-				"STAR":
-					var on_axis := (p.x == 0 or p.y == 0 or p.z == 0)
-					include = (dist <= 1) or (dist == 2 and on_axis) or (dist == 3 and on_axis)
-				"RING":
-					include = (dist == 1 and (p.x == 0 or p.z == 0)) or (dist == 2)
-				"HEART":
-					include = (dist <= 2) and not (p.y == -2 and p.x == 1)
-				"CROSS":
-					include = (dist <= 1) or (dist == 2 and (absi(p.x) <= 1 or absi(p.y) <= 1))
-				"SPIRAL":
-					include = (dist <= 1) or (dist == 2 and ((p.x + p.y) % 2 == 0))
-				"BUTTERFLY":
-					include = (dist <= 1) or (dist == 2 and absi(p.x) >= 1)
-				_:
-					include = dist <= 2
-			if include:
-				# Clean 3-wedge color clusters so 3-4 shots clear the entire wave!
-				var sector: int = 0 if (p.x >= 0 and p.y < 0) else (1 if (p.z <= 0 and p.y >= 0) else 2)
-				var col: String = colors[(sector + wave_idx) % colors.size()]
-				out.append({"cell": cell, "color": col, "obstacle": ""})
-
-	out = _keep_connected_to_core(out, 1)
 	return _eliminate_singletons(out)
 
 ## Double-sized Boss Core armor shell (empty dist==1 ring around the giant core, armor shell at dist 2..4)

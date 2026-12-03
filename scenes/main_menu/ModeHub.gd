@@ -23,7 +23,7 @@ const IC_AIM: Texture2D = preload("res://assets/ui/ic_aim.svg")
 const ISLAND_CLASSIC: Texture2D = preload("res://assets/sprites/island_classic.png")
 const ISLAND_TIMED: Texture2D = preload("res://assets/sprites/island_timed.png")
 const ISLAND_BOSS: Texture2D = preload("res://assets/sprites/island_boss.png")
-const ISLAND_BLITZ: Texture2D = preload("res://assets/sprites/island_blitz.png")
+const ISLAND_SKYFALL: Texture2D = preload("res://assets/sprites/island_blitz.png")
 
 @onready var sky_canvas: Control = $SkyCanvas
 @onready var islands_layer: Control = $IslandsLayer
@@ -166,15 +166,15 @@ func _build_mode_islands() -> void:
 			"callback": _on_boss_pressed,
 		},
 		{
-			"id": "BLITZ",
-			"title": "BLITZ",
-			"tex": ISLAND_BLITZ,
+			"id": "SKY_FALL",
+			"title": tr("UI_SKYFALL_TITLE"),
+			"tex": ISLAND_SKYFALL,
 			"size": 312.0,
-			"glow": Color(1.0, 0.74, 0.24, 0.66),
-			"pill_bg": Color("#C2410C"),
-			"pill_border": Color("#FDE047"),
+			"glow": Color(0.38, 0.90, 1.0, 0.68),
+			"pill_bg": Color("#0369A1"),
+			"pill_border": Color("#67E8F9"),
 			"phase": 4.5,
-			"callback": _on_blitz_pressed,
+			"callback": _on_skyfall_pressed,
 		},
 	]
 
@@ -274,6 +274,7 @@ func _build_mode_islands() -> void:
 			"holder": holder,
 			"aura": aura,
 			"spark": spark,
+			"name_lbl": name_lbl,
 			"stat_lbl": stat_lbl,
 			"size": sz,
 			"phase": float(d["phase"]),
@@ -366,7 +367,7 @@ func _apply_adaptive_layout() -> void:
 	var spread_x: float = minf(225.0, vp.x * 0.215)
 	var cx: float = vp.x * 0.5
 
-	# Winding S-curve centers: Classic (bottom-left) -> Time (mid-right) -> Boss (upper-left) -> Blitz (top-right)
+	# Winding S-curve centers: Classic (bottom-left) -> Time (mid-right) -> Boss (upper-left) -> Sky Fall (top-right)
 	var centers: Array[Vector2] = [
 		Vector2(cx - spread_x * 0.92, top_y + span_y * 0.98),
 		Vector2(cx + spread_x * 1.00, top_y + span_y * 0.64),
@@ -507,10 +508,11 @@ func _refresh_ui() -> void:
 	var lv: int = int(SaveManager.data.get("unlocked_level", 1))
 	var t_lv: int = int(SaveManager.data.get("timed_best_stage", 1))
 	var b_lv: int = int(SaveManager.data.get("boss_best_stage", 1))
-	var blitz_best: int = int(SaveManager.data.get("blitz_high_score", 0))
+	var sf_lv: int = int(SaveManager.data.get("skyfall_best_stage", 1))
 
 	for item: Dictionary in _island_items:
 		var lbl: Label = item["stat_lbl"] as Label
+		var n_lbl: Label = item["name_lbl"] as Label
 		match str(item["id"]):
 			"CLASSIC":
 				lbl.text = "%d" % lv
@@ -518,8 +520,9 @@ func _refresh_ui() -> void:
 				lbl.text = "#%d" % t_lv
 			"BOSS":
 				lbl.text = "#%d" % b_lv
-			"BLITZ":
-				lbl.text = ("%d" % blitz_best) if blitz_best > 0 else "120s"
+			"SKY_FALL":
+				n_lbl.text = tr("UI_SKYFALL_TITLE")
+				lbl.text = "#%d" % sf_lv
 
 func _on_bgm_pressed() -> void:
 	SaveManager.toggle_bgm()
@@ -541,9 +544,9 @@ func _on_boss_pressed() -> void:
 	EventBus.sfx_requested.emit("ui_click", 1.0)
 	GameManager.start_boss_mode(int(SaveManager.data.get("boss_best_stage", 1)))
 
-func _on_blitz_pressed() -> void:
+func _on_skyfall_pressed() -> void:
 	EventBus.sfx_requested.emit("ui_click", 1.0)
-	GameManager.start_blitz_mode()
+	GameManager.start_skyfall_mode(int(SaveManager.data.get("skyfall_best_stage", 1)))
 
 func _on_quest_pressed() -> void:
 	EventBus.sfx_requested.emit("ui_click", 1.0)

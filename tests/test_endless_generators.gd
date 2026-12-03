@@ -27,17 +27,22 @@ func run_all() -> void:
 					singleton_cnt += 1
 		assert_eq(singleton_cnt, 0, "Shape %s stage %d must have zero isolated singleton bubbles" % [shape, s])
 
-	# Verify Blitz compact 2-ring waves (fast clear ~10-22 bubbles, 0 floating, 0 singletons)
-	for w: int in range(1, 9):
-		var b_shape: String = ShapeGenerator.get_shape_for_stage(w)
-		var b_cells: Array[Dictionary] = ShapeGenerator.generate_blitz_wave_cells(b_shape, colors, w)
-		assert_true(b_cells.size() >= 8 and b_cells.size() <= 22, "Blitz wave %d (%s) must be compact 2-ring (got %d)" % [w, b_shape, b_cells.size()])
-		var gb := HexGrid.new()
-		gb.anchor_mode = "CORE"
-		gb.core_cell = ShapeGenerator.CENTER_CELL
-		for it: Dictionary in b_cells:
-			gb.cells[it["cell"]] = MockBubble.new(str(it["color"]), str(it["obstacle"]))
-		assert_eq(gb.get_floating_cells().size(), 0, "Blitz wave %d must have 0 floating bubbles" % w)
+	# Verify Sky Fall top-anchored stages (0 floating bubbles, scaling colors & rows)
+	var gm_sf_script := load("res://autoload/GameManager.gd")
+	var gm_sf = gm_sf_script.new()
+	for st: int in range(1, 9):
+		var sf_cfg: LevelConfig = gm_sf.build_skyfall_stage(st)
+		assert_eq(sf_cfg.mode, "SKY_FALL", "Sky Fall stage %d mode must be SKY_FALL" % st)
+		var gsf := HexGrid.new()
+		gsf.anchor_mode = "TOP"
+		for r: int in range(sf_cfg.grid_rows.size()):
+			var row_arr: Array = sf_cfg.grid_rows[r]
+			for c: int in range(mini(row_arr.size(), HexGrid.max_cols(r, 0))):
+				var tok: String = str(row_arr[c])
+				if tok != ".":
+					gsf.cells[Vector2i(c, r)] = MockBubble.new(tok)
+		assert_eq(gsf.get_floating_cells().size(), 0, "Sky Fall stage %d must spawn 0 floating bubbles" % st)
+	gm_sf.free()
 
 	# Verify Boss giant-core armor shells (dist==1 empty for 2x core, anchored via core_anchor_radius==2, 0 floating)
 	for bs: int in range(1, 9):

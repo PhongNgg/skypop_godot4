@@ -7,7 +7,8 @@ var data: Dictionary = {
 	"timed_best_stage": 1,
 	"timed_high_score": 0,
 	"boss_best_stage": 1,
-	"blitz_high_score": 0,
+	"skyfall_best_stage": 1,
+	"skyfall_high_score": 0,
 	"coins": 250,
 	"remove_ads": false,
 	"language": "auto",
@@ -47,6 +48,8 @@ func load_save() -> void:
 	var parsed: Variant = JSON.parse_string(file.get_as_text())
 	if parsed is Dictionary:
 		for key in parsed.keys():
+			if str(key) == "blitz_high_score":
+				continue
 			data[key] = parsed[key]
 
 func save_now() -> void:
@@ -168,7 +171,9 @@ func record_boss_stage(stage_id: int) -> void:
 		data["boss_best_stage"] = stage_id + 1
 	save_now()
 
-func record_blitz_score(new_score: int) -> void:
-	if new_score > int(data.get("blitz_high_score", 0)):
-		data["blitz_high_score"] = new_score
+func record_skyfall_stage(stage_id: int, new_score: int) -> void:
+	if stage_id >= int(data.get("skyfall_best_stage", 1)):
+		data["skyfall_best_stage"] = stage_id + 1
+	if new_score > int(data.get("skyfall_high_score", 0)):
+		data["skyfall_high_score"] = new_score
 	save_now()

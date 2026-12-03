@@ -3,6 +3,7 @@ extends Node
 var play_mode: String = "CLASSIC"
 var timed_stage_id: int = 1
 var boss_stage_id: int = 1
+var skyfall_stage_id: int = 1
 var current_level_id: int = 1
 var current_level_config: LevelConfig = null
 
@@ -22,6 +23,14 @@ func get_biome_config(biome_id: String) -> BiomeConfig:
 		cfg.sky_top = Color("#7C2D12")
 		cfg.sky_mid = Color("#F97316")
 		cfg.sky_bottom = Color("#FDE68A")
+	elif biome_id == "boss_storm":
+		cfg.sky_top = Color("#1E1B4B")
+		cfg.sky_mid = Color("#4C1D95")
+		cfg.sky_bottom = Color("#701A75")
+	elif biome_id == "sky_fall":
+		cfg.sky_top = Color("#082F49")
+		cfg.sky_mid = Color("#0284C7")
+		cfg.sky_bottom = Color("#BAE6FD")
 	return cfg
 
 func get_shop_powerups() -> Array[PowerUpConfig]:
@@ -81,7 +90,7 @@ func build_classic_level(level_id: int) -> LevelConfig:
 
 	cfg.level_id = lv
 	cfg.mode = "CLASSIC"
-	cfg.biome_id = "sky_islands" if (((lv - 1) / 5) % 2 == 0) else "sunset_bay"
+	cfg.biome_id = "sky_islands"
 	cfg.is_hard = is_hard
 	cfg.star_shot_limits = PackedInt32Array([star3_shots, star2_shots, star1_shots])
 	cfg.shots_limit = star1_shots
@@ -117,7 +126,7 @@ func start_timed_mode(stage_id: int = 1) -> void:
 	cfg.spin_mode = ShapeGenerator.get_spin_mode_for_stage(timed_stage_id)
 	cfg.time_limit = maxf(48.0, 90.0 - float(mini(timed_stage_id - 1, 10)) * 3.5)
 	cfg.spin_speed = minf(0.46, 0.15 + float(timed_stage_id - 1) * 0.025)
-	cfg.biome_id = "sky_islands" if (timed_stage_id % 2 == 1) else "sunset_bay"
+	cfg.biome_id = "sunset_bay"
 	cfg.star_thresholds = PackedInt32Array([1800 + timed_stage_id * 150, 3200 + timed_stage_id * 220, 4800 + timed_stage_id * 300])
 	if timed_stage_id <= 2:
 		cfg.available_colors = PackedStringArray(["GREEN", "YELLOW", "PURPLE"])
@@ -144,7 +153,7 @@ func start_boss_mode(stage_id: int = 1) -> void:
 	cfg.spin_speed = 0.14
 	cfg.boss_shift_interval = maxf(6.5, 11.0 - float(boss_stage_id - 1) * 0.5)
 	cfg.boss_max_hp = 10 + (boss_stage_id - 1) * 2
-	cfg.biome_id = "sunset_bay"
+	cfg.biome_id = "boss_storm"
 	cfg.star_thresholds = PackedInt32Array([2400, 4200, 6000])
 	cfg.available_colors = PackedStringArray(["RED", "BLUE", "GREEN", "YELLOW", "PURPLE"])
 	current_level_config = cfg
@@ -152,19 +161,42 @@ func start_boss_mode(stage_id: int = 1) -> void:
 	AdManager.on_level_started()
 	get_tree().change_scene_to_file("res://scenes/gameplay/GameScene.tscn")
 
-func start_blitz_mode() -> void:
-	play_mode = "BLITZ"
+func build_skyfall_stage(stage_id: int) -> LevelConfig:
+	var st: int = maxi(1, stage_id)
 	var cfg := LevelConfig.new()
-	cfg.level_id = 1
-	cfg.mode = "BLITZ"
-	cfg.shape_name = "HEXAGON"
-	cfg.spin_mode = "TORQUE"
-	cfg.time_limit = 120.0
-	cfg.spin_speed = 0.18
-	cfg.biome_id = "sky_islands"
-	cfg.star_thresholds = PackedInt32Array([3500, 7000, 12000])
-	cfg.available_colors = PackedStringArray(["RED", "BLUE", "GREEN", "YELLOW"])
-	current_level_config = cfg
+	var rng := RandomNumberGenerator.new()
+	rng.seed = st * 6311 + 907
+	var all_cols: Array[String] = ["RED", "BLUE", "GREEN", "YELLOW", "PURPLE", "PINK"]
+	var col_count: int = 4 if st <= 2 else (5 if st <= 6 else 6)
+	var avail := PackedStringArray(all_cols.slice(0, col_count))
+	var rows_count: int = mini(6, 4 + ((st - 1) / 3))
+	var grid_rows: Array = []
+
+	for r in range(rows_count):
+		var cols: int = HexGrid.max_cols(r, 0)
+		var row_arr: Array[String] = []
+		var c: int = 0
+		while c < cols:
+			var color: String = avail[rng.randi_range(0, avail.size() - 1)]
+			var run_len: int = mini(cols - c, rng.randi_range(1, 2))
+			for _k in range(run_len):
+				row_arr.append(color)
+				c += 1
+		grid_rows.append(row_arr)
+
+	cfg.level_id = st
+	cfg.mode = "SKY_FALL"
+	cfg.biome_id = "sky_fall"
+	cfg.shots_limit = 999
+	cfg.star_thresholds = PackedInt32Array([2200 + st * 220, 4200 + st * 320, 6600 + st * 440])
+	cfg.available_colors = avail
+	cfg.grid_rows = grid_rows
+	return cfg
+
+func start_skyfall_mode(stage_id: int = 1) -> void:
+	play_mode = "SKY_FALL"
+	skyfall_stage_id = maxi(1, stage_id)
+	current_level_config = build_skyfall_stage(skyfall_stage_id)
 	CrashlyticsManager.set_gameplay_context(play_mode, current_level_config.level_id if current_level_config != null else 1)
 	AdManager.on_level_started()
 	get_tree().change_scene_to_file("res://scenes/gameplay/GameScene.tscn")

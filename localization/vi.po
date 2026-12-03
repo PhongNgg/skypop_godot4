@@ -178,20 +178,35 @@ msgstr "Cánh bướm"
 msgid "UI_BOSS_BTN"
 msgstr "👑 LÕI BOSS"
 
-msgid "UI_BLITZ_BTN"
-msgstr "⚡ ĐUA 120s"
+msgid "UI_SKYFALL_BTN"
+msgstr "❄ BÃO BÓNG"
+
+msgid "UI_SKYFALL_TITLE"
+msgstr "BÃO BÓNG"
+
+msgid "UI_SKYFALL_DROP"
+msgstr "NHỊP"
 
 msgid "UI_BOSS_SHORT"
 msgstr "Boss #%d"
 
-msgid "UI_BLITZ_WAVE"
-msgstr "Đợt %d"
+msgid "UI_SKYFALL_SHORT"
+msgstr "Bão Bóng #%d"
 
-msgid "BLITZ_FINISH_TITLE"
-msgstr "HẾT 120s! (%d ĐỢT)"
+msgid "SKYFALL_GAUGE_LABEL"
+msgstr "❄ RƠI HÀNG: %ds"
 
-msgid "BLITZ_AGAIN"
-msgstr "Đua lại 120s"
+msgid "SKYFALL_FREEZE_BONUS"
+msgstr "+3s ĐÓNG BĂNG"
+
+msgid "LOSE_SKYFALL_TITLE"
+msgstr "CHẠM VẠCH ĐỎ!"
+
+msgid "LOSE_SKYFALL_INFO"
+msgstr "Bóng đã chạm vạch nguy hiểm! Xóa 2 hàng dưới để tiếp tục?"
+
+msgid "LOSE_AD_SKYFALL"
+msgstr "Xem Ads (Xóa 2 hàng)"
 
 msgid "UI_BGM_ON"
 msgstr "Nhạc: BẬT"
@@ -214,8 +229,8 @@ msgstr "⏱ TÍNH THỜI GIAN\nHình khối xoay · Chặng %d"
 msgid "HUB_BOSS"
 msgstr "👑 LÕI BOSS\nĐổi màu tâm · Chặng %d"
 
-msgid "HUB_BLITZ"
-msgstr "⚡ ĐUA 120 GIÂY\nKỷ lục: %d"
+msgid "HUB_SKYFALL"
+msgstr "❄ BÃO BÓNG\nTràn hàng đỉnh · Chặng %d"
 
 msgid "UI_STAR_SHOTS"
 msgstr "Đã bắn: %d  (3★≤%d · 2★≤%d · 1★≤%d)"
@@ -240,9 +255,6 @@ msgstr "-%d HP!"
 
 msgid "BOSS_CRIT_DMG"
 msgstr "CHÍ MẠNG -%d HP!"
-
-msgid "BLITZ_WAVE_CLEAR"
-msgstr "QUÉT SẠCH! x%d!"
 
 msgid "WIN_GREAT_JOB"
 msgstr "TUYỆT VỜI!"

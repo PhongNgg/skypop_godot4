@@ -14,65 +14,75 @@ const ORIGIN_Y: float = 292.0
 
 var anchor_mode: String = "TOP" # "TOP" | "CORE"
 var core_cell: Vector2i = Vector2i(5, 4)
-var core_anchor_radius: int = 1 # 1 for TIMED/BLITZ, 2 for double-size BOSS core
+var core_anchor_radius: int = 1 # 1 for TIMED, 2 for double-size BOSS core
+var row_parity_offset: int = 0
 var local_origin: Vector2 = Vector2(ORIGIN_X, ORIGIN_Y)
 var cells: Dictionary = {} # Vector2i(col, row) -> Bubble node
 
-static func max_cols(row: int) -> int:
-	return EVEN_COLS if ((row & 1) == 0) else ODD_COLS
+const MAX_TOP_ROWS: int = 22
 
-static func is_valid_cell(cell: Vector2i) -> bool:
-	return cell.y >= 0 and cell.y < 14 and cell.x >= 0 and cell.x < max_cols(cell.y)
+static func max_cols(row: int, parity_offset: int = 0) -> int:
+	return EVEN_COLS if (((row + parity_offset) & 1) == 0) else ODD_COLS
+
+static func is_valid_cell(cell: Vector2i, parity_offset: int = 0) -> bool:
+	return cell.y >= 0 and cell.y < MAX_TOP_ROWS and cell.x >= 0 and cell.x < max_cols(cell.y, parity_offset)
 
 func is_cell_allowed(cell: Vector2i) -> bool:
 	if anchor_mode == "CORE":
-		return hex_distance(cell, core_cell) <= CORE_MAX_RADIUS
-	return is_valid_cell(cell)
+		return hex_distance(cell, core_cell, row_parity_offset) <= CORE_MAX_RADIUS
+	return is_valid_cell(cell, row_parity_offset)
 
 func cell_to_local(cell: Vector2i) -> Vector2:
-	var x_offset: float = (BUBBLE_DIAMETER * 0.5) if ((cell.y & 1) == 1) else 0.0
+	var parity: int = 0 if anchor_mode == "CORE" else row_parity_offset
+	var x_offset: float = (BUBBLE_DIAMETER * 0.5) if (((cell.y + parity) & 1) == 1) else 0.0
 	return Vector2(
 		local_origin.x + float(cell.x) * BUBBLE_DIAMETER + x_offset + BUBBLE_DIAMETER * 0.5,
 		local_origin.y + float(cell.y) * ROW_STEP_Y + BUBBLE_DIAMETER * 0.5
 	)
 
+func local_to_cell(local_pos: Vector2) -> Vector2i:
+	return local_to_nearest_cell(local_pos)
+
 func local_to_nearest_cell(local_pos: Vector2) -> Vector2i:
+	var parity: int = 0 if anchor_mode == "CORE" else row_parity_offset
 	var raw_row: int = int(roundf((local_pos.y - local_origin.y - BUBBLE_DIAMETER * 0.5) / ROW_STEP_Y))
-	var row: int = raw_row if anchor_mode == "CORE" else clampi(raw_row, 0, 13)
-	var x_offset: float = (BUBBLE_DIAMETER * 0.5) if ((row & 1) == 1) else 0.0
+	var row: int = raw_row if anchor_mode == "CORE" else clampi(raw_row, 0, MAX_TOP_ROWS - 1)
+	var x_offset: float = (BUBBLE_DIAMETER * 0.5) if (((row + parity) & 1) == 1) else 0.0
 	var raw_col: int = int(roundf((local_pos.x - local_origin.x - x_offset - BUBBLE_DIAMETER * 0.5) / BUBBLE_DIAMETER))
-	var col: int = raw_col if anchor_mode == "CORE" else clampi(raw_col, 0, max_cols(row) - 1)
+	var col: int = raw_col if anchor_mode == "CORE" else clampi(raw_col, 0, max_cols(row, parity) - 1)
 	return Vector2i(col, row)
 
-static func _raw_neighbor_dirs(row: int) -> Array[Vector2i]:
-	if (row & 1) == 0:
+static func _raw_neighbor_dirs(row: int, parity_offset: int = 0) -> Array[Vector2i]:
+	if ((row + parity_offset) & 1) == 0:
 		return [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(-1, -1), Vector2i(0, -1), Vector2i(-1, 1), Vector2i(0, 1)]
 	return [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(1, -1), Vector2i(0, 1), Vector2i(1, 1)]
 
-static func get_neighbors(cell: Vector2i) -> Array[Vector2i]:
+static func get_neighbors(cell: Vector2i, parity_offset: int = 0) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
-	for d: Vector2i in _raw_neighbor_dirs(cell.y):
+	for d: Vector2i in _raw_neighbor_dirs(cell.y, parity_offset):
 		var n: Vector2i = cell + d
-		if is_valid_cell(n):
+		if is_valid_cell(n, parity_offset):
 			out.append(n)
 	return out
 
 func get_cell_neighbors(cell: Vector2i) -> Array[Vector2i]:
+	var parity: int = 0 if anchor_mode == "CORE" else row_parity_offset
 	var out: Array[Vector2i] = []
-	for d: Vector2i in _raw_neighbor_dirs(cell.y):
+	for d: Vector2i in _raw_neighbor_dirs(cell.y, parity):
 		var n: Vector2i = cell + d
 		if is_cell_allowed(n):
 			out.append(n)
 	return out
 
-static func oddr_to_cube(cell: Vector2i) -> Vector3i:
-	var q: int = cell.x - ((cell.y - (cell.y & 1)) >> 1)
-	var r: int = cell.y
+static func oddr_to_cube(cell: Vector2i, parity_offset: int = 0) -> Vector3i:
+	var eff_y: int = cell.y + parity_offset
+	var q: int = cell.x - ((eff_y - (eff_y & 1)) >> 1)
+	var r: int = eff_y
 	return Vector3i(q, r, -q - r)
 
-static func hex_distance(a: Vector2i, b: Vector2i) -> int:
-	var ca := oddr_to_cube(a)
-	var cb := oddr_to_cube(b)
+static func hex_distance(a: Vector2i, b: Vector2i, parity_offset: int = 0) -> int:
+	var ca := oddr_to_cube(a, parity_offset)
+	var cb := oddr_to_cube(b, parity_offset)
 	return maxi(absi(ca.x - cb.x), maxi(absi(ca.y - cb.y), absi(ca.z - cb.z)))
 
 func _has_occupied_neighbor(cell: Vector2i) -> bool:
@@ -134,7 +144,7 @@ func find_nearest_empty_cell(local_pos: Vector2, hit_cell: Vector2i = Vector2i(-
 		for cand: Vector2i in candidates.keys():
 			var d: float = local_pos.distance_to(cell_to_local(cand))
 			# Prefer direct neighbors of hit_cell slightly over farther secondary cells
-			var adj_bonus: float = -10.0 if (has_hit and hex_distance(cand, hit_cell) == 1) else 0.0
+			var adj_bonus: float = -10.0 if (has_hit and hex_distance(cand, hit_cell, 0 if anchor_mode == "CORE" else row_parity_offset) == 1) else 0.0
 			var score_d: float = d + adj_bonus
 			if score_d < best_dist:
 				best_dist = score_d
@@ -211,9 +221,10 @@ func get_floating_cells() -> Array[Vector2i]:
 	return floating
 
 func get_cells_in_radius(center: Vector2i, radius: int) -> Array[Vector2i]:
+	var parity: int = 0 if anchor_mode == "CORE" else row_parity_offset
 	var out: Array[Vector2i] = []
 	for cell: Vector2i in cells.keys():
-		if hex_distance(center, cell) <= radius and cells[cell].obstacle_type != "CORE":
+		if hex_distance(center, cell, parity) <= radius and cells[cell].obstacle_type != "CORE":
 			out.append(cell)
 	return out
 

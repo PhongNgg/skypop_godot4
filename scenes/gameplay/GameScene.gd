@@ -40,7 +40,10 @@ var base_spin_speed: float = 0.0
 var angular_velocity: float = 0.0
 var spin_mode: String = "STEADY"
 var shape_name: String = ""
-var blitz_wave: int = 1
+var skyfall_interval: float = 14.0
+var skyfall_timer: float = 14.0
+var _skyfall_last_warn_sec: int = -1
+var _skyfall_freeze_tint_timer: float = 0.0
 var boss_shift_timer: float = 10.0
 var boss_shift_interval: float = 10.0
 var boss_max_hp: int = 10
@@ -94,9 +97,10 @@ var _boss_hp_label: Label = null
 var _boss_timer_label: Label = null
 var _boss_wave_rings: Array[Dictionary] = []
 
-var _blitz_mult_panel: PanelContainer = null
-var _blitz_mult_label: Label = null
-var _blitz_wave_label: Label = null
+var _skyfall_drop_panel: PanelContainer = null
+var _skyfall_drop_label: Label = null
+var _skyfall_drop_bar: ProgressBar = null
+var _skyfall_drop_fill_sb: StyleBoxFlat = null
 
 # Cached Node References
 @onready var bubble_pool: BubblePool = $BubblePool
@@ -304,42 +308,58 @@ func _build_mode_specific_huds() -> void:
 	hb_b.add_child(_boss_timer_label)
 	hud_layer.add_child(_boss_hp_panel)
 
-	# 3. BLITZ 120s: Bold Multiplier Badge (x1, x2, x3, x4...) prominently on screen
-	_blitz_mult_panel = PanelContainer.new()
-	var sb_z := StyleBoxFlat.new()
-	sb_z.bg_color = Color(0.24, 0.08, 0.02, 0.84)
-	sb_z.border_color = Color("#FDE047")
-	sb_z.set_border_width_all(3)
-	sb_z.set_corner_radius_all(32)
-	sb_z.content_margin_left = 26
-	sb_z.content_margin_right = 26
-	sb_z.content_margin_top = 6
-	sb_z.content_margin_bottom = 6
-	sb_z.shadow_color = Color(1.0, 0.58, 0.12, 0.50)
-	sb_z.shadow_size = 14
-	_blitz_mult_panel.add_theme_stylebox_override("panel", sb_z)
-	_blitz_mult_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_blitz_mult_panel.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	_blitz_mult_panel.visible = false
+	# 3. SKY FALL: Sleek Arctic Drop Gauge Progress Bar
+	_skyfall_drop_panel = PanelContainer.new()
+	var sb_sf := StyleBoxFlat.new()
+	sb_sf.bg_color = Color(0.04, 0.14, 0.28, 0.84)
+	sb_sf.border_color = Color("#38BDF8")
+	sb_sf.set_border_width_all(2)
+	sb_sf.set_corner_radius_all(22)
+	sb_sf.content_margin_left = 18
+	sb_sf.content_margin_right = 18
+	sb_sf.content_margin_top = 6
+	sb_sf.content_margin_bottom = 6
+	sb_sf.shadow_color = Color(0.14, 0.68, 0.98, 0.35)
+	sb_sf.shadow_size = 10
+	_skyfall_drop_panel.add_theme_stylebox_override("panel", sb_sf)
+	_skyfall_drop_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_skyfall_drop_panel.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	_skyfall_drop_panel.visible = false
 
-	var hb_z := HBoxContainer.new()
-	hb_z.alignment = BoxContainer.ALIGNMENT_CENTER
-	hb_z.add_theme_constant_override("separation", 18)
-	hb_z.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_blitz_mult_panel.add_child(hb_z)
+	var hb_sf := HBoxContainer.new()
+	hb_sf.add_theme_constant_override("separation", 14)
+	hb_sf.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_skyfall_drop_panel.add_child(hb_sf)
 
-	_blitz_mult_label = Label.new()
-	_blitz_mult_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_blitz_mult_label.add_theme_font_size_override("font_size", 54)
-	UiTheme.style_game_text(_blitz_mult_label, UiTheme.GAME_TEXT_FILL, UiTheme.GAME_TEXT_OUTLINE, 10, UiTheme.GAME_TEXT_EXTRUDE, Vector2i(0, 4))
-	hb_z.add_child(_blitz_mult_label)
+	_skyfall_drop_label = Label.new()
+	_skyfall_drop_label.custom_minimum_size = Vector2(228.0, 0.0)
+	_skyfall_drop_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_skyfall_drop_label.add_theme_font_size_override("font_size", 23)
+	UiTheme.style_game_text(_skyfall_drop_label, Color("#BAE6FD"), Color("#0369A1"), 6, Color("#082F49"), Vector2i(0, 2))
+	hb_sf.add_child(_skyfall_drop_label)
 
-	_blitz_wave_label = Label.new()
-	_blitz_wave_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_blitz_wave_label.add_theme_font_size_override("font_size", 28)
-	UiTheme.style_game_text(_blitz_wave_label, UiTheme.GAME_TEXT_FILL, UiTheme.GAME_TEXT_OUTLINE, 7, UiTheme.GAME_TEXT_EXTRUDE, Vector2i(0, 3))
-	hb_z.add_child(_blitz_wave_label)
-	hud_layer.add_child(_blitz_mult_panel)
+	_skyfall_drop_bar = ProgressBar.new()
+	_skyfall_drop_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_skyfall_drop_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_skyfall_drop_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_skyfall_drop_bar.custom_minimum_size = Vector2(0.0, 22.0)
+	_skyfall_drop_bar.max_value = 14.0
+	_skyfall_drop_bar.value = 14.0
+	_skyfall_drop_bar.show_percentage = false
+	var sb_sfbg := StyleBoxFlat.new()
+	sb_sfbg.bg_color = Color(0.04, 0.09, 0.20, 0.92)
+	sb_sfbg.border_color = Color(0.45, 0.82, 1.0, 0.35)
+	sb_sfbg.set_border_width_all(2)
+	sb_sfbg.set_corner_radius_all(11)
+	_skyfall_drop_fill_sb = StyleBoxFlat.new()
+	_skyfall_drop_fill_sb.bg_color = Color("#38BDF8")
+	_skyfall_drop_fill_sb.border_color = Color("#BAE6FD")
+	_skyfall_drop_fill_sb.border_width_top = 3
+	_skyfall_drop_fill_sb.set_corner_radius_all(10)
+	_skyfall_drop_bar.add_theme_stylebox_override("background", sb_sfbg)
+	_skyfall_drop_bar.add_theme_stylebox_override("fill", _skyfall_drop_fill_sb)
+	hb_sf.add_child(_skyfall_drop_bar)
+	hud_layer.add_child(_skyfall_drop_panel)
 
 func _attach_badge(btn: Button, key: String) -> void:
 	var badge := PanelContainer.new()
@@ -437,7 +457,7 @@ func _apply_adaptive_layout() -> void:
 	top_bar.offset_bottom = layout.safe_top + 168.0
 	top_bar.offset_left = maxf(24.0, maxf(layout.safe_left + 16.0, layout.content_margin_x * 0.5))
 	top_bar.offset_right = -maxf(24.0, maxf(layout.safe_right + 16.0, layout.content_margin_x * 0.5))
-	var combo_top: float = layout.safe_top + (278.0 if game_mode == "BLITZ" else 242.0)
+	var combo_top: float = layout.safe_top + 250.0
 	combo_label.offset_top = combo_top
 	combo_label.offset_bottom = combo_top + 48.0
 	if _star_meter_panel != null:
@@ -462,14 +482,14 @@ func _apply_adaptive_layout() -> void:
 		_boss_hp_panel.offset_left = bh_m
 		_boss_hp_panel.offset_right = -bh_m
 		_boss_hp_panel.pivot_offset = Vector2(bh_w * 0.5, 29.0)
-	if _blitz_mult_panel != null:
-		var bz_w: float = minf(420.0, layout.viewport_size.x - 160.0)
-		var bz_m: float = (layout.viewport_size.x - bz_w) * 0.5
-		_blitz_mult_panel.offset_top = layout.safe_top + 194.0
-		_blitz_mult_panel.offset_bottom = layout.safe_top + 276.0
-		_blitz_mult_panel.offset_left = bz_m
-		_blitz_mult_panel.offset_right = -bz_m
-		_blitz_mult_panel.pivot_offset = Vector2(bz_w * 0.5, 42.0)
+	if _skyfall_drop_panel != null:
+		var sf_w: float = minf(680.0, layout.viewport_size.x - 96.0)
+		var sf_m: float = (layout.viewport_size.x - sf_w) * 0.5
+		_skyfall_drop_panel.offset_top = layout.safe_top + 194.0
+		_skyfall_drop_panel.offset_bottom = layout.safe_top + 244.0
+		_skyfall_drop_panel.offset_left = sf_m
+		_skyfall_drop_panel.offset_right = -sf_m
+		_skyfall_drop_panel.pivot_offset = Vector2(sf_w * 0.5, 25.0)
 
 	var pad_bot: float = layout.safe_bottom + float(AdManager.get_banner_safe_height()) + 18.0
 	var dock_h: float = 142.0
@@ -505,11 +525,12 @@ func _load_current_level() -> void:
 		GameManager.current_level_config = level_cfg
 
 	game_mode = level_cfg.mode
-	is_shape_mode = game_mode in ["TIMED", "BOSS", "BLITZ"]
+	is_shape_mode = game_mode in ["TIMED", "BOSS"]
 	star_thresholds = level_cfg.star_thresholds
 	star_shot_limits = level_cfg.star_shot_limits
 	shots_used = 0
 	_last_live_stars = 3
+	grid.row_parity_offset = 0
 	available_colors.clear()
 	for c: String in level_cfg.available_colors:
 		available_colors.append(c)
@@ -520,7 +541,7 @@ func _load_current_level() -> void:
 		grid.core_anchor_radius = 2 if game_mode == "BOSS" else 1
 		board_pivot.position = layout.shape_center
 		board_pivot.rotation = 0.0
-		board_pivot.scale = Vector2(0.86, 0.86) if game_mode == "BLITZ" else Vector2.ONE
+		board_pivot.scale = Vector2.ONE
 		grid.local_origin = Vector2.ZERO
 		grid.local_origin = -grid.cell_to_local(ShapeGenerator.CENTER_CELL)
 		time_left = level_cfg.time_limit
@@ -534,8 +555,7 @@ func _load_current_level() -> void:
 		speed_combo_level = 1
 		speed_combo_timer = 0.0
 		shots_left = 999
-		blitz_wave = 1
-		var stage_seed: int = GameManager.timed_stage_id if game_mode == "TIMED" else (GameManager.boss_stage_id if game_mode == "BOSS" else blitz_wave)
+		var stage_seed: int = GameManager.timed_stage_id if game_mode == "TIMED" else GameManager.boss_stage_id
 		_spawn_shape_wave(level_cfg.shape_name, stage_seed)
 	else:
 		grid.anchor_mode = "TOP"
@@ -544,10 +564,18 @@ func _load_current_level() -> void:
 		board_pivot.rotation = 0.0
 		board_pivot.scale = Vector2.ONE
 		grid.local_origin = Vector2(layout.grid_origin_x, layout.top_wall)
-		shots_left = level_cfg.shots_limit
+		if game_mode == "SKY_FALL":
+			var sf_stage: int = maxi(1, GameManager.skyfall_stage_id)
+			skyfall_interval = maxf(8.0, 14.0 - float(sf_stage - 1) * 0.5)
+			skyfall_timer = skyfall_interval
+			_skyfall_last_warn_sec = -1
+			_skyfall_freeze_tint_timer = 0.0
+			shots_left = 999
+		else:
+			shots_left = level_cfg.shots_limit
 		for r: int in range(level_cfg.grid_rows.size()):
 			var row_arr: Array = level_cfg.grid_rows[r]
-			for c: int in range(mini(row_arr.size(), HexGrid.max_cols(r))):
+			for c: int in range(mini(row_arr.size(), HexGrid.max_cols(r, grid.row_parity_offset))):
 				var token: String = str(row_arr[c])
 				if token.is_empty() or token == ".":
 					continue
@@ -578,9 +606,7 @@ func _spawn_shape_wave(p_shape: String, stage_seed: int) -> void:
 	grid.cells.clear()
 	shape_name = p_shape
 	var items: Array[Dictionary]
-	if game_mode == "BLITZ":
-		items = ShapeGenerator.generate_blitz_wave_cells(shape_name, available_colors, stage_seed)
-	elif game_mode == "BOSS":
+	if game_mode == "BOSS":
 		items = ShapeGenerator.generate_boss_shape_cells(shape_name, available_colors, stage_seed)
 	else:
 		items = ShapeGenerator.generate_shape_cells(shape_name, available_colors, stage_seed)
@@ -726,15 +752,30 @@ func _swap_bubbles() -> void:
 		_update_shooter_previews()
 	)
 
+func _has_unlimited_shots() -> bool:
+	return is_shape_mode or game_mode == "SKY_FALL"
+
+func _get_skyfall_danger_y() -> float:
+	return pod_center.y - 165.0
+
+func _is_skyfall_danger_breached() -> bool:
+	if game_mode != "SKY_FALL":
+		return false
+	var danger_y: float = _get_skyfall_danger_y()
+	for b: Bubble in grid.cells.values():
+		if b.global_position.y + 38.0 >= danger_y:
+			return true
+	return false
+
 func _fire_bubble() -> void:
 	_aim_points.clear()
 	_has_aim_target = false
 	_redraw_overlays()
-	if not is_shape_mode and shots_left <= 0:
+	if not _has_unlimited_shots() and shots_left <= 0:
 		return
-	if not is_shape_mode:
+	if not _has_unlimited_shots():
 		shots_left -= 1
-		shots_used += 1
+	shots_used += 1
 	EventBus.sfx_requested.emit("shoot", 1.0)
 	_pod_recoil = 1.0
 	_muzzle_flash = 1.0
@@ -742,10 +783,9 @@ func _fire_bubble() -> void:
 	_flying_bubble = bubble_pool.acquire(self)
 	_flying_bubble.position = shooter_pos
 	_flying_bubble.setup(current_color, "", armed_special)
-	var fly_sc: float = board_pivot.scale.x if game_mode == "BLITZ" else 1.0
-	_flying_bubble.scale = Vector2(0.86, 1.14) * fly_sc
+	_flying_bubble.scale = Vector2(0.86, 1.14)
 	var tw_fly: Tween = create_tween()
-	tw_fly.tween_property(_flying_bubble, "scale", Vector2(fly_sc, fly_sc), 0.08).set_trans(Tween.TRANS_SINE)
+	tw_fly.tween_property(_flying_bubble, "scale", Vector2.ONE, 0.08).set_trans(Tween.TRANS_SINE)
 
 	_flying_vel = _aim_dir * LAUNCH_SPEED
 	armed_special = ""
@@ -869,17 +909,31 @@ func _process(delta: float) -> void:
 				_has_aim_target = true
 		if time_left <= 0.0 and _flying_bubble == null:
 			_game_over = true
-			if game_mode == "BLITZ":
-				SaveManager.record_blitz_score(score)
-				var stars: int = 3 if score >= star_thresholds[2] else (2 if score >= star_thresholds[1] else 1)
-				var coins: int = 40 + blitz_wave * 15
-				SaveManager.add_coins(coins)
-				EventBus.sfx_requested.emit("win", 1.0)
-				_show_end_popup(true, stars, coins)
-			else:
-				EventBus.sfx_requested.emit("lose", 1.0)
-				_show_end_popup(false, 0, 0)
+			EventBus.sfx_requested.emit("lose", 1.0)
+			_show_end_popup(false, 0, 0)
 			return
+	elif not _game_over and game_mode == "SKY_FALL" and popup_layer.get_child_count() == 0:
+		if _skyfall_freeze_tint_timer > 0.0:
+			_skyfall_freeze_tint_timer = maxf(0.0, _skyfall_freeze_tint_timer - delta)
+		skyfall_timer = maxf(0.0, skyfall_timer - delta)
+		if skyfall_timer > 0.0 and skyfall_timer <= 2.0:
+			board_pivot.position = Vector2(sin(_visual_time * 44.0) * 4.5, 0.0)
+			var warn_sec: int = int(ceilf(skyfall_timer))
+			if warn_sec != _skyfall_last_warn_sec:
+				_skyfall_last_warn_sec = warn_sec
+				EventBus.sfx_requested.emit("ui_click", 1.35)
+		else:
+			_skyfall_last_warn_sec = -1
+			if board_pivot.position != Vector2.ZERO:
+				board_pivot.position = Vector2.ZERO
+		var drop_sec: int = maxi(0, int(ceilf(skyfall_timer)))
+		shots_label.set_hud_values(tr("UI_SKYFALL_DROP"), "%ds" % drop_sec)
+		shots_label.set_warning_state(drop_sec <= 3)
+		_refresh_mode_huds()
+		if skyfall_timer <= 0.0 and _flying_bubble == null:
+			_trigger_skyfall_row_shift()
+			if _game_over:
+				return
 
 	_redraw_overlays()
 
@@ -942,9 +996,12 @@ func _process(delta: float) -> void:
 				_trigger_shake(10.0)
 				EventBus.sfx_requested.emit("fire", 1.0)
 			if pos.y <= layout.top_wall:
+				var fire_burned_cnt: int = _temp_burn_cells.size()
 				_flying_bubble.play_pop_and_recycle()
 				_flying_bubble = null
-				_drop_orphans()
+				var fire_dropped: int = _drop_orphans()
+				if game_mode == "SKY_FALL" and (fire_burned_cnt >= 5 or fire_dropped > 0):
+					_grant_skyfall_freeze_bonus(Vector2(layout.center_x, layout.top_wall + 120.0))
 				_check_end_state()
 				return
 			continue
@@ -1188,7 +1245,9 @@ func _resolve_impact(hit_cell: Vector2i = Vector2i(-999, -999), snap_world_pos: 
 	if popped_count > 0:
 		_spawn_floating_text(impact_world, "+%d" % earned_pts, Color("#FFFFFF"), 36)
 		SaveManager.add_quest_progress("pop_100", popped_count)
-		_drop_orphans()
+		var dropped_cnt: int = _drop_orphans()
+		if game_mode == "SKY_FALL" and (popped_count >= 5 or dropped_cnt > 0):
+			_grant_skyfall_freeze_bonus(impact_world + Vector2(0.0, -56.0))
 
 	_refresh_hud()
 	_check_end_state()
@@ -1208,7 +1267,7 @@ func _pop_cell(cell: Vector2i, pts: int, big_fx: bool = false) -> void:
 	if b.obstacle_type == "CORE":
 		return
 	grid.cells.erase(cell)
-	var mult: int = blitz_wave if game_mode == "BLITZ" else (speed_combo_level if game_mode == "TIMED" else 1)
+	var mult: int = speed_combo_level if game_mode == "TIMED" else 1
 	score += pts * mult
 	var burst := PopBurst.new()
 	burst.position = b.global_position
@@ -1216,10 +1275,10 @@ func _pop_cell(cell: Vector2i, pts: int, big_fx: bool = false) -> void:
 	fx_layer.add_child(burst)
 	b.play_pop_and_recycle()
 
-func _drop_orphans() -> void:
+func _drop_orphans() -> int:
 	var orphans: Array[Vector2i] = grid.get_floating_cells()
 	if orphans.is_empty():
-		return
+		return 0
 	var avg_pos: Vector2 = Vector2.ZERO
 	for c: Vector2i in orphans:
 		var b: Bubble = grid.cells[c] as Bubble
@@ -1244,6 +1303,102 @@ func _drop_orphans() -> void:
 	elif is_shape_mode and orphans.size() >= 4:
 		time_left += 3.0
 	SaveManager.add_quest_progress("drop_20", orphans.size())
+	return orphans.size()
+
+func _grant_skyfall_freeze_bonus(fx_pos: Vector2) -> void:
+	skyfall_timer = minf(skyfall_interval, skyfall_timer + 3.0)
+	_skyfall_freeze_tint_timer = 0.95
+	_spawn_floating_text(fx_pos, tr("SKYFALL_FREEZE_BONUS"), Color("#67E8F9"), 46)
+	if _skyfall_drop_panel != null:
+		var tw_f: Tween = create_tween()
+		tw_f.tween_property(_skyfall_drop_panel, "scale", Vector2(1.07, 1.07), 0.08).set_trans(Tween.TRANS_BACK)
+		tw_f.tween_property(_skyfall_drop_panel, "scale", Vector2.ONE, 0.14)
+	_refresh_mode_huds()
+
+func _trigger_skyfall_row_shift() -> void:
+	if _game_over:
+		return
+	board_pivot.position = Vector2.ZERO
+	_skyfall_last_warn_sec = -1
+
+	# 1. Toggle row parity offset so shifted hex rows maintain exact staggered coordinates and neighbors
+	grid.row_parity_offset = (grid.row_parity_offset + 1) % 2
+
+	# 2. Shift every existing cell down by 1 row
+	var shifted_cells: Dictionary = {}
+	for cell: Vector2i in grid.cells.keys():
+		var b: Bubble = grid.cells[cell] as Bubble
+		var next_cell := Vector2i(cell.x, cell.y + 1)
+		b.grid_cell = next_cell
+		shifted_cells[next_cell] = b
+	grid.cells = shifted_cells
+
+	# 3. Spawn a fresh top row at row = 0 with zero instant floating orphans
+	var palette: Array[String] = grid.get_remaining_colors()
+	if palette.size() < 2:
+		palette = available_colors.duplicate()
+	var cols0: int = HexGrid.max_cols(0, grid.row_parity_offset)
+	var gap_col: int = (randi() % cols0) if (cols0 > 4 and randf() < 0.25) else -1
+	var c: int = 0
+	while c < cols0:
+		if c == gap_col:
+			c += 1
+			continue
+		var col_pick: String = palette[randi() % palette.size()]
+		var run_len: int = mini(cols0 - c, 2 if randf() < 0.55 else 1)
+		for _k: int in range(run_len):
+			if c == gap_col:
+				break
+			var cell0 := Vector2i(c, 0)
+			var nb: Bubble = _spawn_grid_bubble(cell0, col_pick, "")
+			nb.position = grid.cell_to_local(cell0) - Vector2(0.0, HexGrid.ROW_STEP_Y)
+			c += 1
+
+	# Guarantee leaving gap_col did not create any instant floating orphan
+	if gap_col >= 0 and not grid.get_floating_cells().is_empty():
+		var fill_cell := Vector2i(gap_col, 0)
+		var fill_col: String = palette[randi() % palette.size()]
+		var fb: Bubble = _spawn_grid_bubble(fill_cell, fill_col, "")
+		fb.position = grid.cell_to_local(fill_cell) - Vector2(0.0, HexGrid.ROW_STEP_Y)
+
+	# 4. Animate all shifted and newly spawned bubbles sliding down smoothly over 0.26s
+	var tw: Tween = create_tween()
+	tw.set_parallel(true)
+	for cell: Vector2i in grid.cells.keys():
+		var b_anim: Bubble = grid.cells[cell] as Bubble
+		var target_pos: Vector2 = grid.cell_to_local(cell)
+		tw.tween_property(b_anim, "position", target_pos, 0.26).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.chain().tween_callback(func() -> void:
+		if not _game_over and _is_skyfall_danger_breached():
+			_game_over = true
+			EventBus.sfx_requested.emit("lose", 1.0)
+			_show_end_popup(false, 0, 0)
+	)
+
+	# 5. Reset drop timer and update active aim preview
+	skyfall_timer = skyfall_interval
+	EventBus.sfx_requested.emit("swap", 0.85)
+	if _is_aiming and _aim_points.size() >= 2:
+		_update_aim(shooter_pos + _aim_dir * 400.0)
+	_refresh_hud()
+
+func _clear_skyfall_bottom_rows(rows_to_clear: int) -> void:
+	var max_r: int = -1
+	for cell: Vector2i in grid.cells.keys():
+		if cell.y > max_r:
+			max_r = cell.y
+	if max_r < 0:
+		return
+	var min_clear_row: int = maxi(1, max_r - rows_to_clear + 1)
+	var to_remove: Array[Vector2i] = []
+	for cell: Vector2i in grid.cells.keys():
+		if cell.y >= min_clear_row:
+			to_remove.append(cell)
+	for cell: Vector2i in to_remove:
+		_pop_cell(cell, 50, true)
+	_drop_orphans()
+	skyfall_timer = skyfall_interval
+	board_pivot.position = Vector2.ZERO
 
 func _spawn_lightning_beam(y_pos: float) -> void:
 	var line := Line2D.new()
@@ -1263,31 +1418,11 @@ func _spawn_lightning_beam(y_pos: float) -> void:
 func _check_end_state() -> void:
 	var won_now: bool = (boss_hp <= 0) if game_mode == "BOSS" else (grid.non_core_count() == 0)
 	if won_now:
-		if game_mode == "BLITZ":
-			blitz_wave += 1
-			score += 600 * blitz_wave
-			time_left += 5.0
-			base_spin_speed = minf(0.45, base_spin_speed + 0.03)
-			if blitz_wave >= 4 and not available_colors.has("PURPLE"):
-				available_colors.append("PURPLE")
-			EventBus.sfx_requested.emit("rainbow", 1.0)
-			_trigger_shake(10.0)
-			_spawn_floating_text(board_pivot.position + Vector2(0.0, -40.0), tr("BLITZ_WAVE_CLEAR") % blitz_wave, Color("#FEF08A"), 54)
-			if _blitz_mult_panel != null:
-				var tw_m: Tween = create_tween()
-				tw_m.tween_property(_blitz_mult_panel, "scale", Vector2(1.38, 1.38), 0.10).set_trans(Tween.TRANS_BACK)
-				tw_m.tween_property(_blitz_mult_panel, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_ELASTIC)
-			_spawn_shape_wave(ShapeGenerator.get_shape_for_stage(blitz_wave), blitz_wave)
-			current_color = _pick_next_color()
-			next_color = _pick_next_color()
-			queued_color = _pick_next_color()
-			_update_shooter_previews()
-			_refresh_hud()
-			return
-
 		_game_over = true
 		if is_shape_mode:
 			score += int(time_left) * 40
+		elif game_mode == "SKY_FALL":
+			score += int(skyfall_timer) * 60
 		else:
 			score += shots_left * 150
 		var stars: int = 1
@@ -1303,6 +1438,8 @@ func _check_end_state() -> void:
 			SaveManager.record_timed_stage(GameManager.timed_stage_id, score)
 		elif game_mode == "BOSS":
 			SaveManager.record_boss_stage(GameManager.boss_stage_id)
+		elif game_mode == "SKY_FALL":
+			SaveManager.record_skyfall_stage(GameManager.skyfall_stage_id, score)
 		else:
 			SaveManager.record_level_win(GameManager.current_level_id, stars)
 		SaveManager.add_coins(reward_coins)
@@ -1310,7 +1447,11 @@ func _check_end_state() -> void:
 			SaveManager.add_item(level_cfg.chest_reward, 1)
 		EventBus.sfx_requested.emit("win", 1.0)
 		_show_end_popup(true, stars, reward_coins)
-	elif not is_shape_mode and shots_left <= 0:
+	elif game_mode == "SKY_FALL" and _is_skyfall_danger_breached():
+		_game_over = true
+		EventBus.sfx_requested.emit("lose", 1.0)
+		_show_end_popup(false, 0, 0)
+	elif game_mode == "CLASSIC" and shots_left <= 0:
 		_game_over = true
 		EventBus.sfx_requested.emit("lose", 1.0)
 		_show_end_popup(false, 0, 0)
@@ -1339,16 +1480,16 @@ func _show_end_popup(won: bool, stars: int, reward_coins: int) -> void:
 		lv_title = tr("UI_TIMED_SHORT") % GameManager.timed_stage_id
 	elif game_mode == "BOSS":
 		lv_title = tr("UI_BOSS_SHORT") % GameManager.boss_stage_id
-	elif game_mode == "BLITZ":
-		lv_title = tr("UI_BLITZ_WAVE") % blitz_wave
+	elif game_mode == "SKY_FALL":
+		lv_title = tr("UI_SKYFALL_SHORT") % GameManager.skyfall_stage_id
 	else:
 		lv_title = "Level %03d" % GameManager.current_level_id
 
 	var headline_txt: String
-	if game_mode == "BLITZ":
-		headline_txt = tr("BLITZ_FINISH_TITLE") % blitz_wave
-	elif won:
+	if won:
 		headline_txt = tr("WIN_GREAT_JOB")
+	elif game_mode == "SKY_FALL":
+		headline_txt = tr("LOSE_SKYFALL_TITLE")
 	else:
 		headline_txt = tr("LOSE_TIME_TITLE") if is_shape_mode else tr("LOSE_TITLE")
 
@@ -1356,6 +1497,8 @@ func _show_end_popup(won: bool, stars: int, reward_coins: int) -> void:
 	if won:
 		if game_mode == "CLASSIC" and star_shot_limits.size() >= 3:
 			sub_txt = tr("WIN_SHOTS_USED") % [shots_used, star_shot_limits[0], star_shot_limits[1], star_shot_limits[2]]
+	elif game_mode == "SKY_FALL":
+		sub_txt = tr("LOSE_SKYFALL_INFO")
 	else:
 		sub_txt = tr("LOSE_TIME_INFO") if is_shape_mode else tr("LOSE_INFO")
 
@@ -1366,7 +1509,7 @@ func _show_end_popup(won: bool, stars: int, reward_coins: int) -> void:
 		chest_txt = tr("UI_HARD_CHEST").replace("\n", " ")
 
 	var overlay := CompletedPopupOverlay.new()
-	var lv_ref: int = GameManager.timed_stage_id if game_mode == "TIMED" else (GameManager.boss_stage_id if game_mode == "BOSS" else GameManager.current_level_id)
+	var lv_ref: int = GameManager.timed_stage_id if game_mode == "TIMED" else (GameManager.boss_stage_id if game_mode == "BOSS" else (GameManager.skyfall_stage_id if game_mode == "SKY_FALL" else GameManager.current_level_id))
 
 	var on_replay := func() -> void:
 		AdManager.try_show_interstitial(lv_ref, func() -> void:
@@ -1374,8 +1517,8 @@ func _show_end_popup(won: bool, stars: int, reward_coins: int) -> void:
 				GameManager.start_timed_mode(GameManager.timed_stage_id)
 			elif game_mode == "BOSS":
 				GameManager.start_boss_mode(GameManager.boss_stage_id)
-			elif game_mode == "BLITZ":
-				GameManager.start_blitz_mode()
+			elif game_mode == "SKY_FALL":
+				GameManager.start_skyfall_mode(GameManager.skyfall_stage_id)
 			else:
 				GameManager.start_level(GameManager.current_level_id)
 		)
@@ -1386,8 +1529,8 @@ func _show_end_popup(won: bool, stars: int, reward_coins: int) -> void:
 				GameManager.start_timed_mode(GameManager.timed_stage_id + 1)
 			elif game_mode == "BOSS":
 				GameManager.start_boss_mode(GameManager.boss_stage_id + 1)
-			elif game_mode == "BLITZ":
-				GameManager.start_blitz_mode()
+			elif game_mode == "SKY_FALL":
+				GameManager.start_skyfall_mode(GameManager.skyfall_stage_id + 1)
 			else:
 				GameManager.start_level(GameManager.current_level_id + 1)
 		)
@@ -1410,6 +1553,8 @@ func _show_end_popup(won: bool, stars: int, reward_coins: int) -> void:
 			AdManager.show_rewarded("lose_extra", func() -> void:
 				if is_shape_mode:
 					time_left += 20.0
+				elif game_mode == "SKY_FALL":
+					_clear_skyfall_bottom_rows(2)
 				else:
 					shots_left += 5
 				_game_over = false
@@ -1418,6 +1563,7 @@ func _show_end_popup(won: bool, stars: int, reward_coins: int) -> void:
 				_refresh_hud()
 			)
 
+	var lose_ad_label: String = tr("LOSE_AD_SKYFALL") if game_mode == "SKY_FALL" else (tr("LOSE_AD_TIME") if is_shape_mode else tr("LOSE_AD_EXTRA"))
 	overlay.build({
 		"won": won,
 		"stars": stars,
@@ -1428,7 +1574,7 @@ func _show_end_popup(won: bool, stars: int, reward_coins: int) -> void:
 		"sub_info": sub_txt,
 		"chest_icon": chest_ic,
 		"chest_text": chest_txt,
-		"ad_text": (tr("WIN_AD_X2") % reward_coins) if won else (tr("LOSE_AD_TIME") if is_shape_mode else tr("LOSE_AD_EXTRA")),
+		"ad_text": (tr("WIN_AD_X2") % reward_coins) if won else lose_ad_label,
 		"ad_claimed_text": tr("WIN_AD_CLAIMED"),
 		"on_home": func() -> void: GameManager.go_to_mode_hub(),
 		"on_map": func() -> void: GameManager.go_to_level_map(),
@@ -1526,10 +1672,11 @@ func _refresh_hud() -> void:
 		level_label.set_hud_values(_extract_hud_title(tr("UI_BOSS_SHORT")), str(GameManager.boss_stage_id))
 		shots_label.set_hud_values(_extract_hud_title(tr("UI_TIME")), "%ds" % time_sec)
 		shots_label.set_warning_state(time_sec <= 10)
-	elif game_mode == "BLITZ":
-		level_label.set_hud_values(_extract_hud_title(tr("UI_BLITZ_WAVE")), str(blitz_wave))
-		shots_label.set_hud_values(_extract_hud_title(tr("UI_TIME")), "%ds" % time_sec)
-		shots_label.set_warning_state(time_sec <= 10)
+	elif game_mode == "SKY_FALL":
+		var drop_sec: int = maxi(0, int(ceilf(skyfall_timer)))
+		level_label.set_hud_values(tr("UI_SKYFALL_TITLE"), str(GameManager.skyfall_stage_id))
+		shots_label.set_hud_values(tr("UI_SKYFALL_DROP"), "%ds" % drop_sec)
+		shots_label.set_warning_state(drop_sec <= 3)
 	else:
 		level_label.set_hud_values(_extract_hud_title(tr("UI_LEVEL")), str(GameManager.current_level_id))
 		shots_label.set_hud_values(_extract_hud_title(tr("UI_SHOTS")), str(shots_left))
@@ -1560,15 +1707,26 @@ func _refresh_mode_huds() -> void:
 			_boss_hp_label.text = tr("BOSS_HP_LABEL") % [boss_hp, boss_max_hp]
 			_boss_timer_label.text = "⏱ %ds" % maxi(0, int(ceilf(boss_shift_timer)))
 
-	if _blitz_mult_panel != null:
-		_blitz_mult_panel.visible = (game_mode == "BLITZ")
-		if game_mode == "BLITZ":
-			_blitz_mult_label.text = "x%d" % blitz_wave
-			_blitz_wave_label.text = tr("UI_BLITZ_WAVE") % blitz_wave
-			var mult_cols: Array[Color] = [Color("#7DD3FC"), Color("#5EEAD4"), UiTheme.GAME_TEXT_FILL, Color("#FB923C"), Color("#F472B6")]
-			var mc: Color = mult_cols[mini(blitz_wave - 1, mult_cols.size() - 1)]
-			var is_gold: bool = blitz_wave >= 3
-			UiTheme.style_game_text(_blitz_mult_label, mc, UiTheme.GAME_TEXT_OUTLINE if is_gold else Color("#0369A1"), 10, UiTheme.GAME_TEXT_EXTRUDE if is_gold else Color("#0C4A6E"), Vector2i(0, 4))
+	if _skyfall_drop_panel != null:
+		_skyfall_drop_panel.visible = (game_mode == "SKY_FALL")
+		if game_mode == "SKY_FALL":
+			var drop_sec: int = maxi(0, int(ceilf(skyfall_timer)))
+			_skyfall_drop_bar.max_value = maxf(1.0, skyfall_interval)
+			_skyfall_drop_bar.value = clampf(skyfall_timer, 0.0, skyfall_interval)
+			_skyfall_drop_label.text = tr("SKYFALL_GAUGE_LABEL") % drop_sec
+			if _skyfall_drop_fill_sb != null:
+				if _skyfall_freeze_tint_timer > 0.0:
+					_skyfall_drop_fill_sb.bg_color = Color("#67E8F9")
+					_skyfall_drop_fill_sb.border_color = Color("#ECFEFF")
+					UiTheme.style_game_text(_skyfall_drop_label, Color("#67E8F9"), Color("#0E7490"), 6, Color("#083344"), Vector2i(0, 2))
+				elif skyfall_timer <= 3.0:
+					_skyfall_drop_fill_sb.bg_color = Color("#FB7185")
+					_skyfall_drop_fill_sb.border_color = Color("#FFE4E6")
+					UiTheme.style_game_text(_skyfall_drop_label, Color("#FDA4AF"), Color("#9F1239"), 6, Color("#4C0519"), Vector2i(0, 2))
+				else:
+					_skyfall_drop_fill_sb.bg_color = Color("#38BDF8")
+					_skyfall_drop_fill_sb.border_color = Color("#BAE6FD")
+					UiTheme.style_game_text(_skyfall_drop_label, Color("#BAE6FD"), Color("#0369A1"), 6, Color("#082F49"), Vector2i(0, 2))
 
 func _refresh_star_meter() -> void:
 	if _star_meter_panel == null:
@@ -1640,6 +1798,26 @@ func _draw_pod_and_trail() -> void:
 	)
 
 func _draw_aim_and_flash() -> void:
+	# Glowing pulsing red Danger Line in SKY_FALL mode
+	if game_mode == "SKY_FALL" and layout != null:
+		var danger_y: float = _get_skyfall_danger_y()
+		var lx: float = layout.grid_origin_x + 10.0
+		var rx: float = layout.grid_origin_x + ViewportAdapter.PLAYFIELD_WIDTH - 10.0
+		var lowest_y: float = -10000.0
+		for b_chk: Bubble in grid.cells.values():
+			lowest_y = maxf(lowest_y, b_chk.global_position.y + 38.0)
+		var dist_to_danger: float = (danger_y - lowest_y) if lowest_y > -5000.0 else 999.0
+		var near_factor: float = clampf(1.0 - (dist_to_danger / 180.0), 0.0, 1.0) if dist_to_danger < 180.0 else 0.0
+		var pulse_freq: float = lerpf(3.2, 12.0, near_factor)
+		var pulse: float = 0.5 + 0.5 * sin(_visual_time * pulse_freq)
+		var glow_w: float = lerpf(12.0, 26.0, near_factor) * (0.85 + 0.30 * pulse)
+		var core_w: float = lerpf(3.5, 7.0, near_factor)
+		var glow_a: float = lerpf(0.24, 0.62, near_factor) * (0.70 + 0.30 * pulse)
+		var core_a: float = lerpf(0.68, 0.98, near_factor) * (0.82 + 0.18 * pulse)
+		_aim_canvas.draw_line(Vector2(lx, danger_y), Vector2(rx, danger_y), Color(1.0, 0.16, 0.26, glow_a), glow_w, true)
+		_aim_canvas.draw_line(Vector2(lx, danger_y), Vector2(rx, danger_y), Color(1.0, 0.45, 0.52, core_a), core_w, true)
+		_aim_canvas.draw_line(Vector2(lx, danger_y), Vector2(rx, danger_y), Color(1.0, 0.92, 0.94, core_a * 0.72), 1.6, true)
+
 	# Boss Core expanding energy shock rings when Boss shifts color or takes damage
 	for wr: Dictionary in _boss_wave_rings:
 		var t: float = float(wr["t"])

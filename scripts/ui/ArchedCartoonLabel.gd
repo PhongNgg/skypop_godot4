@@ -78,6 +78,7 @@ func _draw() -> void:
 		_draw_arched_text(value_text, Vector2(cx, value_y), value_font_size, value_arc_radius, 11, 5.5)
 
 func _draw_arched_text(txt: String, center: Vector2, font_size: int, arc_radius: float, outline_sz: int, extrude_y: float) -> void:
+	var draw_size: int = font_size
 	var chars: PackedStringArray = PackedStringArray()
 	var widths: PackedFloat32Array = PackedFloat32Array()
 	var total_w: float = 0.0
@@ -85,13 +86,24 @@ func _draw_arched_text(txt: String, center: Vector2, font_size: int, arc_radius:
 	for i: int in range(txt.length()):
 		var ch: String = txt.substr(i, 1)
 		chars.append(ch)
-		var ch_w: float = _font.get_string_size(ch, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size).x
+		var ch_w: float = _font.get_string_size(ch, HORIZONTAL_ALIGNMENT_LEFT, -1.0, draw_size).x
 		widths.append(ch_w)
 		total_w += ch_w
 		if i < txt.length() - 1:
 			total_w += letter_spacing
 
-	var ascent: float = _font.get_ascent(font_size)
+	var max_w: float = maxf(80.0, size.x - 8.0)
+	if size.x > 40.0 and total_w > max_w:
+		draw_size = maxi(20, int(floorf(float(draw_size) * (max_w / maxf(1.0, total_w)))))
+		total_w = 0.0
+		for i: int in range(chars.size()):
+			var ch_w: float = _font.get_string_size(chars[i], HORIZONTAL_ALIGNMENT_LEFT, -1.0, draw_size).x
+			widths[i] = ch_w
+			total_w += ch_w
+			if i < chars.size() - 1:
+				total_w += letter_spacing
+
+	var ascent: float = _font.get_ascent(draw_size)
 	var baseline_y: float = ascent * 0.36
 	var safe_radius: float = maxf(120.0, arc_radius)
 	var arc_center := Vector2(center.x, center.y + safe_radius)
@@ -113,14 +125,14 @@ func _draw_arched_text(txt: String, center: Vector2, font_size: int, arc_radius:
 		draw_set_transform(pos, theta, Vector2.ONE)
 
 		# 1. Deep 3D downward burnt-orange extrusion
-		_font.draw_string_outline(get_canvas_item(), local_origin + Vector2(0.0, extrude_y), ch, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size, outline_sz + 2, extrude_color)
-		_font.draw_string(get_canvas_item(), local_origin + Vector2(0.0, extrude_y), ch, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size, extrude_color)
+		_font.draw_string_outline(get_canvas_item(), local_origin + Vector2(0.0, extrude_y), ch, HORIZONTAL_ALIGNMENT_LEFT, -1.0, draw_size, outline_sz + 2, extrude_color)
+		_font.draw_string(get_canvas_item(), local_origin + Vector2(0.0, extrude_y), ch, HORIZONTAL_ALIGNMENT_LEFT, -1.0, draw_size, extrude_color)
 
 		# 2. Crisp warm burnt-orange outer outline
-		_font.draw_string_outline(get_canvas_item(), local_origin, ch, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size, outline_sz, outline_color)
+		_font.draw_string_outline(get_canvas_item(), local_origin, ch, HORIZONTAL_ALIGNMENT_LEFT, -1.0, draw_size, outline_sz, outline_color)
 
 		# 3. Sunny yellow main fill + subtle bright lemon-yellow upper gloss
-		_font.draw_string(get_canvas_item(), local_origin, ch, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size, fill_color)
-		_font.draw_string(get_canvas_item(), local_origin + Vector2(0.0, -1.5), ch, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size, Color(highlight_color.r, highlight_color.g, highlight_color.b, 0.42))
+		_font.draw_string(get_canvas_item(), local_origin, ch, HORIZONTAL_ALIGNMENT_LEFT, -1.0, draw_size, fill_color)
+		_font.draw_string(get_canvas_item(), local_origin + Vector2(0.0, -1.5), ch, HORIZONTAL_ALIGNMENT_LEFT, -1.0, draw_size, Color(highlight_color.r, highlight_color.g, highlight_color.b, 0.42))
 
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

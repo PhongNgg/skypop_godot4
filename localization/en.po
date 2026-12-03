@@ -178,20 +178,35 @@ msgstr "Butterfly"
 msgid "UI_BOSS_BTN"
 msgstr "👑 BOSS CORE"
 
-msgid "UI_BLITZ_BTN"
-msgstr "⚡ BLITZ 120s"
+msgid "UI_SKYFALL_BTN"
+msgstr "❄ SKY FALL"
+
+msgid "UI_SKYFALL_TITLE"
+msgstr "SKY FALL"
+
+msgid "UI_SKYFALL_DROP"
+msgstr "DROP"
 
 msgid "UI_BOSS_SHORT"
 msgstr "Boss #%d"
 
-msgid "UI_BLITZ_WAVE"
-msgstr "Wave %d"
+msgid "UI_SKYFALL_SHORT"
+msgstr "Sky Fall #%d"
 
-msgid "BLITZ_FINISH_TITLE"
-msgstr "BLITZ DONE! (%d WAVES)"
+msgid "SKYFALL_GAUGE_LABEL"
+msgstr "❄ NEXT DROP: %ds"
 
-msgid "BLITZ_AGAIN"
-msgstr "Play Blitz Again"
+msgid "SKYFALL_FREEZE_BONUS"
+msgstr "+3s FREEZE"
+
+msgid "LOSE_SKYFALL_TITLE"
+msgstr "DANGER LINE!"
+
+msgid "LOSE_SKYFALL_INFO"
+msgstr "Bubbles crossed the danger line! Clear 2 rows & continue?"
+
+msgid "LOSE_AD_SKYFALL"
+msgstr "Watch Ad (Clear 2 Rows)"
 
 msgid "UI_BGM_ON"
 msgstr "BGM: ON"
@@ -214,8 +229,8 @@ msgstr "⏱ TIME RUSH\nRotating Shapes · Stage %d"
 msgid "HUB_BOSS"
 msgstr "👑 BOSS CORE\nChameleon Core · Stage %d"
 
-msgid "HUB_BLITZ"
-msgstr "⚡ BLITZ 120s\nHigh Score: %d"
+msgid "HUB_SKYFALL"
+msgstr "❄ SKY FALL\nTop-Row Descent · Stage %d"
 
 msgid "UI_STAR_SHOTS"
 msgstr "Used: %d  (3★≤%d · 2★≤%d · 1★≤%d)"
@@ -240,9 +255,6 @@ msgstr "-%d HP!"
 
 msgid "BOSS_CRIT_DMG"
 msgstr "CRIT -%d HP!"
-
-msgid "BLITZ_WAVE_CLEAR"
-msgstr "WAVE CLEAR! x%d!"
 
 msgid "WIN_GREAT_JOB"
 msgstr "GREAT JOB!"
