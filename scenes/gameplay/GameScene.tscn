@@ -51,6 +51,7 @@ offset_left = 28.0
 offset_top = 44.0
 offset_right = -28.0
 offset_bottom = 200.0
+mouse_filter = 2
 theme_override_constants/separation = 12
 
 [node name="BtnBack" type="Button" parent="HudLayer/TopBar"]
@@ -96,6 +97,7 @@ value_arc_radius = 245.0
 
 [node name="AudioColumn" type="VBoxContainer" parent="HudLayer/TopBar"]
 size_flags_vertical = 4
+mouse_filter = 2
 theme_override_constants/separation = 8
 alignment = 1
 

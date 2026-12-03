@@ -90,7 +90,7 @@ func setup_booster(booster_id: String, layout: ViewportAdapter, anchor_bottom_y:
 
 	if _card == null:
 		_card = PanelContainer.new()
-		_card.mouse_filter = Control.MOUSE_FILTER_PASS
+		_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_card_style = StyleBoxFlat.new()
 		_card_style.bg_color = Color(0.06, 0.14, 0.30, 0.94)
 		_card_style.set_border_width_all(3)

@@ -224,13 +224,21 @@ func _apply_safe_layout() -> void:
 		DisplayServer.window_get_size(),
 		0
 	)
+	var s: float = layout.ui_scale
 	_safe_margin.add_theme_constant_override("margin_top", int(ceilf(layout.safe_top + 24.0)))
 	_safe_margin.add_theme_constant_override("margin_bottom", int(ceilf(layout.safe_bottom + 28.0)))
 	_safe_margin.add_theme_constant_override("margin_left", int(ceilf(maxf(24.0, layout.safe_left + 16.0))))
 	_safe_margin.add_theme_constant_override("margin_right", int(ceilf(maxf(24.0, layout.safe_right + 16.0))))
+	if _header_lbl != null:
+		_header_lbl.add_theme_font_size_override("font_size", int(roundf(62.0 * s)))
+	if _hint_lbl != null:
+		_hint_lbl.add_theme_font_size_override("font_size", int(roundf(38.0 * s)))
+	if _btn_continue != null:
+		_btn_continue.custom_minimum_size = Vector2(380.0 * s, 108.0 * s)
+		_btn_continue.add_theme_font_size_override("font_size", int(roundf(36.0 * s)))
 	if _loot_stage != null:
 		var avail_w: float = maxf(360.0, layout.viewport_size.x - 64.0)
-		_loot_stage.custom_minimum_size.x = minf(880.0, avail_w)
+		_loot_stage.custom_minimum_size.x = minf(880.0 * s, avail_w)
 
 func _play_entrance_phase() -> void:
 	_phase = 0
