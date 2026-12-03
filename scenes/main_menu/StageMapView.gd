@@ -1,5 +1,7 @@
 extends Control
 
+signal level_selected(level_id: int)
+
 const CHEST_TEX: Texture2D = preload("res://assets/sprites/chest_island.png")
 const STAR_TEX: Texture2D = preload("res://assets/sprites/star_gold.png")
 const TREE_TEX: Texture2D = preload("res://assets/sprites/map_tree.png")
@@ -28,6 +30,8 @@ var _cloud_puffs: Array[Dictionary] = []
 var _time: float = 0.0
 
 func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_PASS
+	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var unlocked: int = int(SaveManager.data.get("unlocked_level", 1))
 	_max_visible_level = maxi(16, unlocked + 8)
 	_map_height = maxf(2800.0, float(_max_visible_level) * 230.0)
@@ -41,16 +45,17 @@ func _build_winding_curve() -> void:
 	var segs: int = maxi(7, _max_visible_level / 2)
 	var bottom_y: float = _map_height - 340.0
 	var top_y: float = 260.0
+	var x_shift: float = maxf(0.0, (get_viewport_rect().size.x - 1080.0) * 0.5)
 	for i: int in range(segs + 1):
 		var ratio: float = float(i) / float(segs)
 		var y_pos: float = lerpf(bottom_y, top_y, ratio)
 		var x_pos: float
 		if i == 0:
-			x_pos = 640.0
+			x_pos = 640.0 + x_shift
 		elif i == segs:
-			x_pos = 460.0
+			x_pos = 460.0 + x_shift
 		else:
-			x_pos = 270.0 if (i % 2 == 1) else 810.0
+			x_pos = (270.0 if (i % 2 == 1) else 810.0) + x_shift
 		var in_v := Vector2(0.0, 155.0) if i > 0 else Vector2.ZERO
 		var out_v := Vector2(0.0, -155.0) if i < segs else Vector2.ZERO
 		_curve.add_point(Vector2(x_pos, y_pos), in_v, out_v)
@@ -181,14 +186,14 @@ func _populate_nodes(unlocked: int) -> void:
 		btn.size = Vector2(158.0, 114.0)
 		btn.position = pos - Vector2(79.0, 57.0)
 		btn.pivot_offset = Vector2(79.0, 57.0)
+		btn.mouse_filter = Control.MOUSE_FILTER_PASS
 		btn.z_index = 4
 		if lv > unlocked:
 			btn.disabled = true
 			btn.modulate = Color(0.86, 0.90, 0.96, 0.92)
 		else:
 			btn.pressed.connect(func() -> void:
-				EventBus.sfx_requested.emit("ui_click", 1.0)
-				GameManager.start_level(lv)
+				level_selected.emit(lv)
 			)
 		add_child(btn)
 
@@ -234,7 +239,8 @@ func _populate_nodes(unlocked: int) -> void:
 
 		# Floating Treasure Chest Island floating cleanly in the open sky pocket opposite the bend
 		if lv == 5 or (lv >= 10 and lv % 5 == 0):
-			var cx: float = 835.0 if pos.x < 540.0 else 245.0
+			var map_mid_x: float = 540.0 + maxf(0.0, (get_viewport_rect().size.x - 1080.0) * 0.5)
+			var cx: float = (map_mid_x + 295.0) if pos.x < map_mid_x else (map_mid_x - 295.0)
 			var cpos := Vector2(cx, pos.y - 38.0)
 
 			var aura := Sprite2D.new()

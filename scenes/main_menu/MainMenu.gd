@@ -8,6 +8,7 @@ const IC_SND_OFF: Texture2D = preload("res://assets/ui/ic_sound_off.svg")
 const PLAY_ORB_TEX: Texture2D = preload("res://assets/sprites/btn_play_orb.png")
 const GLOW_TEX: Texture2D = preload("res://assets/sprites/glow_soft.png")
 const COIN_TEX: Texture2D = preload("res://assets/sprites/icon_coin.png")
+const DRAG_THRESHOLD: float = 14.0
 
 @onready var scroll: ScrollContainer = $MapScroll
 @onready var stage_map: Control = $MapScroll/StageMapView
@@ -24,9 +25,21 @@ const COIN_TEX: Texture2D = preload("res://assets/sprites/icon_coin.png")
 @onready var foliage_right: TextureRect = $UiOverlay/FoliageRight
 
 var _time: float = 0.0
+var _pointer_down: bool = false
+var _drag_touch_index: int = -1
+var _is_dragging_map: bool = false
+var _drag_start_pos: Vector2 = Vector2.ZERO
+var _last_drag_y: float = 0.0
+var _scroll_y_float: float = 0.0
+var _scroll_velocity: float = 0.0
 
 func _ready() -> void:
 	AdManager.show_banner()
+	scroll.follow_focus = false
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	if stage_map.has_signal("level_selected"):
+		stage_map.connect("level_selected", _on_level_selected)
 	EventBus.banner_height_changed.connect(_adjust_play_button)
 	EventBus.coins_updated.connect(func(_c: int) -> void: _refresh_ui())
 	EventBus.settings_changed.connect(_refresh_ui)
@@ -85,6 +98,109 @@ func _process(delta: float) -> void:
 	foliage_left.rotation = sin(_time * 1.15) * 0.028
 	foliage_right.rotation = sin(_time * 1.15 + 1.4) * 0.028
 
+	# Exponential inertia decay for smooth map scrolling
+	if not _pointer_down and absf(_scroll_velocity) >= 12.0:
+		var max_s: float = _get_max_scroll()
+		_scroll_y_float = clampf(_scroll_y_float + _scroll_velocity * delta, 0.0, max_s)
+		scroll.scroll_vertical = int(roundf(_scroll_y_float))
+		if _scroll_y_float <= 0.0 or _scroll_y_float >= max_s:
+			_scroll_velocity = 0.0
+		else:
+			_scroll_velocity *= exp(-8.0 * delta)
+			if absf(_scroll_velocity) < 12.0:
+				_scroll_velocity = 0.0
+
+func _is_over_overlay_buttons(pos: Vector2) -> bool:
+	for b: Button in [btn_back, btn_bgm, btn_sound, btn_play]:
+		if b != null and b.visible and b.get_global_rect().has_point(pos):
+			return true
+	return false
+
+func _get_max_scroll() -> float:
+	var content_h: float = maxf(stage_map.size.y, stage_map.custom_minimum_size.y)
+	return maxf(0.0, content_h - scroll.size.y)
+
+func _begin_map_press(pos: Vector2, touch_idx: int) -> void:
+	if not scroll.get_global_rect().has_point(pos) or _is_over_overlay_buttons(pos):
+		return
+	_pointer_down = true
+	_drag_touch_index = touch_idx
+	_is_dragging_map = false
+	_drag_start_pos = pos
+	_last_drag_y = pos.y
+	_scroll_y_float = float(scroll.scroll_vertical)
+	_scroll_velocity = 0.0
+
+func _move_map_drag(pos: Vector2) -> void:
+	if not _pointer_down:
+		return
+	if not _is_dragging_map:
+		if absf(pos.y - _drag_start_pos.y) > DRAG_THRESHOLD:
+			_is_dragging_map = true
+			_last_drag_y = pos.y
+			_scroll_y_float = float(scroll.scroll_vertical)
+		else:
+			return
+	var dy: float = pos.y - _last_drag_y
+	_last_drag_y = pos.y
+	var max_s: float = _get_max_scroll()
+	_scroll_y_float = clampf(_scroll_y_float - dy, 0.0, max_s)
+	scroll.scroll_vertical = int(roundf(_scroll_y_float))
+	var dt: float = maxf(0.004, get_process_delta_time())
+	var inst_vel: float = -dy / dt
+	_scroll_velocity = lerpf(_scroll_velocity, clampf(inst_vel, -4800.0, 4800.0), 0.55)
+	get_viewport().set_input_as_handled()
+
+func _end_map_press() -> void:
+	if not _pointer_down:
+		return
+	_pointer_down = false
+	_drag_touch_index = -1
+	if _is_dragging_map:
+		get_viewport().set_input_as_handled()
+		call_deferred("_clear_dragging_flag")
+
+func _clear_dragging_flag() -> void:
+	_is_dragging_map = false
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		var touch: InputEventScreenTouch = event as InputEventScreenTouch
+		if touch.pressed:
+			if not _pointer_down:
+				_begin_map_press(touch.position, touch.index)
+		elif _pointer_down and touch.index == _drag_touch_index:
+			_end_map_press()
+	elif event is InputEventScreenDrag:
+		var drag: InputEventScreenDrag = event as InputEventScreenDrag
+		if _pointer_down and drag.index == _drag_touch_index:
+			_move_map_drag(drag.position)
+	elif event is InputEventMouseButton and event.device != InputEvent.DEVICE_ID_EMULATION:
+		var mb: InputEventMouseButton = event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_LEFT:
+			if mb.pressed and _drag_touch_index == -1:
+				_begin_map_press(mb.position, -1)
+			elif not mb.pressed and _drag_touch_index == -1:
+				_end_map_press()
+		elif mb.pressed and scroll.get_global_rect().has_point(mb.position):
+			if mb.button_index == MOUSE_BUTTON_WHEEL_UP:
+				_scroll_y_float = clampf(float(scroll.scroll_vertical) - 96.0, 0.0, _get_max_scroll())
+				scroll.scroll_vertical = int(roundf(_scroll_y_float))
+				_scroll_velocity = 0.0
+			elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+				_scroll_y_float = clampf(float(scroll.scroll_vertical) + 96.0, 0.0, _get_max_scroll())
+				scroll.scroll_vertical = int(roundf(_scroll_y_float))
+				_scroll_velocity = 0.0
+	elif event is InputEventMouseMotion and event.device != InputEvent.DEVICE_ID_EMULATION:
+		if _pointer_down and _drag_touch_index == -1:
+			_move_map_drag((event as InputEventMouseMotion).position)
+
+func _on_level_selected(lv: int) -> void:
+	if _is_dragging_map:
+		return
+	EventBus.sfx_requested.emit("ui_click", 1.0)
+	GameManager.start_level(lv)
+
 func _apply_adaptive_layout() -> void:
 	var layout := ViewportAdapter.compute(
 		get_viewport_rect().size,
@@ -114,9 +230,12 @@ func _apply_adaptive_layout() -> void:
 	foliage_right.offset_top = -376.0
 
 func _scroll_to_current_level() -> void:
-	var vp_h: float = get_viewport_rect().size.y
-	var target_y: float = stage_map.get_current_level_y() - vp_h * 0.55
-	scroll.scroll_vertical = maxi(0, int(target_y))
+	await get_tree().process_frame
+	var vp_h: float = scroll.size.y if scroll.size.y > 100.0 else get_viewport_rect().size.y
+	var max_scroll: float = _get_max_scroll()
+	var target_y: float = clampf(stage_map.get_current_level_y() - vp_h * 0.55, 0.0, max_scroll)
+	_scroll_y_float = target_y
+	scroll.scroll_vertical = int(roundf(target_y))
 
 func _adjust_play_button(_banner_h: int) -> void:
 	_apply_adaptive_layout()
