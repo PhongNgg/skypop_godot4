@@ -6,7 +6,9 @@ var shooter_pos: Vector2 = Vector2(540.0, 1488.0)
 var next_pos: Vector2 = Vector2(540.0, 1564.0)
 var queue_pos: Vector2 = Vector2(768.0, 1522.0)
 
-const LAUNCH_SPEED: float = 1780.0
+const TARGET_FLIGHT_TIME: float = 0.52 # seconds from shooter_pos.y to layout.top_wall
+const MIN_LAUNCH_SPEED: float = 1950.0
+const MAX_LAUNCH_SPEED: float = 2900.0
 const COIN_CONTINUE_COST: int = 180
 const IC_BACK: Texture2D = preload("res://assets/ui/ic_back.svg")
 const IC_BGM_ON: Texture2D = preload("res://assets/ui/ic_bgm_on.svg")
@@ -753,6 +755,11 @@ func _swap_bubbles() -> void:
 		_update_shooter_previews()
 	)
 
+func _get_adaptive_launch_speed() -> float:
+	var top_w: float = layout.top_wall if layout != null else 340.0
+	var flight_span: float = maxf(600.0, shooter_pos.y - top_w)
+	return clampf(flight_span / TARGET_FLIGHT_TIME, MIN_LAUNCH_SPEED, MAX_LAUNCH_SPEED)
+
 func _has_unlimited_shots() -> bool:
 	return is_shape_mode or game_mode == "SKY_FALL"
 
@@ -788,7 +795,7 @@ func _fire_bubble() -> void:
 	var tw_fly: Tween = create_tween()
 	tw_fly.tween_property(_flying_bubble, "scale", Vector2.ONE, 0.08).set_trans(Tween.TRANS_SINE)
 
-	_flying_vel = _aim_dir * LAUNCH_SPEED
+	_flying_vel = _aim_dir * _get_adaptive_launch_speed()
 	armed_special = ""
 	current_color = next_color
 	next_color = queued_color
@@ -949,7 +956,9 @@ func _process(delta: float) -> void:
 
 	if _flying_bubble == null:
 		return
+	_step_flying_bubble(delta)
 
+func _step_flying_bubble(delta: float) -> void:
 	# Spawn glossy flight trail particles behind moving bubble
 	_trail_timer += delta
 	if _trail_timer >= 0.016:
@@ -965,8 +974,9 @@ func _process(delta: float) -> void:
 			"rad": 22.0 if _flying_bubble.special_type == "FIRE" else 14.0,
 		})
 
-	# Sub-stepped movement so fast bubbles never tunnel past thin edges of rotating shapes
-	var sub_steps: int = 2
+	# Sub-stepped movement scaled by adaptive velocity so fast bubbles never tunnel past thin edges
+	var speed: float = _flying_vel.length()
+	var sub_steps: int = clampi(int(ceilf(speed / 750.0)), 3, 5)
 	var step_dt: float = delta / float(sub_steps)
 	for _s: int in range(sub_steps):
 		var prev_pos: Vector2 = _flying_bubble.position

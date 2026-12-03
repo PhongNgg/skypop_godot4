@@ -20,6 +20,7 @@ var top_wall: float = 336.0
 var shooter_pos: Vector2 = Vector2(540.0, 1520.0)
 var next_pos: Vector2 = Vector2(695.0, 1545.0)
 var shape_center: Vector2 = Vector2(540.0, 660.0)
+var launch_speed: float = 2200.0
 var content_margin_x: float = 48.0
 var popup_width: float = 780.0
 
@@ -51,6 +52,8 @@ static func compute(vp_size: Vector2, safe_area: Rect2i, win_size: Vector2i, ban
 	a.shooter_pos = Vector2(a.center_x, shooter_y)
 	a.next_pos = Vector2(a.center_x + 155.0, shooter_y + 24.0)
 	a.shape_center = Vector2(a.center_x, lerpf(a.top_wall + 280.0, shooter_y - 280.0, 0.46))
+	var flight_span: float = maxf(600.0, shooter_y - a.top_wall)
+	a.launch_speed = clampf(flight_span / 0.52, 1950.0, 2900.0)
 
 	# Clamp card/popup width cleanly on tablets & foldables
 	var max_card_w: float = minf(920.0, a.viewport_size.x - 72.0)
