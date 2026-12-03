@@ -70,6 +70,9 @@ msgstr "Blast Bomb (Owned: %d)"
 msgid "SHOP_RAINBOW_DESC"
 msgstr "Rainbow Orb (Owned: %d)"
 
+msgid "SHOP_FIRE_DESC"
+msgstr "Fireball Orb (Owned: %d)"
+
 msgid "SHOP_LIGHTNING_DESC"
 msgstr "Lightning Bolt (Owned: %d)"
 
@@ -85,14 +88,23 @@ msgstr "Watch Ad (+60 Coins)"
 msgid "QUEST_TITLE"
 msgstr "DAILY QUESTS"
 
-msgid "QUEST_POP_100"
-msgstr "Pop 100 bubbles"
+msgid "QUEST_POP_300"
+msgstr "Pop 300 bubbles"
 
-msgid "QUEST_DROP_20"
-msgstr "Drop 20 floating bubbles"
+msgid "QUEST_DROP_80"
+msgstr "Drop 80 floating bubbles"
 
-msgid "QUEST_COMBO_5"
-msgstr "Reach a 5x combo streak"
+msgid "QUEST_COMBO_5_X3"
+msgstr "Reach Combo x5 three times"
+
+msgid "QUEST_CHEST_TITLE"
+msgstr "DAILY BONUS CHEST (3/3)"
+
+msgid "QUEST_CHEST_REWARD"
+msgstr "+80 Coins + 1 Random Booster"
+
+msgid "QUEST_CHEST_CLAIM"
+msgstr "Claim Chest!"
 
 msgid "QUEST_CLAIMED"
 msgstr "Claimed"
@@ -126,6 +138,15 @@ msgstr "Watch a rewarded ad for +5 extra shots?"
 
 msgid "LOSE_AD_EXTRA"
 msgstr "Watch Ad (+5 Shots)"
+
+msgid "LOSE_COIN_SHOTS"
+msgstr "Continue +5 Shots (%d)"
+
+msgid "LOSE_COIN_TIME"
+msgstr "Continue +15s (%d)"
+
+msgid "LOSE_COIN_SKYFALL"
+msgstr "Clear 2 Rows (%d)"
 
 msgid "LOSE_RETRY"
 msgstr "Retry Level"

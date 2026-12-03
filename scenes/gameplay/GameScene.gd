@@ -7,6 +7,7 @@ var next_pos: Vector2 = Vector2(540.0, 1564.0)
 var queue_pos: Vector2 = Vector2(768.0, 1522.0)
 
 const LAUNCH_SPEED: float = 1780.0
+const COIN_CONTINUE_COST: int = 180
 const IC_BACK: Texture2D = preload("res://assets/ui/ic_back.svg")
 const IC_BGM_ON: Texture2D = preload("res://assets/ui/ic_bgm_on.svg")
 const IC_BGM_OFF: Texture2D = preload("res://assets/ui/ic_bgm_off.svg")
@@ -993,6 +994,7 @@ func _process(delta: float) -> void:
 			for cell: Vector2i in _temp_burn_cells:
 				_pop_cell(cell, 120, true)
 			if burned:
+				SaveManager.add_quest_progress("pop_300", _temp_burn_cells.size())
 				_trigger_shake(10.0)
 				EventBus.sfx_requested.emit("fire", 1.0)
 			if pos.y <= layout.top_wall:
@@ -1233,6 +1235,8 @@ func _resolve_impact(hit_cell: Vector2i = Vector2i(-999, -999), snap_world_pos: 
 				if spin_mode == "REVERSE_ON_POP":
 					base_spin_speed = -base_spin_speed
 			var earned: String = combo.register_pop()
+			if combo.streak == 5 or earned == "bomb":
+				SaveManager.add_quest_progress("combo_5_x3", 1)
 			var pitch: float = pow(2.0, float(clampi(combo.streak, 0, 12)) / 12.0)
 			EventBus.sfx_requested.emit("pop", pitch)
 			if combo.streak >= 2:
@@ -1244,7 +1248,7 @@ func _resolve_impact(hit_cell: Vector2i = Vector2i(-999, -999), snap_world_pos: 
 
 	if popped_count > 0:
 		_spawn_floating_text(impact_world, "+%d" % earned_pts, Color("#FFFFFF"), 36)
-		SaveManager.add_quest_progress("pop_100", popped_count)
+		SaveManager.add_quest_progress("pop_300", popped_count)
 		var dropped_cnt: int = _drop_orphans()
 		if game_mode == "SKY_FALL" and (popped_count >= 5 or dropped_cnt > 0):
 			_grant_skyfall_freeze_bonus(impact_world + Vector2(0.0, -56.0))
@@ -1302,7 +1306,7 @@ func _drop_orphans() -> int:
 		tw_t.tween_property(shots_label, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_BACK)
 	elif is_shape_mode and orphans.size() >= 4:
 		time_left += 3.0
-	SaveManager.add_quest_progress("drop_20", orphans.size())
+	SaveManager.add_quest_progress("drop_80", orphans.size())
 	return orphans.size()
 
 func _grant_skyfall_freeze_bonus(fx_pos: Vector2) -> void:
@@ -1433,15 +1437,22 @@ func _check_end_state() -> void:
 				stars = 3
 			elif score >= star_thresholds[1]:
 				stars = 2
-		var reward_coins: int = 40 + stars * 20
-		if game_mode == "TIMED":
-			SaveManager.record_timed_stage(GameManager.timed_stage_id, score)
-		elif game_mode == "BOSS":
-			SaveManager.record_boss_stage(GameManager.boss_stage_id)
-		elif game_mode == "SKY_FALL":
-			SaveManager.record_skyfall_stage(GameManager.skyfall_stage_id, score)
-		else:
+		var reward_coins: int = 15
+		if game_mode == "CLASSIC":
+			var was_cleared: bool = SaveManager.is_level_cleared(GameManager.current_level_id)
+			if was_cleared:
+				reward_coins = 10 if stars >= 3 else (8 if stars == 2 else 5)
+			else:
+				reward_coins = 40 if stars >= 3 else (25 if stars == 2 else 15)
 			SaveManager.record_level_win(GameManager.current_level_id, stars)
+		else:
+			reward_coins = 45 if stars >= 3 else (30 if stars == 2 else 20)
+			if game_mode == "TIMED":
+				SaveManager.record_timed_stage(GameManager.timed_stage_id, score)
+			elif game_mode == "BOSS":
+				SaveManager.record_boss_stage(GameManager.boss_stage_id)
+			elif game_mode == "SKY_FALL":
+				SaveManager.record_skyfall_stage(GameManager.skyfall_stage_id, score)
 		SaveManager.add_coins(reward_coins)
 		if not level_cfg.chest_reward.is_empty():
 			SaveManager.add_item(level_cfg.chest_reward, 1)
@@ -1535,6 +1546,23 @@ func _show_end_popup(won: bool, stars: int, reward_coins: int) -> void:
 				GameManager.start_level(GameManager.current_level_id + 1)
 		)
 
+	var apply_continue_grant := func(timed_bonus_sec: float) -> void:
+		if is_shape_mode:
+			time_left += timed_bonus_sec
+		elif game_mode == "SKY_FALL":
+			_clear_skyfall_bottom_rows(2)
+		else:
+			shots_left += 5
+		_game_over = false
+		overlay.close_overlay()
+		AdManager.show_banner()
+		_refresh_hud()
+
+	var on_coin_continue := func() -> void:
+		if SaveManager.spend_coins(COIN_CONTINUE_COST):
+			EventBus.sfx_requested.emit("coin", 1.0)
+			apply_continue_grant.call(15.0)
+
 	var on_ad := func(btn_ad: Button, coin_lbl: Label, claimed_txt: String) -> void:
 		if won:
 			AdManager.show_rewarded("win_double_coins", func() -> void:
@@ -1551,19 +1579,11 @@ func _show_end_popup(won: bool, stars: int, reward_coins: int) -> void:
 			)
 		else:
 			AdManager.show_rewarded("lose_extra", func() -> void:
-				if is_shape_mode:
-					time_left += 20.0
-				elif game_mode == "SKY_FALL":
-					_clear_skyfall_bottom_rows(2)
-				else:
-					shots_left += 5
-				_game_over = false
-				overlay.close_overlay()
-				AdManager.show_banner()
-				_refresh_hud()
+				apply_continue_grant.call(20.0)
 			)
 
 	var lose_ad_label: String = tr("LOSE_AD_SKYFALL") if game_mode == "SKY_FALL" else (tr("LOSE_AD_TIME") if is_shape_mode else tr("LOSE_AD_EXTRA"))
+	var lose_coin_label: String = (tr("LOSE_COIN_SKYFALL") % COIN_CONTINUE_COST) if game_mode == "SKY_FALL" else ((tr("LOSE_COIN_TIME") % COIN_CONTINUE_COST) if is_shape_mode else (tr("LOSE_COIN_SHOTS") % COIN_CONTINUE_COST))
 	overlay.build({
 		"won": won,
 		"stars": stars,
@@ -1576,11 +1596,14 @@ func _show_end_popup(won: bool, stars: int, reward_coins: int) -> void:
 		"chest_text": chest_txt,
 		"ad_text": (tr("WIN_AD_X2") % reward_coins) if won else lose_ad_label,
 		"ad_claimed_text": tr("WIN_AD_CLAIMED"),
+		"coin_continue_text": "" if won else lose_coin_label,
+		"coin_continue_enabled": int(SaveManager.data.get("coins", 0)) >= COIN_CONTINUE_COST,
 		"on_home": func() -> void: GameManager.go_to_mode_hub(),
 		"on_map": func() -> void: GameManager.go_to_level_map(),
 		"on_replay": on_replay,
 		"on_next": on_next,
 		"on_ad": on_ad,
+		"on_coin_continue": on_coin_continue,
 	})
 	popup_layer.add_child(overlay)
 

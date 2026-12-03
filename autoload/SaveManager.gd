@@ -9,19 +9,20 @@ var data: Dictionary = {
 	"boss_best_stage": 1,
 	"skyfall_best_stage": 1,
 	"skyfall_high_score": 0,
-	"coins": 250,
+	"coins": 100,
 	"remove_ads": false,
 	"language": "auto",
 	"level_stars": {},
 	"inventory": {
-		"bomb": 2,
-		"rainbow": 2,
-		"fire": 1,
-		"lightning": 1,
-		"aim_line": 2
+		"bomb": 1,
+		"rainbow": 1,
+		"fire": 0,
+		"lightning": 0,
+		"aim_line": 1
 	},
 	"daily_quests": {
 		"last_reset_date": "",
+		"daily_chest_claimed": false,
 		"quests": []
 	},
 	"settings": {
@@ -115,18 +116,26 @@ func record_level_win(level_id: int, stars: int) -> void:
 		data["unlocked_level"] = level_id + 1
 	save_now()
 
+func is_level_cleared(level_id: int) -> bool:
+	return data["level_stars"].has(str(level_id))
+
 func get_level_stars(level_id: int) -> int:
 	return int(data["level_stars"].get(str(level_id), 0))
 
 func _ensure_daily_quests() -> void:
 	var today: String = Time.get_date_string_from_system()
 	var dq: Dictionary = data["daily_quests"]
-	if str(dq.get("last_reset_date", "")) != today or dq.get("quests", []).is_empty():
+	if not dq.has("daily_chest_claimed"):
+		dq["daily_chest_claimed"] = false
+	var cur_quests: Array = dq.get("quests", [])
+	var needs_schema_migration: bool = cur_quests.is_empty() or str(cur_quests[0].get("id", "")) != "pop_300"
+	if str(dq.get("last_reset_date", "")) != today or needs_schema_migration:
 		dq["last_reset_date"] = today
+		dq["daily_chest_claimed"] = false
 		dq["quests"] = [
-			{"id": "pop_100", "title_key": "QUEST_POP_100", "target": 100, "progress": 0, "reward_coins": 80, "reward_item": "", "claimed": false},
-			{"id": "drop_20", "title_key": "QUEST_DROP_20", "target": 20, "progress": 0, "reward_coins": 60, "reward_item": "bomb", "claimed": false},
-			{"id": "combo_5", "title_key": "QUEST_COMBO_5", "target": 1, "progress": 0, "reward_coins": 100, "reward_item": "rainbow", "claimed": false}
+			{"id": "pop_300", "title_key": "QUEST_POP_300", "target": 300, "progress": 0, "reward_coins": 40, "reward_item": "", "claimed": false},
+			{"id": "drop_80", "title_key": "QUEST_DROP_80", "target": 80, "progress": 0, "reward_coins": 60, "reward_item": "", "claimed": false},
+			{"id": "combo_5_x3", "title_key": "QUEST_COMBO_5_X3", "target": 3, "progress": 0, "reward_coins": 90, "reward_item": "", "claimed": false}
 		]
 		save_now()
 
@@ -153,11 +162,47 @@ func claim_quest(quest_id: String) -> bool:
 			return true
 	return false
 
+func can_claim_daily_chest() -> bool:
+	var dq: Dictionary = data["daily_quests"]
+	if bool(dq.get("daily_chest_claimed", false)):
+		return false
+	var quests: Array = dq.get("quests", [])
+	if quests.is_empty():
+		return false
+	for q in quests:
+		if not bool(q.get("claimed", false)):
+			return false
+	return true
+
+func claim_daily_chest() -> Dictionary:
+	if not can_claim_daily_chest():
+		return {}
+	data["daily_quests"]["daily_chest_claimed"] = true
+	var weighted: Array = [
+		["aim_line", 30],
+		["bomb", 25],
+		["fire", 20],
+		["rainbow", 15],
+		["lightning", 10],
+	]
+	var roll: int = randi() % 100
+	var accum: int = 0
+	var picked_item: String = "aim_line"
+	for entry: Array in weighted:
+		accum += int(entry[1])
+		if roll < accum:
+			picked_item = str(entry[0])
+			break
+	add_coins(80)
+	add_item(picked_item, 1)
+	save_now()
+	return {"coins": 80, "item": picked_item}
+
 func has_claimable_quest() -> bool:
 	for q in data["daily_quests"].get("quests", []):
 		if not bool(q.get("claimed", false)) and int(q["progress"]) >= int(q["target"]):
 			return true
-	return false
+	return can_claim_daily_chest()
 
 func record_timed_stage(stage_id: int, new_score: int) -> void:
 	if stage_id >= int(data.get("timed_best_stage", 1)):

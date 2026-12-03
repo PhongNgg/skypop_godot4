@@ -10,7 +10,6 @@ func register_pop() -> String:
 	EventBus.combo_updated.emit(streak)
 	EventBus.fx_combo_fever.emit(streak >= 5)
 	if streak == 5:
-		SaveManager.add_quest_progress("combo_5", 1)
 		SaveManager.add_item("bomb", 1)
 		EventBus.powerup_earned.emit("bomb", 1)
 		return "bomb"

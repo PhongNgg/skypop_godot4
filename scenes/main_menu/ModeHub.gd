@@ -17,6 +17,7 @@ const BUBBLE_PINK: Texture2D = preload("res://assets/sprites/bubble_pink.png")
 const BUBBLE_YELLOW: Texture2D = preload("res://assets/sprites/bubble_yellow.png")
 const BUBBLE_BOMB_TEX: Texture2D = preload("res://assets/sprites/bubble_bomb.png")
 const BUBBLE_RAINBOW_TEX: Texture2D = preload("res://assets/sprites/bubble_rainbow.png")
+const BUBBLE_FIRE_TEX: Texture2D = preload("res://assets/sprites/bubble_fire.png")
 const BUBBLE_LIGHTNING_TEX: Texture2D = preload("res://assets/sprites/bubble_lightning.png")
 const IC_AIM: Texture2D = preload("res://assets/ui/ic_aim.svg")
 
@@ -562,6 +563,8 @@ func _get_item_icon(item_id: String) -> Texture2D:
 			return BUBBLE_BOMB_TEX
 		"rainbow":
 			return BUBBLE_RAINBOW_TEX
+		"fire":
+			return BUBBLE_FIRE_TEX
 		"lightning":
 			return BUBBLE_LIGHTNING_TEX
 		"aim_line":
@@ -595,6 +598,9 @@ func _make_coin_balance_strip(initial_coins: int) -> Dictionary:
 	row.add_child(val_lbl)
 
 	return {"panel": strip, "label": val_lbl}
+
+func _open_quest_popup() -> void:
+	_open_daily_quests_popup()
 
 func _open_daily_quests_popup() -> void:
 	if popup_host.get_child_count() > 0:
@@ -649,6 +655,7 @@ func _open_daily_quests_popup() -> void:
 	UiTheme.style_cartoon_title(claimed_cnt_lbl, Color("#E9D5FF"), Color("#3B0764"), 6)
 	prog_row.add_child(claimed_cnt_lbl)
 
+	var refresh_chest_row: Callable = func() -> void: pass
 	var update_summary := func() -> void:
 		var done_n: int = 0
 		for q_it in quests:
@@ -656,6 +663,7 @@ func _open_daily_quests_popup() -> void:
 				done_n += 1
 		claimed_cnt_lbl.text = "%d / %d" % [done_n, quests.size()]
 		bal_lbl.text = str(int(SaveManager.data.get("coins", 0)))
+		refresh_chest_row.call()
 	update_summary.call()
 
 	# Quest cards
@@ -699,7 +707,7 @@ func _open_daily_quests_popup() -> void:
 		row.add_child(ic_badge)
 
 		var q_ic := TextureRect.new()
-		q_ic.texture = BUBBLE_BLUE if qid == "pop_100" else (BUBBLE_YELLOW if qid == "drop_20" else STAR_TEX)
+		q_ic.texture = BUBBLE_BLUE if qid.begins_with("pop") else (BUBBLE_YELLOW if qid.begins_with("drop") else STAR_TEX)
 		q_ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		q_ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		q_ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -810,6 +818,108 @@ func _open_daily_quests_popup() -> void:
 			btn.disabled = true
 			UiTheme.style_glossy_cta(btn, Color("#334155"), Color("#64748B"), Color(0, 0, 0, 0.20), 20)
 		row.add_child(btn)
+
+	# Daily Bonus Chest (3/3) Milestone Row
+	var chest_card := PanelContainer.new()
+	chest_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	body.add_child(chest_card)
+
+	var chest_row := HBoxContainer.new()
+	chest_row.add_theme_constant_override("separation", 14)
+	chest_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	chest_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chest_card.add_child(chest_row)
+
+	var chest_badge := PanelContainer.new()
+	chest_badge.custom_minimum_size = Vector2(82.0, 82.0)
+	chest_badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	chest_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb_cbadge := StyleBoxFlat.new()
+	sb_cbadge.bg_color = Color(0.32, 0.16, 0.04, 0.94)
+	sb_cbadge.border_color = Color("#FDE047")
+	sb_cbadge.set_border_width_all(3)
+	sb_cbadge.set_corner_radius_all(41)
+	sb_cbadge.content_margin_left = 8
+	sb_cbadge.content_margin_right = 8
+	sb_cbadge.content_margin_top = 8
+	sb_cbadge.content_margin_bottom = 8
+	chest_badge.add_theme_stylebox_override("panel", sb_cbadge)
+	chest_row.add_child(chest_badge)
+
+	var chest_ic := TextureRect.new()
+	chest_ic.texture = CHEST_TEX
+	chest_ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	chest_ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	chest_ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chest_badge.add_child(chest_ic)
+
+	var chest_mid := VBoxContainer.new()
+	chest_mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	chest_mid.add_theme_constant_override("separation", 6)
+	chest_mid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chest_row.add_child(chest_mid)
+
+	var chest_title := Label.new()
+	chest_title.text = tr("QUEST_CHEST_TITLE")
+	chest_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	chest_title.add_theme_font_size_override("font_size", 24)
+	chest_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UiTheme.style_cartoon_title(chest_title, Color("#FEF08A"), Color("#78350F"), 6)
+	chest_mid.add_child(chest_title)
+
+	var chest_rw_lbl := Label.new()
+	chest_rw_lbl.text = tr("QUEST_CHEST_REWARD")
+	chest_rw_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	chest_rw_lbl.add_theme_font_size_override("font_size", 20)
+	chest_rw_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UiTheme.style_label(chest_rw_lbl, Color("#FDE68A"))
+	chest_mid.add_child(chest_rw_lbl)
+
+	var chest_btn := Button.new()
+	chest_btn.custom_minimum_size = Vector2(186.0, 80.0)
+	chest_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	chest_btn.mouse_filter = Control.MOUSE_FILTER_PASS
+	chest_btn.add_theme_font_size_override("font_size", 22)
+	UiTheme.attach_press_bounce(chest_btn)
+	chest_row.add_child(chest_btn)
+
+	refresh_chest_row = func() -> void:
+		var chest_done: bool = bool(SaveManager.data["daily_quests"].get("daily_chest_claimed", false))
+		var chest_ready: bool = SaveManager.can_claim_daily_chest()
+		var done_cnt: int = 0
+		for q_it in quests:
+			if bool(q_it.get("claimed", false)):
+				done_cnt += 1
+		if chest_done:
+			chest_btn.text = tr("QUEST_CLAIMED")
+			chest_btn.disabled = true
+			UiTheme.style_glossy_cta(chest_btn, Color("#334155"), Color("#64748B"), Color(0, 0, 0, 0.20), 20)
+			UiTheme.style_inner_card(chest_card, Color(0.10, 0.14, 0.26, 0.80), Color("#64748B"), 24)
+		elif chest_ready:
+			chest_btn.text = tr("QUEST_CHEST_CLAIM")
+			chest_btn.disabled = false
+			UiTheme.style_glossy_cta(chest_btn, Color("#D97706"), Color("#FEF08A"), Color(0.98, 0.72, 0.18, 0.50), 20)
+			UiTheme.style_inner_card(chest_card, Color(0.28, 0.15, 0.04, 0.94), Color("#FDE047"), 24)
+		else:
+			chest_btn.text = "%d / %d" % [done_cnt, quests.size()]
+			chest_btn.disabled = true
+			UiTheme.style_glossy_cta(chest_btn, Color("#334155"), Color("#64748B"), Color(0, 0, 0, 0.20), 20)
+			UiTheme.style_inner_card(chest_card, Color(0.16, 0.11, 0.08, 0.88), Color("#F59E0B"), 24)
+
+	chest_btn.pressed.connect(func() -> void:
+		var loot: Dictionary = SaveManager.claim_daily_chest()
+		if not loot.is_empty():
+			EventBus.sfx_requested.emit("win", 1.0)
+			var granted_item: String = str(loot.get("item", ""))
+			chest_rw_lbl.text = "+%d  •  +1 %s!" % [int(loot.get("coins", 80)), granted_item.to_upper()]
+			update_summary.call()
+			bal_lbl.pivot_offset = bal_lbl.size * 0.5
+			var tw_cb: Tween = bal_lbl.create_tween()
+			tw_cb.tween_property(bal_lbl, "scale", Vector2(1.28, 1.28), 0.10).set_trans(Tween.TRANS_BACK)
+			tw_cb.tween_property(bal_lbl, "scale", Vector2.ONE, 0.16)
+			_refresh_ui()
+	)
+	refresh_chest_row.call()
 
 	var close_btn := Button.new()
 	close_btn.custom_minimum_size = Vector2(0.0, 84.0)

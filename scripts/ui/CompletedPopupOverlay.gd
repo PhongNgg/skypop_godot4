@@ -266,11 +266,14 @@ func build(cfg: Dictionary) -> void:
 	var chest_text: String = str(cfg.get("chest_text", ""))
 	var ad_text: String = str(cfg.get("ad_text", ""))
 	var ad_claimed_text: String = str(cfg.get("ad_claimed_text", ""))
+	var coin_continue_text: String = str(cfg.get("coin_continue_text", ""))
+	var coin_continue_enabled: bool = bool(cfg.get("coin_continue_enabled", false))
 	var on_home: Callable = cfg.get("on_home", Callable()) as Callable
 	var on_map: Callable = cfg.get("on_map", Callable()) as Callable
 	var on_replay: Callable = cfg.get("on_replay", Callable()) as Callable
 	var on_next: Callable = cfg.get("on_next", Callable()) as Callable
 	var on_ad: Callable = cfg.get("on_ad", Callable()) as Callable
+	var on_coin_continue: Callable = cfg.get("on_coin_continue", Callable()) as Callable
 
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -516,7 +519,28 @@ func build(cfg: Dictionary) -> void:
 		)
 		btn_row.add_child(btn_next)
 
-	# 9. Sleek Rewarded Ad Pill right beneath the 4 squircle buttons (x2 Coins / +5 Shots / +20s)
+	# 9. Coin Continue Sink (Defeat) + Sleek Rewarded Ad Pill right beneath the squircle buttons
+	if not _won and not coin_continue_text.is_empty() and on_coin_continue.is_valid():
+		var coin_cont_wrap := CenterContainer.new()
+		coin_cont_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_content_vb.add_child(coin_cont_wrap)
+
+		var btn_coin_cont := Button.new()
+		btn_coin_cont.custom_minimum_size = Vector2(530.0, 82.0)
+		btn_coin_cont.add_theme_font_size_override("font_size", 26)
+		btn_coin_cont.add_theme_constant_override("icon_max_width", 38)
+		btn_coin_cont.text = coin_continue_text
+		btn_coin_cont.icon = COIN_TEX
+		btn_coin_cont.expand_icon = true
+		btn_coin_cont.disabled = not coin_continue_enabled
+		UiTheme.style_glossy_cta(btn_coin_cont, Color("#D97706"), Color("#FDE047"), Color(0.96, 0.68, 0.16, 0.44), 40)
+		UiTheme.attach_press_bounce(btn_coin_cont)
+		btn_coin_cont.pressed.connect(func() -> void:
+			EventBus.sfx_requested.emit("ui_click", 1.0)
+			on_coin_continue.call()
+		)
+		coin_cont_wrap.add_child(btn_coin_cont)
+
 	if not ad_text.is_empty() and on_ad.is_valid():
 		var ad_wrap := CenterContainer.new()
 		ad_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE

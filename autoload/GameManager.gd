@@ -35,10 +35,11 @@ func get_biome_config(biome_id: String) -> BiomeConfig:
 
 func get_shop_powerups() -> Array[PowerUpConfig]:
 	var defs: Array = [
-		["bomb", "SHOP_BOMB_DESC", "PU_BOMB", 100, Color("#1E293B"), Color("#94A3B8")],
-		["rainbow", "SHOP_RAINBOW_DESC", "PU_RAINBOW", 120, Color("#7C3AED"), Color("#C4B5FD")],
-		["lightning", "SHOP_LIGHTNING_DESC", "PU_LIGHTNING", 130, Color("#0284C7"), Color("#7DD3FC")],
-		["aim_line", "SHOP_AIM_DESC", "PU_AIM", 80, Color("#059669"), Color("#6EE7B7")],
+		["aim_line", "SHOP_AIM_DESC", "PU_AIM", 150, Color("#059669"), Color("#6EE7B7")],
+		["bomb", "SHOP_BOMB_DESC", "PU_BOMB", 220, Color("#1E293B"), Color("#94A3B8")],
+		["fire", "SHOP_FIRE_DESC", "PU_FIRE", 260, Color("#9A3412"), Color("#FDBA74")],
+		["rainbow", "SHOP_RAINBOW_DESC", "PU_RAINBOW", 280, Color("#7C3AED"), Color("#C4B5FD")],
+		["lightning", "SHOP_LIGHTNING_DESC", "PU_LIGHTNING", 320, Color("#0284C7"), Color("#7DD3FC")],
 	]
 	var out: Array[PowerUpConfig] = []
 	for d in defs:
