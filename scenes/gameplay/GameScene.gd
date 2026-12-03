@@ -105,6 +105,14 @@ var _skyfall_drop_label: Label = null
 var _skyfall_drop_bar: ProgressBar = null
 var _skyfall_drop_fill_sb: StyleBoxFlat = null
 
+var _guide_banner: BoosterGuideBanner = null
+var _guide_booster_id: String = ""
+var _active_hint: Dictionary = {}
+var _preview_cache_key: String = ""
+var _preview_direct: Array[Vector2i] = []
+var _preview_drops: Array[Vector2i] = []
+var _preview_total: int = 0
+
 # Cached Node References
 @onready var bubble_pool: BubblePool = $BubblePool
 @onready var board_pivot: Node2D = $BoardPivot
@@ -518,8 +526,17 @@ func _apply_adaptive_layout() -> void:
 		for cell: Vector2i in grid.cells.keys():
 			var b: Bubble = grid.cells[cell] as Bubble
 			b.position = grid.cell_to_local(cell)
+	if _guide_banner != null and is_instance_valid(_guide_banner):
+		_guide_banner.update_layout(layout, _get_guide_banner_bottom_y())
 	_update_shooter_previews()
 	_redraw_overlays()
+
+func _get_guide_banner_bottom_y() -> float:
+	if layout == null:
+		return pod_center.y - 110.0
+	var pad_bot: float = layout.safe_bottom + float(AdManager.get_banner_safe_height()) + 18.0
+	var dock_top_y: float = layout.viewport_size.y - pad_bot - 142.0
+	return minf(pod_center.y - 110.0, dock_top_y - 16.0)
 
 func _load_current_level() -> void:
 	level_cfg = GameManager.current_level_config
@@ -669,6 +686,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				_swap_bubbles()
 				return
 			if touch.position.y < pod_center.y - 36.0 and touch.position.y > layout.top_wall - 40.0:
+				_dismiss_guide_and_hint(true)
 				_aim_touch_index = touch.index
 				_is_aiming = true
 				_update_aim(touch.position)
@@ -678,6 +696,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if touch.position.y >= pod_center.y - 20.0:
 				_aim_points.clear()
 				_has_aim_target = false
+				_clear_blast_preview()
 				_redraw_overlays()
 			else:
 				_fire_bubble()
@@ -708,6 +727,48 @@ func _find_closest_hit_cell(world_pos: Vector2, hit_radius: float) -> Vector2i:
 		return grid.core_cell
 	return Vector2i(-999, -999)
 
+func _clear_blast_preview() -> void:
+	_preview_cache_key = ""
+	_preview_direct.clear()
+	_preview_drops.clear()
+	_preview_total = 0
+
+func _dismiss_guide_and_hint(mark_seen: bool) -> void:
+	if mark_seen and not _guide_booster_id.is_empty():
+		SaveManager.mark_booster_guide_seen(_guide_booster_id)
+	_guide_booster_id = ""
+	_active_hint.clear()
+	if _guide_banner != null and is_instance_valid(_guide_banner):
+		_guide_banner.dismiss_banner(false)
+	_guide_banner = null
+
+func _refresh_live_blast_preview(snap_cell: Vector2i, has_impact: bool) -> void:
+	if armed_special.is_empty() or _aim_points.size() < 2:
+		_clear_blast_preview()
+		return
+	var rot_bucket: int = int(roundf(board_pivot.rotation * 40.0)) if is_shape_mode else 0
+	var key: String
+	if armed_special == "FIRE":
+		var ang_q: int = int(roundf(rad_to_deg(_aim_dir.angle()) / 1.5))
+		key = "FIRE:%d:%d:%d" % [ang_q, grid.cells.size(), rot_bucket]
+	else:
+		key = "%s:%d:%d:%d:%d" % [armed_special, snap_cell.x, snap_cell.y, grid.cells.size(), rot_bucket]
+	if key == _preview_cache_key:
+		return
+	_preview_cache_key = key
+	var prev: Dictionary = PowerUpPreviewer.compute_preview(
+		armed_special,
+		_aim_points,
+		snap_cell,
+		has_impact,
+		grid,
+		board_pivot,
+		powerup_registry
+	)
+	_preview_direct = prev["direct"]
+	_preview_drops = prev["drops"]
+	_preview_total = int(prev["total"])
+
 func _update_aim(target_pos: Vector2) -> void:
 	var dir: Vector2 = (target_pos - shooter_pos).normalized()
 	if dir.y > -0.21:
@@ -715,19 +776,34 @@ func _update_aim(target_pos: Vector2) -> void:
 		dir = dir.normalized()
 	_aim_dir = dir
 	var bounces: int = 3 if aim_line_active else 1
-	_aim_points = AimCalculator.compute_trajectory(shooter_pos, _aim_dir, grid, board_pivot, layout.left_wall, layout.right_wall, layout.top_wall, bounces)
+	var is_fire: bool = (armed_special == "FIRE")
+	_aim_points = AimCalculator.compute_trajectory(shooter_pos, _aim_dir, grid, board_pivot, layout.left_wall, layout.right_wall, layout.top_wall, bounces, is_fire)
 	if _aim_points.size() >= 2:
 		var end_world: Vector2 = _aim_points[_aim_points.size() - 1]
-		var hit_cell: Vector2i = _find_closest_hit_cell(end_world, 91.0)
-		if game_mode == "BOSS" and hit_cell == grid.core_cell:
-			_aim_target_world = board_pivot.to_global(grid.cell_to_local(grid.core_cell))
+		if is_fire:
+			_refresh_live_blast_preview(Vector2i(-999, -999), true)
+			if not _preview_direct.is_empty():
+				_aim_target_world = board_pivot.to_global(grid.cell_to_local(_preview_direct[_preview_direct.size() / 2]))
+			else:
+				_aim_target_world = end_world
+			_has_aim_target = true
 		else:
-			var match_col: String = "" if not armed_special.is_empty() else current_color
-			var snap_cell: Vector2i = grid.find_nearest_empty_cell(board_pivot.to_local(end_world), hit_cell, match_col)
-			_aim_target_world = board_pivot.to_global(grid.cell_to_local(snap_cell))
-		_has_aim_target = true
+			var hit_cell: Vector2i = _find_closest_hit_cell(end_world, 91.0)
+			if game_mode == "BOSS" and hit_cell == grid.core_cell:
+				_aim_target_world = board_pivot.to_global(grid.cell_to_local(grid.core_cell))
+				_clear_blast_preview()
+			else:
+				var match_col: String = "" if not armed_special.is_empty() else current_color
+				var snap_cell: Vector2i = grid.find_nearest_empty_cell(board_pivot.to_local(end_world), hit_cell, match_col)
+				_aim_target_world = board_pivot.to_global(grid.cell_to_local(snap_cell))
+				if not armed_special.is_empty():
+					_refresh_live_blast_preview(snap_cell, true)
+				else:
+					_clear_blast_preview()
+			_has_aim_target = true
 	else:
 		_has_aim_target = false
+		_clear_blast_preview()
 	_redraw_overlays()
 
 func _swap_bubbles() -> void:
@@ -778,6 +854,8 @@ func _is_skyfall_danger_breached() -> bool:
 func _fire_bubble() -> void:
 	_aim_points.clear()
 	_has_aim_target = false
+	_clear_blast_preview()
+	_dismiss_guide_and_hint(true)
 	_redraw_overlays()
 	if not _has_unlimited_shots() and shots_left <= 0:
 		return
@@ -788,15 +866,23 @@ func _fire_bubble() -> void:
 	_pod_recoil = 1.0
 	_muzzle_flash = 1.0
 
+	var fired_special: String = armed_special
+	if not fired_special.is_empty():
+		var consumed_id: String = fired_special.to_lower()
+		SaveManager.mark_booster_guide_seen(consumed_id)
+		if not SaveManager.consume_item(consumed_id):
+			fired_special = ""
+		armed_special = ""
+		_refresh_powerup_buttons()
+
 	_flying_bubble = bubble_pool.acquire(self)
 	_flying_bubble.position = shooter_pos
-	_flying_bubble.setup(current_color, "", armed_special)
+	_flying_bubble.setup(current_color, "", fired_special)
 	_flying_bubble.scale = Vector2(0.86, 1.14)
 	var tw_fly: Tween = create_tween()
 	tw_fly.tween_property(_flying_bubble, "scale", Vector2.ONE, 0.08).set_trans(Tween.TRANS_SINE)
 
 	_flying_vel = _aim_dir * _get_adaptive_launch_speed()
-	armed_special = ""
 	current_color = next_color
 	next_color = queued_color
 	queued_color = _pick_next_color()
@@ -909,11 +995,18 @@ func _process(delta: float) -> void:
 		shots_label.set_warning_state(time_sec <= 10)
 		if _is_aiming:
 			var bounces: int = 3 if aim_line_active else 1
-			_aim_points = AimCalculator.compute_trajectory(shooter_pos, _aim_dir, grid, board_pivot, layout.left_wall, layout.right_wall, layout.top_wall, bounces)
+			var is_fire_shape: bool = (armed_special == "FIRE")
+			_aim_points = AimCalculator.compute_trajectory(shooter_pos, _aim_dir, grid, board_pivot, layout.left_wall, layout.right_wall, layout.top_wall, bounces, is_fire_shape)
 			if _aim_points.size() >= 2:
 				var end_world: Vector2 = _aim_points[_aim_points.size() - 1]
-				var snap_cell: Vector2i = grid.find_nearest_empty_cell(board_pivot.to_local(end_world))
-				_aim_target_world = board_pivot.to_global(grid.cell_to_local(snap_cell))
+				if is_fire_shape:
+					_refresh_live_blast_preview(Vector2i(-999, -999), true)
+					_aim_target_world = board_pivot.to_global(grid.cell_to_local(_preview_direct[_preview_direct.size() / 2])) if not _preview_direct.is_empty() else end_world
+				else:
+					var snap_cell: Vector2i = grid.find_nearest_empty_cell(board_pivot.to_local(end_world))
+					_aim_target_world = board_pivot.to_global(grid.cell_to_local(snap_cell))
+					if not armed_special.is_empty():
+						_refresh_live_blast_preview(snap_cell, true)
 				_has_aim_target = true
 		if time_left <= 0.0 and _flying_bubble == null:
 			_game_over = true
@@ -946,12 +1039,14 @@ func _process(delta: float) -> void:
 	_redraw_overlays()
 
 	# Update aim preview continuously while rotating shape moves
-	if not _game_over and is_shape_mode and _is_aiming and _aim_points.size() >= 2:
+	if not _game_over and is_shape_mode and _is_aiming and _aim_points.size() >= 2 and armed_special != "FIRE":
 		var end_world: Vector2 = _aim_points[_aim_points.size() - 1]
 		var hit_cell_aim: Vector2i = _find_closest_hit_cell(end_world, 91.0)
 		var match_col_aim: String = "" if not armed_special.is_empty() else current_color
 		var snap_cell_aim: Vector2i = grid.find_nearest_empty_cell(board_pivot.to_local(end_world), hit_cell_aim, match_col_aim)
 		_aim_target_world = board_pivot.to_global(grid.cell_to_local(snap_cell_aim))
+		if not armed_special.is_empty():
+			_refresh_live_blast_preview(snap_cell_aim, true)
 		_has_aim_target = true
 
 	if _flying_bubble == null:
@@ -1631,6 +1726,57 @@ func _show_end_popup(won: bool, stars: int, reward_coins: int) -> void:
 	})
 	popup_layer.add_child(overlay)
 
+func _trigger_first_time_booster_guide(pid: String) -> void:
+	_dismiss_guide_and_hint(false)
+	_guide_booster_id = pid
+	_guide_banner = BoosterGuideBanner.new()
+	hud_layer.add_child(_guide_banner)
+	_guide_banner.setup_booster(pid, layout, _get_guide_banner_bottom_y())
+	_guide_banner.dismissed.connect(func() -> void:
+		SaveManager.mark_booster_guide_seen(pid)
+		_guide_booster_id = ""
+		_guide_banner = null
+		_active_hint.clear()
+		_redraw_overlays()
+	)
+
+	if pid == "aim_line":
+		var sample_dir: Vector2 = Vector2.UP.rotated(deg_to_rad(38.0))
+		var sample_pts: PackedVector2Array = AimCalculator.compute_trajectory(
+			shooter_pos,
+			sample_dir,
+			grid,
+			board_pivot,
+			layout.left_wall,
+			layout.right_wall,
+			layout.top_wall,
+			3,
+			false
+		)
+		_active_hint = {
+			"valid": sample_pts.size() >= 2,
+			"special": "AIM_LINE",
+			"dir": sample_dir,
+			"aim_points": sample_pts,
+			"target_world": sample_pts[sample_pts.size() - 1] if sample_pts.size() >= 2 else shooter_pos,
+			"direct": [] as Array[Vector2i],
+			"drops": [] as Array[Vector2i],
+			"total": 0,
+		}
+	else:
+		var hint_res: Dictionary = PowerUpPreviewer.find_best_hint_shot(
+			pid.to_upper(),
+			shooter_pos,
+			grid,
+			board_pivot,
+			layout,
+			3 if aim_line_active else 1,
+			powerup_registry
+		)
+		hint_res["special"] = pid.to_upper()
+		_active_hint = hint_res
+	_redraw_overlays()
+
 func _on_powerup_pressed(pid: String) -> void:
 	if _game_over or _flying_bubble != null:
 		return
@@ -1641,12 +1787,35 @@ func _on_powerup_pressed(pid: String) -> void:
 			aim_line_active = true
 			EventBus.sfx_requested.emit("ui_click", 1.0)
 			_refresh_powerup_buttons()
+			if not SaveManager.has_seen_booster_guide("aim_line"):
+				_trigger_first_time_booster_guide("aim_line")
 		return
-	if SaveManager.consume_item(pid):
-		armed_special = pid.to_upper()
-		EventBus.sfx_requested.emit("ui_click", 1.0)
+
+	var upper_pid: String = pid.to_upper()
+	if armed_special == upper_pid:
+		# Safe cancel-before-fire: disarm without deducting inventory
+		armed_special = ""
+		_clear_blast_preview()
+		_dismiss_guide_and_hint(false)
+		EventBus.sfx_requested.emit("ui_click", 0.92)
 		_update_shooter_previews()
-		current_bubble_preview.play_snap_bounce()
+		_refresh_powerup_buttons()
+		_redraw_overlays()
+		return
+
+	if SaveManager.get_item_count(pid) <= 0:
+		return
+
+	armed_special = upper_pid
+	_clear_blast_preview()
+	_dismiss_guide_and_hint(false)
+	EventBus.sfx_requested.emit("ui_click", 1.0)
+	_update_shooter_previews()
+	current_bubble_preview.play_snap_bounce()
+	_refresh_powerup_buttons()
+	if not SaveManager.has_seen_booster_guide(pid):
+		_trigger_first_time_booster_guide(pid)
+	_redraw_overlays()
 
 func _on_bgm_pressed() -> void:
 	SaveManager.toggle_bgm()
@@ -1698,7 +1867,36 @@ func _refresh_powerup_buttons() -> void:
 	for key: String in counts.keys():
 		if _badge_labels.has(key):
 			var lbl: Label = _badge_labels[key] as Label
-			lbl.text = "ON" if (key == "aim_line" and aim_line_active) else str(counts[key])
+			if key == "aim_line" and aim_line_active:
+				lbl.text = "ON"
+			elif armed_special == key.to_upper():
+				lbl.text = "ON"
+			else:
+				lbl.text = str(counts[key])
+	UiTheme.style_booster_orb(
+		btn_bomb,
+		Color("#121D35"),
+		Color("#FDE047") if armed_special == "BOMB" else Color("#7DD3FC"),
+		Color(0.98, 0.84, 0.22, 0.72) if armed_special == "BOMB" else Color(0.22, 0.74, 0.98, 0.45)
+	)
+	UiTheme.style_booster_orb(
+		btn_rainbow,
+		Color("#2E1065"),
+		Color("#FDE047") if armed_special == "RAINBOW" else Color("#F9A8D4"),
+		Color(0.98, 0.84, 0.22, 0.72) if armed_special == "RAINBOW" else Color(0.92, 0.42, 0.92, 0.45)
+	)
+	UiTheme.style_booster_orb(
+		btn_fire,
+		Color("#431407"),
+		Color("#FDE047") if armed_special == "FIRE" else Color("#FDBA74"),
+		Color(0.98, 0.84, 0.22, 0.72) if armed_special == "FIRE" else Color(0.98, 0.52, 0.16, 0.48)
+	)
+	UiTheme.style_booster_orb(
+		btn_lightning,
+		Color("#172554"),
+		Color("#FDE047") if armed_special == "LIGHTNING" else Color("#FEF08A"),
+		Color(0.98, 0.84, 0.22, 0.72) if armed_special == "LIGHTNING" else Color(0.98, 0.86, 0.25, 0.48)
+	)
 	btn_bomb.modulate.a = 1.0 if int(counts["bomb"]) > 0 else 0.55
 	btn_rainbow.modulate.a = 1.0 if int(counts["rainbow"]) > 0 else 0.55
 	btn_fire.modulate.a = 1.0 if int(counts["fire"]) > 0 else 0.55
@@ -1965,3 +2163,143 @@ func _draw_aim_and_flash() -> void:
 			)
 			_aim_canvas.draw_arc(_aim_target_world, pulse_r, 0.0, TAU, 32, Color(1.0, 0.99, 0.92, 0.88), 4.2, true)
 			_aim_canvas.draw_circle(_aim_target_world, 28.0, Color(aim_col.r, aim_col.g, aim_col.b, 0.30))
+
+		# Live Blast & Cascading Drop Highlights while aiming an armed special booster
+		if not armed_special.is_empty():
+			_draw_blast_highlights(armed_special, _aim_points, _aim_target_world, _preview_direct, _preview_drops, _preview_total)
+
+	# 4. First-Time Auto-Hint Trajectory + Blast Highlight (before player touches to aim)
+	if not _is_aiming and bool(_active_hint.get("valid", false)):
+		_draw_auto_hint_overlay()
+
+func _get_booster_highlight_colors(special_type: String) -> Array[Color]:
+	match special_type:
+		"BOMB":
+			return [Color("#FB923C"), Color("#EF4444")]
+		"RAINBOW":
+			var c_hsv: Color = Color.from_hsv(fmod(_visual_time * 0.6, 1.0), 0.85, 1.0)
+			return [c_hsv, Color("#FFFFFF")]
+		"FIRE":
+			return [Color("#F97316"), Color("#FDE047")]
+		"LIGHTNING":
+			return [Color("#38BDF8"), Color("#FEF08A")]
+	return [Color("#6EE7B7"), Color("#FEF08A")]
+
+func _draw_auto_hint_overlay() -> void:
+	var pts: PackedVector2Array = _active_hint.get("aim_points", PackedVector2Array())
+	var sp_type: String = str(_active_hint.get("special", ""))
+	var cols: Array[Color] = _get_booster_highlight_colors(sp_type)
+	var main_col: Color = cols[0]
+	var pulse: float = 0.65 + 0.35 * sin(_visual_time * 5.8)
+
+	# Pulsing golden/cyan dashed trajectory along hint aim_points
+	if pts.size() >= 2:
+		var dash_step: float = 36.0
+		var march: float = fmod(_visual_time * 84.0, dash_step)
+		for k: int in range(pts.size() - 1):
+			var a: Vector2 = pts[k]
+			var b: Vector2 = pts[k + 1]
+			var seg_len: float = a.distance_to(b)
+			if seg_len < 1.0:
+				continue
+			var dir_seg: Vector2 = (b - a) / seg_len
+			var d: float = march
+			while d + 16.0 <= seg_len:
+				var p0: Vector2 = a + dir_seg * d
+				var p1: Vector2 = a + dir_seg * (d + 16.0)
+				_aim_canvas.draw_line(p0, p1, Color(main_col.r, main_col.g, main_col.b, 0.42 * pulse), 10.0, true)
+				_aim_canvas.draw_line(p0, p1, Color(1.0, 0.97, 0.72, 0.92 * pulse), 4.2, true)
+				d += dash_step
+
+	# Animated directional chevron near shooter_pos pointing along hint dir
+	var hint_dir: Vector2 = _active_hint.get("dir", Vector2.UP) as Vector2
+	if hint_dir.length_squared() > 0.1:
+		var chev_offset: float = 82.0 + 14.0 * sin(_visual_time * 6.2)
+		var chev_pos: Vector2 = shooter_pos + hint_dir.normalized() * chev_offset
+		var perp: Vector2 = Vector2(-hint_dir.y, hint_dir.x).normalized()
+		var chev_poly := PackedVector2Array([
+			chev_pos + hint_dir * 20.0,
+			chev_pos - hint_dir * 12.0 + perp * 20.0,
+			chev_pos - hint_dir * 3.0,
+			chev_pos - hint_dir * 12.0 - perp * 20.0,
+		])
+		_aim_canvas.draw_colored_polygon(chev_poly, Color(1.0, 0.94, 0.48, 0.95))
+
+	# Pulsing target reticle at target_world
+	var target_w: Vector2 = _active_hint.get("target_world", shooter_pos) as Vector2
+	var ret_r: float = 46.0 + 6.0 * sin(_visual_time * 6.5)
+	_aim_canvas.draw_arc(target_w, ret_r, 0.0, TAU, 36, Color(1.0, 0.95, 0.55, 0.90), 4.5, true)
+	for tick_i: int in range(4):
+		var ang: float = _visual_time * 1.4 + float(tick_i) * (PI * 0.5)
+		var t_dir := Vector2(cos(ang), sin(ang))
+		_aim_canvas.draw_line(target_w + t_dir * (ret_r - 10.0), target_w + t_dir * (ret_r + 12.0), Color("#FEF08A"), 4.0, true)
+
+	if sp_type != "AIM_LINE":
+		var direct_arr: Array[Vector2i] = _active_hint.get("direct", [] as Array[Vector2i])
+		var drops_arr: Array[Vector2i] = _active_hint.get("drops", [] as Array[Vector2i])
+		var tot_cnt: int = int(_active_hint.get("total", 0))
+		_draw_blast_highlights(sp_type, pts, target_w, direct_arr, drops_arr, tot_cnt)
+
+func _draw_blast_highlights(
+	special_type: String,
+	pts: PackedVector2Array,
+	target_world: Vector2,
+	direct: Array[Vector2i],
+	drops: Array[Vector2i],
+	total: int
+) -> void:
+	var cols: Array[Color] = _get_booster_highlight_colors(special_type)
+	var main_col: Color = cols[0]
+	var accent_col: Color = cols[1]
+	var sc_board: float = board_pivot.scale.x
+
+	# Booster-specific area beam overlays (FIRE beam / LIGHTNING row bar)
+	if special_type == "FIRE" and pts.size() >= 2:
+		for k: int in range(pts.size() - 1):
+			_aim_canvas.draw_line(pts[k], pts[k + 1], Color(main_col.r, main_col.g, main_col.b, 0.18), 96.0, true)
+			_aim_canvas.draw_line(pts[k], pts[k + 1], Color(accent_col.r, accent_col.g, accent_col.b, 0.30), 32.0, true)
+	elif special_type == "LIGHTNING" and layout != null and not direct.is_empty():
+		var row_y: float = board_pivot.to_global(grid.cell_to_local(direct[0])).y
+		var lx: float = layout.grid_origin_x + 8.0
+		var rx: float = layout.grid_origin_x + ViewportAdapter.PLAYFIELD_WIDTH - 8.0
+		_aim_canvas.draw_line(Vector2(lx, row_y), Vector2(rx, row_y), Color(main_col.r, main_col.g, main_col.b, 0.20), 68.0, true)
+		_aim_canvas.draw_line(Vector2(lx, row_y), Vector2(rx, row_y), Color(accent_col.r, accent_col.g, accent_col.b, 0.55), 5.0, true)
+
+	# Direct blast cell highlights
+	var ring_r: float = (44.0 + 3.5 * sin(_visual_time * 8.0)) * sc_board
+	for cell: Vector2i in direct:
+		if not grid.cells.has(cell):
+			continue
+		var cw: Vector2 = board_pivot.to_global(grid.cell_to_local(cell))
+		_aim_canvas.draw_circle(cw, ring_r * 0.92, Color(main_col.r, main_col.g, main_col.b, 0.24))
+		_aim_canvas.draw_arc(cw, ring_r, 0.0, TAU, 28, Color(accent_col.r, accent_col.g, accent_col.b, 0.92), 5.5, true)
+
+	# Bonus cascading drop cell highlights
+	var drop_r: float = (42.0 + 2.5 * cos(_visual_time * 7.0)) * sc_board
+	for cell: Vector2i in drops:
+		if not grid.cells.has(cell):
+			continue
+		var cw_d: Vector2 = board_pivot.to_global(grid.cell_to_local(cell))
+		_aim_canvas.draw_circle(cw_d, drop_r * 0.85, Color(0.55, 0.90, 1.0, 0.16))
+		_aim_canvas.draw_arc(cw_d, drop_r, 0.0, TAU, 24, Color(0.75, 0.95, 1.0, 0.85), 3.5, true)
+
+	# High-contrast "+N" predicted total pill badge near impact
+	if total > 0:
+		var font: Font = UiTheme.get_cartoon_font()
+		if font != null:
+			var label_str: String = "+%d" % total
+			var f_sz: int = 32
+			var txt_sz: Vector2 = font.get_string_size(label_str, HORIZONTAL_ALIGNMENT_LEFT, -1.0, f_sz)
+			var pill_w: float = maxf(94.0, txt_sz.x + 34.0)
+			var pill_h: float = 48.0
+			var badge_center: Vector2 = target_world + Vector2(0.0, -68.0)
+			if layout != null:
+				badge_center.x = clampf(badge_center.x, layout.left_wall + pill_w * 0.5, layout.right_wall - pill_w * 0.5)
+				badge_center.y = maxf(layout.top_wall + pill_h * 0.5 + 6.0, badge_center.y)
+			var pill_rect := Rect2(badge_center - Vector2(pill_w * 0.5, pill_h * 0.5), Vector2(pill_w, pill_h))
+			_aim_canvas.draw_rect(pill_rect, Color(0.05, 0.11, 0.24, 0.90), true)
+			_aim_canvas.draw_rect(pill_rect, Color("#FDE047"), false, 3.0)
+			var ascent: float = font.get_ascent(f_sz)
+			var txt_pos := Vector2(badge_center.x - txt_sz.x * 0.5, badge_center.y + ascent * 0.36)
+			font.draw_string_outline(_aim_canvas.get_canvas_item(), txt_pos, label_str, HORIZONTAL_ALIGNMENT_LEFT, -1.0, f_sz, 7, Color("#78350F"))
+			font.draw_string(_aim_canvas.get_canvas_item(), txt_pos, label_str, HORIZONTAL_ALIGNMENT_LEFT, -1.0, f_sz, Color("#FEF08A"))
