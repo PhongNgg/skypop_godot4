@@ -151,10 +151,12 @@ func setup(p_color: String, p_obstacle: String = "", p_special: String = "") -> 
 	_sprite.material = _get_shared_material(_is_glowing_special)
 	if _is_glowing_special:
 		var fx_c: Color = get_fx_color()
-		_aura_sprite.visible = true
-		_aura_sprite.modulate = Color(fx_c.r, fx_c.g, fx_c.b, 0.78 if is_boss_core else 0.72)
-		var aura_s: float = 2.35 if is_boss_core else 1.15
-		_aura_sprite.scale = Vector2(aura_s, aura_s)
+		if is_boss_core:
+			_aura_sprite.visible = false
+		else:
+			_aura_sprite.visible = true
+			_aura_sprite.modulate = Color(fx_c.r, fx_c.g, fx_c.b, 0.72)
+			_aura_sprite.scale = Vector2(1.15, 1.15)
 		_sparkle_sprite.visible = true
 		_sparkle_sprite.position = Vector2(46.0, -52.0) if is_boss_core else Vector2(22.0, -24.0)
 		_sparkle_sprite.scale = Vector2(0.85, 0.85) if is_boss_core else Vector2(0.55, 0.55)
@@ -204,10 +206,12 @@ func _process(delta: float) -> void:
 
 	if _is_glowing_special:
 		_anim_time += delta
-		var base_aura: float = 2.25 if is_boss_core else 1.05
-		var pulse: float = base_aura + (0.35 if is_boss_core else 0.22) * sin(_anim_time * 4.2)
+		var base_aura: float = 1.80 if is_boss_core else 1.05
+		var pulse: float = base_aura + (0.22 if is_boss_core else 0.22) * sin(_anim_time * 4.2)
 		_aura_sprite.scale = Vector2(pulse, pulse)
-		_aura_sprite.modulate.a = 0.48 + 0.32 * (sin(_anim_time * 4.2) * 0.5 + 0.5)
+		var base_a: float = 0.32 if is_boss_core else 0.48
+		var amp_a: float = 0.20 if is_boss_core else 0.32
+		_aura_sprite.modulate.a = base_a + amp_a * (sin(_anim_time * 4.2) * 0.5 + 0.5)
 		var sp_sc: float = (0.55 if is_boss_core else 0.35) + 0.40 * pow(sin(_anim_time * 5.0) * 0.5 + 0.5, 1.8)
 		_sparkle_sprite.scale = Vector2(sp_sc, sp_sc)
 		_sparkle_sprite.rotation = _anim_time * 1.4

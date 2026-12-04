@@ -37,8 +37,6 @@ const ISLAND_SKYFALL: Texture2D = preload("res://assets/sprites/island_blitz.png
 @onready var btn_shop: Button = $TopHud/BtnShop
 @onready var btn_bgm: Button = $TopHud/BtnBgm
 @onready var btn_sound: Button = $TopHud/BtnSound
-@onready var foliage_left: TextureRect = $FoliageLeft
-@onready var foliage_right: TextureRect = $FoliageRight
 @onready var popup_host: CanvasLayer = $PopupHost
 
 var _time: float = 0.0
@@ -305,9 +303,9 @@ func _apply_theme() -> void:
 	coin_icon.texture = COIN_TEX
 	UiTheme.style_game_text(coins_label, UiTheme.GAME_TEXT_FILL, UiTheme.GAME_TEXT_OUTLINE, 7, UiTheme.GAME_TEXT_EXTRUDE, Vector2i(0, 3))
 
-	# Sleek circular 3D icon-only top buttons (no redundant text)
-	UiTheme.style_booster_orb(btn_quest, Color("#4C1D95"), Color("#E9D5FF"), Color(0.75, 0.42, 0.98, 0.45))
-	UiTheme.style_booster_orb(btn_shop, Color("#9A3412"), Color("#FDE047"), Color(0.98, 0.64, 0.18, 0.48))
+	# Sleek circular 3D icon-only top buttons synced with Level Screen Play Orb style
+	UiTheme.style_play_orb(btn_quest, true, 17)
+	UiTheme.style_play_orb(btn_shop, true, 17)
 	btn_quest.text = ""
 	btn_shop.text = ""
 	btn_bgm.text = ""
@@ -355,12 +353,6 @@ func _apply_adaptive_layout() -> void:
 	hero_logo.offset_top = layout.safe_top + 86.0
 	hero_logo.offset_bottom = layout.safe_top + 318.0
 
-	# Root decorative corner branches flush to the true bottom corners of the screen
-	foliage_left.offset_bottom = 24.0
-	foliage_left.offset_top = -356.0
-	foliage_right.offset_bottom = 24.0
-	foliage_right.offset_top = -356.0
-
 	# Arrange the 4 floating mode islands along a graceful S-curve from bottom-left up to top-right
 	var top_y: float = hero_logo.offset_bottom + 112.0
 	var bot_y: float = vp.y - (layout.safe_bottom + banner_h + 230.0)
@@ -400,12 +392,10 @@ func _apply_adaptive_layout() -> void:
 func _process(delta: float) -> void:
 	_time += delta
 
-	# Gentle float on title & wind sway on corner botanicals
+	# Gentle float on title
 	if _logo_holder != null:
 		_logo_holder.offset_top = -130.0 + sin(_time * 1.8) * 6.0
 		_logo_holder.offset_bottom = 130.0 + sin(_time * 1.8) * 6.0
-	foliage_left.rotation = sin(_time * 1.1) * 0.028
-	foliage_right.rotation = sin(_time * 1.1 + 1.5) * 0.028
 
 	# Independent floating bob, aura breathing & star twinkle on each mode island
 	for item: Dictionary in _island_items:
@@ -493,18 +483,8 @@ func _refresh_ui() -> void:
 	var snd_on: bool = SaveManager.is_sound_enabled()
 	btn_bgm.icon = IC_BGM_ON if bgm_on else IC_BGM_OFF
 	btn_sound.icon = IC_SND_ON if snd_on else IC_SND_OFF
-	UiTheme.style_booster_orb(
-		btn_bgm,
-		Color("#0369A1") if bgm_on else Color("#334155"),
-		Color("#7DD3FC") if bgm_on else Color("#94A3B8"),
-		Color(0.22, 0.74, 0.98, 0.42) if bgm_on else Color(0, 0, 0, 0.22)
-	)
-	UiTheme.style_booster_orb(
-		btn_sound,
-		Color("#047857") if snd_on else Color("#991B1B"),
-		Color("#6EE7B7") if snd_on else Color("#FCA5A5"),
-		Color(0.20, 0.88, 0.62, 0.42) if snd_on else Color(0.95, 0.28, 0.28, 0.35)
-	)
+	UiTheme.style_play_orb(btn_bgm, bgm_on, 19)
+	UiTheme.style_play_orb(btn_sound, snd_on, 19)
 
 	var lv: int = int(SaveManager.data.get("unlocked_level", 1))
 	var t_lv: int = int(SaveManager.data.get("timed_best_stage", 1))
@@ -535,7 +515,7 @@ func _on_sound_pressed() -> void:
 
 func _on_classic_pressed() -> void:
 	EventBus.sfx_requested.emit("ui_click", 1.0)
-	GameManager.go_to_level_map()
+	GameManager.go_to_level_map("CLASSIC")
 
 func _on_timed_pressed() -> void:
 	EventBus.sfx_requested.emit("ui_click", 1.0)
@@ -547,7 +527,7 @@ func _on_boss_pressed() -> void:
 
 func _on_skyfall_pressed() -> void:
 	EventBus.sfx_requested.emit("ui_click", 1.0)
-	GameManager.start_skyfall_mode(int(SaveManager.data.get("skyfall_best_stage", 1)))
+	GameManager.go_to_level_map("SKY_FALL")
 
 func _on_quest_pressed() -> void:
 	EventBus.sfx_requested.emit("ui_click", 1.0)

@@ -1,10 +1,9 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scenes/main_menu/MainMenu.gd" id="1"]
 [ext_resource type="Script" path="res://scenes/main_menu/StageMapView.gd" id="2"]
 [ext_resource type="Texture2D" path="res://assets/backgrounds/world_map_sky_bg.png" id="3"]
 [ext_resource type="Shader" path="res://shaders/god_rays.gdshader" id="4"]
-[ext_resource type="Texture2D" path="res://assets/sprites/map_foliage.png" id="5"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_rays"]
 shader = ExtResource("4")
@@ -62,40 +61,6 @@ script = ExtResource("2")
 [node name="UiOverlay" type="CanvasLayer" parent="."]
 layer = 2
 
-[node name="FoliageLeft" type="TextureRect" parent="UiOverlay"]
-anchors_preset = 2
-anchor_top = 1.0
-anchor_bottom = 1.0
-offset_left = -28.0
-offset_top = -380.0
-offset_right = 372.0
-offset_bottom = 20.0
-grow_vertical = 0
-pivot_offset = Vector2(40, 360)
-mouse_filter = 2
-texture = ExtResource("5")
-expand_mode = 1
-stretch_mode = 5
-
-[node name="FoliageRight" type="TextureRect" parent="UiOverlay"]
-anchors_preset = 3
-anchor_left = 1.0
-anchor_top = 1.0
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = -372.0
-offset_top = -380.0
-offset_right = 28.0
-offset_bottom = 20.0
-grow_horizontal = 0
-grow_vertical = 0
-pivot_offset = Vector2(360, 360)
-mouse_filter = 2
-texture = ExtResource("5")
-expand_mode = 1
-stretch_mode = 5
-flip_h = true
-
 [node name="PlayAura" type="TextureRect" parent="UiOverlay"]
 anchors_preset = 7
 anchor_left = 0.5
@@ -126,6 +91,10 @@ theme_override_constants/separation = 14
 [node name="BtnBack" type="Button" parent="UiOverlay/TopHud"]
 custom_minimum_size = Vector2(86, 86)
 size_flags_vertical = 4
+
+[node name="LeftBalanceSpacer" type="Control" parent="UiOverlay/TopHud"]
+custom_minimum_size = Vector2(86, 0)
+mouse_filter = 2
 
 [node name="SpacerLeft" type="Control" parent="UiOverlay/TopHud"]
 size_flags_horizontal = 3

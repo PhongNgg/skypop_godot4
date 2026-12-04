@@ -402,12 +402,15 @@ func _attach_badge(btn: Button, key: String) -> void:
 	_badge_labels[key] = lbl
 
 func _apply_ui_theme() -> void:
-	UiTheme.style_top_orb(btn_back, Color("#2563EB"), Color("#FFFFFF"), Color(0.23, 0.51, 0.96, 0.45), 44, 16)
+	UiTheme.style_play_orb(btn_back, true, 19)
 	btn_back.text = ""
 	btn_back.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	btn_back.expand_icon = true
 	btn_back.pivot_offset = Vector2(44.0, 44.0)
 	btn_bgm.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	btn_bgm.expand_icon = true
 	btn_sound.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	btn_sound.expand_icon = true
 	btn_bgm.pivot_offset = Vector2(40.0, 40.0)
 	btn_sound.pivot_offset = Vector2(40.0, 40.0)
 	UiTheme.attach_press_bounce(btn_back)
@@ -1151,7 +1154,6 @@ func _trigger_boss_core_shift() -> void:
 	var wave_col: Color = core_b.get_fx_color()
 	_boss_wave_rings.append({"pos": boss_world, "t": 0.0, "dur": 0.55, "col": Color("#FB7185"), "max_r": 520.0})
 	_boss_wave_rings.append({"pos": boss_world, "t": -0.09, "dur": 0.55, "col": wave_col, "max_r": 460.0})
-	EventBus.fx_shockwave.emit(boss_world / layout.viewport_size)
 	EventBus.sfx_requested.emit("bomb", 1.15)
 	_spawn_floating_text(boss_world + Vector2(0.0, -110.0), tr("BOSS_SHIFT_FX"), Color("#FB7185"), 44)
 
@@ -1558,7 +1560,7 @@ func _check_end_state() -> void:
 			elif game_mode == "BOSS":
 				SaveManager.record_boss_stage(GameManager.boss_stage_id)
 			elif game_mode == "SKY_FALL":
-				SaveManager.record_skyfall_stage(GameManager.skyfall_stage_id, score)
+				SaveManager.record_skyfall_stage(GameManager.skyfall_stage_id, score, stars)
 		SaveManager.add_coins(reward_coins)
 		if game_mode == "CLASSIC" and not level_cfg.chest_reward.is_empty() and not was_cleared:
 			_aim_touch_index = -1
@@ -1718,7 +1720,7 @@ func _show_end_popup(won: bool, stars: int, reward_coins: int) -> void:
 		"coin_continue_text": "" if won else lose_coin_label,
 		"coin_continue_enabled": int(SaveManager.data.get("coins", 0)) >= COIN_CONTINUE_COST,
 		"on_home": func() -> void: GameManager.go_to_mode_hub(),
-		"on_map": func() -> void: GameManager.go_to_level_map(),
+		"on_map": func() -> void: GameManager.go_to_level_map("SKY_FALL" if game_mode == "SKY_FALL" else "CLASSIC"),
 		"on_replay": on_replay,
 		"on_next": on_next,
 		"on_ad": on_ad,
@@ -1828,8 +1830,8 @@ func _on_sound_pressed() -> void:
 
 func _on_back_pressed() -> void:
 	EventBus.sfx_requested.emit("ui_click", 1.0)
-	if game_mode == "CLASSIC":
-		GameManager.go_to_level_map()
+	if game_mode == "CLASSIC" or game_mode == "SKY_FALL":
+		GameManager.go_to_level_map(game_mode)
 	else:
 		GameManager.go_to_mode_hub()
 
@@ -1840,22 +1842,8 @@ func _refresh_audio_buttons() -> void:
 	btn_sound.text = ""
 	btn_bgm.icon = IC_BGM_ON if bgm_on else IC_BGM_OFF
 	btn_sound.icon = IC_SND_ON if snd_on else IC_SND_OFF
-	UiTheme.style_top_orb(
-		btn_bgm,
-		Color("#0369A1") if bgm_on else Color("#334155"),
-		Color("#FFFFFF") if bgm_on else Color("#94A3B8"),
-		Color(0.22, 0.74, 0.98, 0.42) if bgm_on else Color(0, 0, 0, 0.22),
-		40,
-		14
-	)
-	UiTheme.style_top_orb(
-		btn_sound,
-		Color("#059669") if snd_on else Color("#DC2626"),
-		Color("#FFFFFF") if snd_on else Color("#FCA5A5"),
-		Color(0.20, 0.88, 0.62, 0.42) if snd_on else Color(0.92, 0.25, 0.25, 0.35),
-		40,
-		14
-	)
+	UiTheme.style_play_orb(btn_bgm, bgm_on, 18)
+	UiTheme.style_play_orb(btn_sound, snd_on, 18)
 
 func _refresh_powerup_buttons() -> void:
 	var counts: Dictionary = {

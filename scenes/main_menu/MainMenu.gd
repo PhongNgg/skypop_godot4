@@ -21,8 +21,6 @@ const DRAG_THRESHOLD: float = 14.0
 @onready var btn_sound: Button = $UiOverlay/TopHud/BtnSound
 @onready var btn_play: Button = $UiOverlay/BtnPlay
 @onready var play_aura: TextureRect = $UiOverlay/PlayAura
-@onready var foliage_left: TextureRect = $UiOverlay/FoliageLeft
-@onready var foliage_right: TextureRect = $UiOverlay/FoliageRight
 
 var _time: float = 0.0
 var _pointer_down: bool = false
@@ -30,11 +28,16 @@ var _drag_touch_index: int = -1
 var _is_dragging_map: bool = false
 var _drag_start_pos: Vector2 = Vector2.ZERO
 var _last_drag_y: float = 0.0
+var _last_drag_us: int = 0
 var _scroll_y_float: float = 0.0
 var _scroll_velocity: float = 0.0
 
 func _ready() -> void:
 	AdManager.show_banner()
+	if GameManager.level_map_mode == "SKY_FALL":
+		$SkyBackdrop.modulate = Color(0.84, 0.96, 1.0, 1.0)
+	else:
+		$SkyBackdrop.modulate = Color.WHITE
 	scroll.follow_focus = false
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
@@ -61,7 +64,7 @@ func _ready() -> void:
 	coin_icon.texture = COIN_TEX
 	UiTheme.style_game_text(coins_label, UiTheme.GAME_TEXT_FILL, UiTheme.GAME_TEXT_OUTLINE, 7, UiTheme.GAME_TEXT_EXTRUDE, Vector2i(0, 3))
 
-	UiTheme.style_booster_orb(btn_back, Color("#1E293B"), Color("#94A3B8"), Color(0.35, 0.55, 0.85, 0.35))
+	UiTheme.style_play_orb(btn_back, true, 19)
 	btn_back.icon = IC_BACK
 	btn_back.text = ""
 	for b: Button in [btn_back, btn_bgm, btn_sound]:
@@ -91,18 +94,18 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
-	# Gentle breathing aura behind Play Orb + subtle wind sway on corner foliage
+	# Gentle breathing aura behind Play Orb
 	var aura_sc: float = 0.96 + 0.12 * sin(_time * 2.8)
 	play_aura.scale = Vector2(aura_sc, aura_sc)
 	play_aura.modulate.a = 0.56 + 0.24 * (sin(_time * 2.8) * 0.5 + 0.5)
-	foliage_left.rotation = sin(_time * 1.15) * 0.028
-	foliage_right.rotation = sin(_time * 1.15 + 1.4) * 0.028
 
 	# Exponential inertia decay for smooth map scrolling
 	if not _pointer_down and absf(_scroll_velocity) >= 12.0:
 		var max_s: float = _get_max_scroll()
 		_scroll_y_float = clampf(_scroll_y_float + _scroll_velocity * delta, 0.0, max_s)
-		scroll.scroll_vertical = int(roundf(_scroll_y_float))
+		var next_scroll: int = int(roundf(_scroll_y_float))
+		if scroll.scroll_vertical != next_scroll:
+			scroll.scroll_vertical = next_scroll
 		if _scroll_y_float <= 0.0 or _scroll_y_float >= max_s:
 			_scroll_velocity = 0.0
 		else:
@@ -128,25 +131,31 @@ func _begin_map_press(pos: Vector2, touch_idx: int) -> void:
 	_is_dragging_map = false
 	_drag_start_pos = pos
 	_last_drag_y = pos.y
+	_last_drag_us = Time.get_ticks_usec()
 	_scroll_y_float = float(scroll.scroll_vertical)
 	_scroll_velocity = 0.0
 
 func _move_map_drag(pos: Vector2) -> void:
 	if not _pointer_down:
 		return
+	var now_us: int = Time.get_ticks_usec()
 	if not _is_dragging_map:
 		if absf(pos.y - _drag_start_pos.y) > DRAG_THRESHOLD:
 			_is_dragging_map = true
 			_last_drag_y = pos.y
+			_last_drag_us = now_us
 			_scroll_y_float = float(scroll.scroll_vertical)
 		else:
 			return
 	var dy: float = pos.y - _last_drag_y
 	_last_drag_y = pos.y
+	var dt: float = clampf(float(now_us - _last_drag_us) / 1000000.0, 0.004, 0.05)
+	_last_drag_us = now_us
 	var max_s: float = _get_max_scroll()
 	_scroll_y_float = clampf(_scroll_y_float - dy, 0.0, max_s)
-	scroll.scroll_vertical = int(roundf(_scroll_y_float))
-	var dt: float = maxf(0.004, get_process_delta_time())
+	var next_scroll: int = int(roundf(_scroll_y_float))
+	if scroll.scroll_vertical != next_scroll:
+		scroll.scroll_vertical = next_scroll
 	var inst_vel: float = -dy / dt
 	_scroll_velocity = lerpf(_scroll_velocity, clampf(inst_vel, -4800.0, 4800.0), 0.55)
 	get_viewport().set_input_as_handled()
@@ -156,6 +165,8 @@ func _end_map_press() -> void:
 		return
 	_pointer_down = false
 	_drag_touch_index = -1
+	if (Time.get_ticks_usec() - _last_drag_us) > 90000:
+		_scroll_velocity = 0.0
 	if _is_dragging_map:
 		get_viewport().set_input_as_handled()
 		call_deferred("_clear_dragging_flag")
@@ -187,10 +198,12 @@ func _input(event: InputEvent) -> void:
 				_scroll_y_float = clampf(float(scroll.scroll_vertical) - 96.0, 0.0, _get_max_scroll())
 				scroll.scroll_vertical = int(roundf(_scroll_y_float))
 				_scroll_velocity = 0.0
+				get_viewport().set_input_as_handled()
 			elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 				_scroll_y_float = clampf(float(scroll.scroll_vertical) + 96.0, 0.0, _get_max_scroll())
 				scroll.scroll_vertical = int(roundf(_scroll_y_float))
 				_scroll_velocity = 0.0
+				get_viewport().set_input_as_handled()
 	elif event is InputEventMouseMotion and event.device != InputEvent.DEVICE_ID_EMULATION:
 		if _pointer_down and _drag_touch_index == -1:
 			_move_map_drag((event as InputEventMouseMotion).position)
@@ -199,7 +212,10 @@ func _on_level_selected(lv: int) -> void:
 	if _is_dragging_map:
 		return
 	EventBus.sfx_requested.emit("ui_click", 1.0)
-	GameManager.start_level(lv)
+	if GameManager.level_map_mode == "SKY_FALL":
+		GameManager.start_skyfall_mode(lv)
+	else:
+		GameManager.start_level(lv)
 
 func _apply_adaptive_layout() -> void:
 	var layout := ViewportAdapter.compute(
@@ -223,11 +239,6 @@ func _apply_adaptive_layout() -> void:
 	play_aura.offset_top = -pad - 250.0
 	play_aura.offset_left = -152.0
 	play_aura.offset_right = 152.0
-	# Root decorative corner branches flush to the true bottom corners of the screen
-	foliage_left.offset_bottom = 24.0
-	foliage_left.offset_top = -376.0
-	foliage_right.offset_bottom = 24.0
-	foliage_right.offset_top = -376.0
 	call_deferred("_clamp_scroll_bounds")
 
 func _clamp_scroll_bounds() -> void:
@@ -257,18 +268,8 @@ func _refresh_ui() -> void:
 	btn_sound.text = ""
 	btn_bgm.icon = IC_BGM_ON if bgm_on else IC_BGM_OFF
 	btn_sound.icon = IC_SND_ON if snd_on else IC_SND_OFF
-	UiTheme.style_booster_orb(
-		btn_bgm,
-		Color("#0369A1") if bgm_on else Color("#334155"),
-		Color("#7DD3FC") if bgm_on else Color("#94A3B8"),
-		Color(0.22, 0.74, 0.98, 0.42) if bgm_on else Color(0, 0, 0, 0.22)
-	)
-	UiTheme.style_booster_orb(
-		btn_sound,
-		Color("#047857") if snd_on else Color("#991B1B"),
-		Color("#6EE7B7") if snd_on else Color("#FCA5A5"),
-		Color(0.20, 0.88, 0.62, 0.42) if snd_on else Color(0.95, 0.28, 0.28, 0.35)
-	)
+	UiTheme.style_play_orb(btn_bgm, bgm_on, 19)
+	UiTheme.style_play_orb(btn_sound, snd_on, 19)
 	btn_play.text = ""
 
 func _on_back_pressed() -> void:
@@ -289,5 +290,8 @@ func _on_play_pressed() -> void:
 	tw.tween_property(btn_play, "scale", Vector2(0.88, 0.88), 0.06)
 	tw.tween_property(btn_play, "scale", Vector2(1.06, 1.06), 0.08)
 	tw.tween_callback(func() -> void:
-		GameManager.start_level(int(SaveManager.data.get("unlocked_level", 1)))
+		if GameManager.level_map_mode == "SKY_FALL":
+			GameManager.start_skyfall_mode(int(SaveManager.data.get("skyfall_best_stage", 1)))
+		else:
+			GameManager.start_level(int(SaveManager.data.get("unlocked_level", 1)))
 	)

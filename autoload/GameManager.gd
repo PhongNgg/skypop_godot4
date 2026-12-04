@@ -1,6 +1,7 @@
 extends Node
 
 var play_mode: String = "CLASSIC"
+var level_map_mode: String = "CLASSIC"
 var timed_stage_id: int = 1
 var boss_stage_id: int = 1
 var skyfall_stage_id: int = 1
@@ -205,5 +206,7 @@ func start_skyfall_mode(stage_id: int = 1) -> void:
 func go_to_mode_hub() -> void:
 	get_tree().change_scene_to_file("res://scenes/main_menu/ModeHub.tscn")
 
-func go_to_level_map() -> void:
+func go_to_level_map(mode: String = "CLASSIC") -> void:
+	level_map_mode = mode
+	play_mode = mode
 	get_tree().change_scene_to_file("res://scenes/main_menu/MainMenu.tscn")

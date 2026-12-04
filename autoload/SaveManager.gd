@@ -13,6 +13,7 @@ var data: Dictionary = {
 	"remove_ads": false,
 	"language": "auto",
 	"level_stars": {},
+	"skyfall_stars": {},
 	"inventory": {
 		"bomb": 1,
 		"rainbow": 1,
@@ -60,6 +61,8 @@ func load_save() -> void:
 				continue
 			data[key] = parsed[key]
 	_ensure_seen_booster_guides()
+	if not (data.get("skyfall_stars", null) is Dictionary):
+		data["skyfall_stars"] = {}
 
 func _ensure_seen_booster_guides() -> void:
 	if not (data.get("seen_booster_guides", null) is Dictionary):
@@ -149,6 +152,11 @@ func is_level_cleared(level_id: int) -> bool:
 
 func get_level_stars(level_id: int) -> int:
 	return int(data["level_stars"].get(str(level_id), 0))
+
+func get_skyfall_stars(stage_id: int) -> int:
+	if not (data.get("skyfall_stars", null) is Dictionary):
+		data["skyfall_stars"] = {}
+	return int(data["skyfall_stars"].get(str(stage_id), 0))
 
 func _ensure_daily_quests() -> void:
 	var today: String = Time.get_date_string_from_system()
@@ -244,7 +252,13 @@ func record_boss_stage(stage_id: int) -> void:
 		data["boss_best_stage"] = stage_id + 1
 	save_now()
 
-func record_skyfall_stage(stage_id: int, new_score: int) -> void:
+func record_skyfall_stage(stage_id: int, new_score: int, stars: int = 0) -> void:
+	if not (data.get("skyfall_stars", null) is Dictionary):
+		data["skyfall_stars"] = {}
+	if stars > 0:
+		var key := str(stage_id)
+		var prev_stars: int = int(data["skyfall_stars"].get(key, 0))
+		data["skyfall_stars"][key] = max(prev_stars, stars)
 	if stage_id >= int(data.get("skyfall_best_stage", 1)):
 		data["skyfall_best_stage"] = stage_id + 1
 	if new_score > int(data.get("skyfall_high_score", 0)):

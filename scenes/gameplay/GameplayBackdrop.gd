@@ -47,21 +47,17 @@ func _ready() -> void:
 	_bg_rect.size = _vp + Vector2(28.0, 28.0)
 	_bg_rect.position = Vector2(-14.0, -14.0)
 	_bg_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if _mode == "BOSS" or _biome_id == "boss_storm":
-		_bg_rect.modulate = Color(0.46, 0.36, 0.74, 1.0)
-	elif _mode == "SKY_FALL" or _biome_id == "sky_fall":
+	if _mode == "SKY_FALL" or _biome_id == "sky_fall":
 		_bg_rect.modulate = Color(0.76, 0.94, 1.0, 1.0)
 	else:
 		_bg_rect.modulate = Color.WHITE
 	add_child(_bg_rect)
 
-	# Atmospheric tint veil for Boss Storm / Arctic Sky Fall
+	# Atmospheric tint veil for Arctic Sky Fall (kept completely clear for Classic/Timed/Boss)
 	_atmosphere_overlay = ColorRect.new()
 	_atmosphere_overlay.size = _vp
 	_atmosphere_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if _mode == "BOSS" or _biome_id == "boss_storm":
-		_atmosphere_overlay.color = Color(0.14, 0.06, 0.30, 0.34)
-	elif _mode == "SKY_FALL" or _biome_id == "sky_fall":
+	if _mode == "SKY_FALL" or _biome_id == "sky_fall":
 		_atmosphere_overlay.color = Color(0.62, 0.90, 1.0, 0.16)
 	else:
 		_atmosphere_overlay.color = Color(0.0, 0.0, 0.0, 0.0)
@@ -76,9 +72,7 @@ func _ready() -> void:
 		var sc: float = lerpf(0.55, 1.38, depth)
 		sp.scale = Vector2(sc, sc * 0.86)
 		var tint: Color
-		if _mode == "BOSS" or _biome_id == "boss_storm":
-			tint = Color(0.58, 0.46, 0.86, lerpf(0.22, 0.44, depth))
-		elif _mode == "SKY_FALL" or _biome_id == "sky_fall":
+		if _mode == "SKY_FALL" or _biome_id == "sky_fall":
 			tint = Color(0.84, 0.97, 1.0, lerpf(0.24, 0.48, depth))
 		elif _mode == "TIMED" or _biome_id == "sunset_bay":
 			tint = Color(1.0, 0.92, 0.80, lerpf(0.20, 0.42, depth))
@@ -98,9 +92,7 @@ func _ready() -> void:
 	_god_rays_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var mat_rays := ShaderMaterial.new()
 	mat_rays.shader = GOD_RAYS_SHADER
-	if _mode == "BOSS" or _biome_id == "boss_storm":
-		mat_rays.set_shader_parameter("ray_color", Color(0.76, 0.48, 1.0, 0.18))
-	elif _mode == "SKY_FALL" or _biome_id == "sky_fall":
+	if _mode == "SKY_FALL" or _biome_id == "sky_fall":
 		mat_rays.set_shader_parameter("ray_color", Color(0.72, 0.95, 1.0, 0.25))
 	elif _mode == "TIMED" or _biome_id == "sunset_bay":
 		mat_rays.set_shader_parameter("ray_color", Color(1.0, 0.80, 0.48, 0.26))
@@ -243,12 +235,10 @@ func _draw() -> void:
 		else:
 			draw_texture_rect(GLOW_TEX, Rect2(pos - Vector2(sz, sz) * 0.45, Vector2(sz, sz) * 0.9), false, col)
 
-	# Distant procedural storm lightning flash in BOSS mode
-	if _storm_flash_alpha > 0.01:
-		draw_rect(Rect2(0.0, 0.0, _vp.x, _vp.y), Color(0.78, 0.66, 1.0, _storm_flash_alpha * 0.55))
-		if _storm_bolt_pts.size() >= 2:
-			draw_polyline(_storm_bolt_pts, Color(0.76, 0.58, 1.0, _storm_flash_alpha * 0.85), 10.0, true)
-			draw_polyline(_storm_bolt_pts, Color(0.98, 0.95, 1.0, minf(1.0, _storm_flash_alpha * 2.2)), 3.0, true)
+	# Distant procedural storm lightning bolt in BOSS mode (crisp bolt without full-screen purple veil)
+	if _storm_flash_alpha > 0.01 and _storm_bolt_pts.size() >= 2:
+		draw_polyline(_storm_bolt_pts, Color(0.76, 0.58, 1.0, _storm_flash_alpha * 0.85), 8.0, true)
+		draw_polyline(_storm_bolt_pts, Color(0.98, 0.95, 1.0, minf(1.0, _storm_flash_alpha * 2.2)), 2.5, true)
 
 	# Combo Fever screen border glow
 	if _fever_smooth > 0.02:
