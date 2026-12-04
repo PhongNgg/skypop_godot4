@@ -76,10 +76,10 @@ anchor_right = 1.0
 offset_left = 28.0
 offset_top = 48.0
 offset_right = -28.0
-offset_bottom = 136.0
+offset_bottom = 180.0
 grow_horizontal = 2
 mouse_filter = 2
-theme_override_constants/separation = 14
+theme_override_constants/separation = 12
 
 [node name="CoinPill" type="PanelContainer" parent="TopHud" unique_id=1289581538]
 custom_minimum_size = Vector2(188, 76)
@@ -114,22 +114,22 @@ size_flags_horizontal = 3
 mouse_filter = 2
 
 [node name="BtnQuest" type="Button" parent="TopHud" unique_id=19956806]
-custom_minimum_size = Vector2(86, 86)
+custom_minimum_size = Vector2(128, 128)
 layout_mode = 2
 size_flags_vertical = 4
 
 [node name="BtnShop" type="Button" parent="TopHud" unique_id=7570540]
-custom_minimum_size = Vector2(86, 86)
+custom_minimum_size = Vector2(128, 128)
 layout_mode = 2
 size_flags_vertical = 4
 
 [node name="BtnBgm" type="Button" parent="TopHud" unique_id=1008787262]
-custom_minimum_size = Vector2(86, 86)
+custom_minimum_size = Vector2(128, 128)
 layout_mode = 2
 size_flags_vertical = 4
 
 [node name="BtnSound" type="Button" parent="TopHud" unique_id=731896620]
-custom_minimum_size = Vector2(86, 86)
+custom_minimum_size = Vector2(128, 128)
 layout_mode = 2
 size_flags_vertical = 4
 

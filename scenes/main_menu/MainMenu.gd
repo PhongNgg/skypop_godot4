@@ -53,7 +53,7 @@ func _ready() -> void:
 	coin_icon.texture = COIN_TEX
 	UiTheme.style_game_text(coins_label, UiTheme.GAME_TEXT_FILL, UiTheme.GAME_TEXT_OUTLINE, 7, UiTheme.GAME_TEXT_EXTRUDE, Vector2i(0, 3))
 
-	UiTheme.style_play_orb(btn_back, true, 19)
+	UiTheme.style_play_orb(btn_back, true, 26)
 	btn_back.icon = IC_BACK
 	btn_back.text = ""
 	for b: Button in [btn_back, btn_bgm, btn_sound]:
@@ -213,10 +213,39 @@ func _apply_adaptive_layout() -> void:
 		DisplayServer.window_get_size(),
 		AdManager.get_banner_safe_height()
 	)
+	var left_m: float = maxf(20.0, maxf(layout.safe_left + 14.0, layout.content_margin_x * 0.5))
+	var right_m: float = maxf(20.0, maxf(layout.safe_right + 14.0, layout.content_margin_x * 0.5))
+	var hud_w: float = maxf(320.0, layout.viewport_size.x - left_m - right_m)
+	var hud_s: float = clampf(hud_w / 1024.0, 0.56, 1.12)
+	var sep: int = maxi(6, int(roundf(12.0 * hud_s)))
+	var pill_w: float = clampf(188.0 * hud_s, 128.0, 210.0)
+	var btn_sz: float = clampf(floorf(minf(128.0 * hud_s, (hud_w - pill_w - float(sep * 6)) / 4.0)), 64.0, 128.0)
+	var pad_ic: int = maxi(14, int(roundf(btn_sz * 0.20)))
+
+	top_hud.add_theme_constant_override("separation", sep)
+	for b: Button in [btn_back, btn_bgm, btn_sound]:
+		b.custom_minimum_size = Vector2(btn_sz, btn_sz)
+		b.pivot_offset = Vector2(btn_sz * 0.5, btn_sz * 0.5)
+	var bal_spacer: Control = top_hud.get_node_or_null("LeftBalanceSpacer") as Control
+	if bal_spacer != null:
+		bal_spacer.custom_minimum_size = Vector2(btn_sz, 0.0)
+	UiTheme.style_play_orb(btn_back, true, pad_ic)
+	UiTheme.style_play_orb(btn_bgm, SaveManager.is_bgm_enabled(), pad_ic)
+	UiTheme.style_play_orb(btn_sound, SaveManager.is_sound_enabled(), pad_ic)
+
+	var pill_h: float = clampf(btn_sz * 0.68, 54.0, 86.0)
+	coin_pill.custom_minimum_size = Vector2(pill_w, pill_h)
+	var ic_sz: float = clampf(pill_h * 0.64, 32.0, 54.0)
+	coin_icon.custom_minimum_size = Vector2(ic_sz, ic_sz)
+	coins_label.add_theme_font_size_override("font_size", maxi(22, int(roundf(34.0 * hud_s))))
+	coins_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	coins_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	coins_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+
 	top_hud.offset_top = layout.safe_top
-	top_hud.offset_bottom = layout.safe_top + 86.0
-	top_hud.offset_left = maxf(24.0, maxf(layout.safe_left + 16.0, layout.content_margin_x * 0.5))
-	top_hud.offset_right = -maxf(24.0, maxf(layout.safe_right + 16.0, layout.content_margin_x * 0.5))
+	top_hud.offset_bottom = layout.safe_top + btn_sz + 4.0
+	top_hud.offset_left = left_m
+	top_hud.offset_right = -right_m
 
 	var banner_h: float = float(AdManager.get_banner_safe_height())
 	var pad: float = layout.safe_bottom + banner_h + 36.0
@@ -257,8 +286,10 @@ func _refresh_ui() -> void:
 	btn_sound.text = ""
 	btn_bgm.icon = IC_BGM_ON if bgm_on else IC_BGM_OFF
 	btn_sound.icon = IC_SND_ON if snd_on else IC_SND_OFF
-	UiTheme.style_play_orb(btn_bgm, bgm_on, 19)
-	UiTheme.style_play_orb(btn_sound, snd_on, 19)
+	var pad_bgm: int = maxi(12, int(roundf(btn_bgm.custom_minimum_size.x * 0.20)))
+	var pad_snd: int = maxi(12, int(roundf(btn_sound.custom_minimum_size.x * 0.20)))
+	UiTheme.style_play_orb(btn_bgm, bgm_on, pad_bgm)
+	UiTheme.style_play_orb(btn_sound, snd_on, pad_snd)
 	btn_play.text = ""
 
 func _on_back_pressed() -> void:

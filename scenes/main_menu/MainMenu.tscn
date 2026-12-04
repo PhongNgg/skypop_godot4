@@ -84,16 +84,16 @@ anchor_right = 1.0
 offset_left = 28.0
 offset_top = 48.0
 offset_right = -28.0
-offset_bottom = 136.0
+offset_bottom = 180.0
 mouse_filter = 2
 theme_override_constants/separation = 14
 
 [node name="BtnBack" type="Button" parent="UiOverlay/TopHud"]
-custom_minimum_size = Vector2(86, 86)
+custom_minimum_size = Vector2(128, 128)
 size_flags_vertical = 4
 
 [node name="LeftBalanceSpacer" type="Control" parent="UiOverlay/TopHud"]
-custom_minimum_size = Vector2(86, 0)
+custom_minimum_size = Vector2(128, 0)
 mouse_filter = 2
 
 [node name="SpacerLeft" type="Control" parent="UiOverlay/TopHud"]
@@ -128,11 +128,11 @@ size_flags_horizontal = 3
 mouse_filter = 2
 
 [node name="BtnBgm" type="Button" parent="UiOverlay/TopHud"]
-custom_minimum_size = Vector2(86, 86)
+custom_minimum_size = Vector2(128, 128)
 size_flags_vertical = 4
 
 [node name="BtnSound" type="Button" parent="UiOverlay/TopHud"]
-custom_minimum_size = Vector2(86, 86)
+custom_minimum_size = Vector2(128, 128)
 size_flags_vertical = 4
 
 [node name="BtnPlay" type="Button" parent="UiOverlay"]

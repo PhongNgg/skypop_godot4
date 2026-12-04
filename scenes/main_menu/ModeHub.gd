@@ -334,8 +334,8 @@ func _apply_theme() -> void:
 	UiTheme.style_game_text(coins_label, UiTheme.GAME_TEXT_FILL, UiTheme.GAME_TEXT_OUTLINE, 7, UiTheme.GAME_TEXT_EXTRUDE, Vector2i(0, 3))
 
 	# Sleek circular 3D icon-only top buttons synced with Level Screen Play Orb style
-	UiTheme.style_play_orb(btn_quest, true, 17)
-	UiTheme.style_play_orb(btn_shop, true, 17)
+	UiTheme.style_play_orb(btn_quest, true, 24)
+	UiTheme.style_play_orb(btn_shop, true, 24)
 	btn_quest.text = ""
 	btn_shop.text = ""
 	btn_bgm.text = ""
@@ -345,7 +345,7 @@ func _apply_theme() -> void:
 	for b: Button in [btn_quest, btn_shop, btn_bgm, btn_sound]:
 		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		b.expand_icon = true
-		b.pivot_offset = Vector2(43.0, 43.0)
+		b.pivot_offset = Vector2(64.0, 64.0)
 		UiTheme.attach_press_bounce(b)
 
 	# Small pulsing red/gold notification dot on Quest button when claimable
@@ -357,9 +357,9 @@ func _apply_theme() -> void:
 	sb_dot.set_corner_radius_all(12)
 	_quest_dot.add_theme_stylebox_override("panel", sb_dot)
 	_quest_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_quest_dot.size = Vector2(24.0, 24.0)
-	_quest_dot.position = Vector2(62.0, -2.0)
-	_quest_dot.pivot_offset = Vector2(12.0, 12.0)
+	_quest_dot.size = Vector2(28.0, 28.0)
+	_quest_dot.position = Vector2(98.0, -2.0)
+	_quest_dot.pivot_offset = Vector2(14.0, 14.0)
 	btn_quest.add_child(_quest_dot)
 
 func _adjust_for_banner(_banner_h: int) -> void:
@@ -375,27 +375,68 @@ func _apply_adaptive_layout() -> void:
 	var vp: Vector2 = layout.viewport_size
 	var banner_h: float = float(AdManager.get_banner_safe_height())
 
+	var left_m: float = maxf(20.0, maxf(layout.safe_left + 14.0, layout.content_margin_x * 0.5))
+	var right_m: float = maxf(20.0, maxf(layout.safe_right + 14.0, layout.content_margin_x * 0.5))
+	var hud_w: float = maxf(320.0, vp.x - left_m - right_m)
+	var hud_s: float = clampf(hud_w / 1024.0, 0.56, 1.12)
+	var sep: int = maxi(6, int(roundf(12.0 * hud_s)))
+	var pill_w: float = clampf(188.0 * hud_s, 128.0, 210.0)
+	var btn_sz: float = clampf(floorf(minf(128.0 * hud_s, (hud_w - pill_w - float(sep * 5)) / 4.0)), 64.0, 128.0)
+	var pad_q: int = maxi(12, int(roundf(btn_sz * 0.18)))
+	var pad_a: int = maxi(14, int(roundf(btn_sz * 0.20)))
+
+	top_hud.add_theme_constant_override("separation", sep)
+	for b: Button in [btn_quest, btn_shop, btn_bgm, btn_sound]:
+		b.custom_minimum_size = Vector2(btn_sz, btn_sz)
+		b.pivot_offset = Vector2(btn_sz * 0.5, btn_sz * 0.5)
+	UiTheme.style_play_orb(btn_quest, true, pad_q)
+	UiTheme.style_play_orb(btn_shop, true, pad_q)
+	UiTheme.style_play_orb(btn_bgm, SaveManager.is_bgm_enabled(), pad_a)
+	UiTheme.style_play_orb(btn_sound, SaveManager.is_sound_enabled(), pad_a)
+	if _quest_dot != null:
+		var dot_sz: float = clampf(btn_sz * 0.22, 18.0, 28.0)
+		_quest_dot.size = Vector2(dot_sz, dot_sz)
+		_quest_dot.position = Vector2(btn_sz - dot_sz + 2.0, -2.0)
+		_quest_dot.pivot_offset = Vector2(dot_sz * 0.5, dot_sz * 0.5)
+
+	var pill_h: float = clampf(btn_sz * 0.68, 54.0, 86.0)
+	coin_pill.custom_minimum_size = Vector2(pill_w, pill_h)
+	var ic_sz: float = clampf(pill_h * 0.64, 32.0, 54.0)
+	coin_icon.custom_minimum_size = Vector2(ic_sz, ic_sz)
+	coins_label.add_theme_font_size_override("font_size", maxi(22, int(roundf(34.0 * hud_s))))
+	coins_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	coins_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	coins_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+
 	top_hud.offset_top = layout.safe_top
-	top_hud.offset_bottom = layout.safe_top + 88.0
-	top_hud.offset_left = maxf(24.0, maxf(layout.safe_left + 16.0, layout.content_margin_x * 0.5))
-	top_hud.offset_right = -maxf(24.0, maxf(layout.safe_right + 16.0, layout.content_margin_x * 0.5))
+	top_hud.offset_bottom = layout.safe_top + btn_sz + 4.0
+	top_hud.offset_left = left_m
+	top_hud.offset_right = -right_m
 
-	hero_logo.offset_top = layout.safe_top + 86.0
-	hero_logo.offset_bottom = layout.safe_top + 318.0
+	# Push SkyPop hero logo cleanly below TopHud with comfortable breathing room
+	var logo_gap: float = clampf(vp.y * 0.024, 38.0, 60.0)
+	var logo_h: float = clampf(vp.y * 0.115, 185.0, 226.0)
+	hero_logo.offset_top = top_hud.offset_bottom + logo_gap
+	hero_logo.offset_bottom = hero_logo.offset_top + logo_h
+	if _logo_holder != null:
+		var logo_s: float = clampf(vp.x / 1080.0, 0.72, 1.04)
+		_logo_holder.pivot_offset = Vector2(490.0, 130.0)
+		_logo_holder.scale = Vector2(logo_s, logo_s)
 
-	# Arrange the 4 floating mode islands along a graceful S-curve from bottom-left up to top-right
-	var top_y: float = hero_logo.offset_bottom + 112.0
-	var bot_y: float = vp.y - (layout.safe_bottom + banner_h + 230.0)
-	var span_y: float = maxf(680.0, bot_y - top_y)
-	var spread_x: float = minf(225.0, vp.x * 0.215)
+	# Arrange the 4 floating mode islands along a balanced S-curve between logo and bottom safe zone
+	var top_y: float = hero_logo.offset_bottom + clampf(vp.y * 0.052, 86.0, 126.0)
+	var bot_y: float = vp.y - (layout.safe_bottom + banner_h + clampf(vp.y * 0.112, 186.0, 236.0))
+	var span_y: float = maxf(500.0, bot_y - top_y)
+	var spread_x: float = clampf(vp.x * 0.225, 168.0, 248.0)
 	var cx: float = vp.x * 0.5
+	var isl_s: float = clampf(minf(vp.x / 1080.0, span_y / 760.0), 0.76, 1.04)
 
 	# Winding S-curve centers: Classic (bottom-left) -> Time (mid-right) -> Boss (upper-left) -> Sky Fall (top-right)
 	var centers: Array[Vector2] = [
-		Vector2(cx - spread_x * 0.92, top_y + span_y * 0.98),
-		Vector2(cx + spread_x * 1.00, top_y + span_y * 0.64),
-		Vector2(cx - spread_x * 1.00, top_y + span_y * 0.31),
-		Vector2(cx + spread_x * 0.90, top_y + span_y * 0.00),
+		Vector2(cx - spread_x * 0.94, top_y + span_y * 1.00),
+		Vector2(cx + spread_x * 1.00, top_y + span_y * 0.667),
+		Vector2(cx - spread_x * 1.00, top_y + span_y * 0.333),
+		Vector2(cx + spread_x * 0.92, top_y + span_y * 0.00),
 	]
 
 	_path_curve.clear_points()
@@ -415,6 +456,8 @@ func _apply_adaptive_layout() -> void:
 			var base_pos: Vector2 = pt - Vector2(sz * 0.5, sz * 0.5)
 			item["base_pos"] = base_pos
 			var holder: Control = item["holder"] as Control
+			holder.pivot_offset = Vector2(sz * 0.5, sz * 0.5)
+			holder.scale = Vector2(isl_s, isl_s)
 			holder.position = base_pos
 
 	sky_canvas.queue_redraw()
@@ -513,8 +556,10 @@ func _refresh_ui() -> void:
 	var snd_on: bool = SaveManager.is_sound_enabled()
 	btn_bgm.icon = IC_BGM_ON if bgm_on else IC_BGM_OFF
 	btn_sound.icon = IC_SND_ON if snd_on else IC_SND_OFF
-	UiTheme.style_play_orb(btn_bgm, bgm_on, 19)
-	UiTheme.style_play_orb(btn_sound, snd_on, 19)
+	var pad_bgm: int = maxi(12, int(roundf(btn_bgm.custom_minimum_size.x * 0.20)))
+	var pad_snd: int = maxi(12, int(roundf(btn_sound.custom_minimum_size.x * 0.20)))
+	UiTheme.style_play_orb(btn_bgm, bgm_on, pad_bgm)
+	UiTheme.style_play_orb(btn_sound, snd_on, pad_snd)
 
 	var lv: int = int(SaveManager.data.get("unlocked_level", 1))
 	var t_lv: int = int(SaveManager.data.get("timed_best_stage", 1))

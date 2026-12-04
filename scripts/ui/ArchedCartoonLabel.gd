@@ -69,13 +69,22 @@ func _draw() -> void:
 		return
 
 	var cx: float = size.x * 0.5
-	var title_y: float = size.y * 0.31
-	var value_y: float = size.y * 0.74
+	var eff_title_sz: int = mini(title_font_size, maxi(14, int(roundf(size.y * 0.27))))
+	var eff_value_sz: int = mini(value_font_size, maxi(18, int(roundf(size.y * 0.44))))
+	var title_ext: float = maxf(2.0, float(eff_title_sz) * 0.13)
+	var value_ext: float = maxf(2.5, float(eff_value_sz) * 0.10)
+	var title_h: float = float(eff_title_sz) * 0.78
+	var value_h: float = float(eff_value_sz) * 0.78
+	var gap_y: float = clampf(size.y * 0.08, 6.0, 14.0)
+	var total_h: float = title_h + gap_y + value_h + value_ext
+	var top_y: float = (size.y - total_h) * 0.5
+	var title_y: float = top_y + title_h * 0.5
+	var value_y: float = top_y + title_h + gap_y + value_h * 0.5
 
 	if not title_text.is_empty():
-		_draw_arched_text(title_text, Vector2(cx, title_y), title_font_size, title_arc_radius, 9, 4.5)
+		_draw_arched_text(title_text, Vector2(cx, title_y), eff_title_sz, maxf(140.0, title_arc_radius), maxi(4, int(roundf(float(eff_title_sz) * 0.26))), title_ext)
 	if not value_text.is_empty():
-		_draw_arched_text(value_text, Vector2(cx, value_y), value_font_size, value_arc_radius, 11, 5.5)
+		_draw_arched_text(value_text, Vector2(cx, value_y), eff_value_sz, maxf(180.0, value_arc_radius), maxi(5, int(roundf(float(eff_value_sz) * 0.20))), value_ext)
 
 func _draw_arched_text(txt: String, center: Vector2, font_size: int, arc_radius: float, outline_sz: int, extrude_y: float) -> void:
 	var draw_size: int = font_size
@@ -92,9 +101,11 @@ func _draw_arched_text(txt: String, center: Vector2, font_size: int, arc_radius:
 		if i < txt.length() - 1:
 			total_w += letter_spacing
 
-	var max_w: float = maxf(80.0, size.x - 8.0)
-	if size.x > 40.0 and total_w > max_w:
-		draw_size = maxi(20, int(floorf(float(draw_size) * (max_w / maxf(1.0, total_w)))))
+	var max_w: float = maxf(48.0, size.x - 10.0)
+	if size.x > 24.0 and total_w > max_w:
+		var ratio: float = max_w / maxf(1.0, total_w)
+		draw_size = maxi(14, int(floorf(float(draw_size) * ratio)))
+		outline_sz = maxi(3, int(roundf(float(outline_sz) * ratio)))
 		total_w = 0.0
 		for i: int in range(chars.size()):
 			var ch_w: float = _font.get_string_size(chars[i], HORIZONTAL_ALIGNMENT_LEFT, -1.0, draw_size).x

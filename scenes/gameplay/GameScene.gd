@@ -301,17 +301,17 @@ func _attach_badge(btn: Button, key: String) -> void:
 	_badge_labels[key] = lbl
 
 func _apply_ui_theme() -> void:
-	UiTheme.style_play_orb(btn_back, true, 19)
+	UiTheme.style_play_orb(btn_back, true, 26)
 	btn_back.text = ""
 	btn_back.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	btn_back.expand_icon = true
-	btn_back.pivot_offset = Vector2(44.0, 44.0)
+	btn_back.pivot_offset = Vector2(64.0, 64.0)
 	btn_bgm.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	btn_bgm.expand_icon = true
 	btn_sound.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	btn_sound.expand_icon = true
-	btn_bgm.pivot_offset = Vector2(40.0, 40.0)
-	btn_sound.pivot_offset = Vector2(40.0, 40.0)
+	btn_bgm.pivot_offset = Vector2(58.0, 58.0)
+	btn_sound.pivot_offset = Vector2(58.0, 58.0)
 	UiTheme.attach_press_bounce(btn_back)
 	UiTheme.attach_press_bounce(btn_bgm)
 	UiTheme.attach_press_bounce(btn_sound)
@@ -362,44 +362,78 @@ func _apply_adaptive_layout() -> void:
 		DisplayServer.window_get_size(),
 		AdManager.get_banner_safe_height()
 	)
+	var top_margin_l: float = maxf(20.0, maxf(layout.safe_left + 14.0, layout.content_margin_x * 0.5))
+	var top_margin_r: float = maxf(20.0, maxf(layout.safe_right + 14.0, layout.content_margin_x * 0.5))
+	var hud_w: float = maxf(320.0, layout.viewport_size.x - top_margin_l - top_margin_r)
+	var hud_s: float = clampf(hud_w / 1024.0, 0.56, 1.12)
+	var back_sz: float = clampf(floorf(116.0 * hud_s), 72.0, 122.0)
+	var aud_sz: float = clampf(floorf(68.0 * hud_s), 48.0, 74.0)
+	var top_sep: int = maxi(6, int(roundf(10.0 * hud_s)))
+	var aud_sep: int = maxi(4, int(roundf(6.0 * hud_s)))
+	var top_h: float = maxf(back_sz, aud_sz * 2.0 + float(aud_sep)) + 4.0
+
+	btn_back.custom_minimum_size = Vector2(back_sz, back_sz)
+	btn_back.pivot_offset = Vector2(back_sz * 0.5, back_sz * 0.5)
+	btn_bgm.custom_minimum_size = Vector2(aud_sz, aud_sz)
+	btn_bgm.pivot_offset = Vector2(aud_sz * 0.5, aud_sz * 0.5)
+	btn_bgm.size_flags_horizontal = Control.SIZE_SHRINK_END
+	btn_sound.custom_minimum_size = Vector2(aud_sz, aud_sz)
+	btn_sound.pivot_offset = Vector2(aud_sz * 0.5, aud_sz * 0.5)
+	btn_sound.size_flags_horizontal = Control.SIZE_SHRINK_END
+	UiTheme.style_play_orb(btn_back, true, maxi(14, int(roundf(back_sz * 0.20))))
+	UiTheme.style_play_orb(btn_bgm, SaveManager.is_bgm_enabled(), maxi(10, int(roundf(aud_sz * 0.20))))
+	UiTheme.style_play_orb(btn_sound, SaveManager.is_sound_enabled(), maxi(10, int(roundf(aud_sz * 0.20))))
+	top_bar.add_theme_constant_override("separation", top_sep)
+	var aud_box: BoxContainer = btn_bgm.get_parent() as BoxContainer
+	if aud_box != null:
+		aud_box.add_theme_constant_override("separation", aud_sep)
+		# Match BtnBack width so the 3 center HUD labels sit dead-center horizontally
+		aud_box.custom_minimum_size = Vector2(back_sz, aud_sz * 2.0 + float(aud_sep))
+	for hud_lbl: ArchedCartoonLabel in [level_label, score_label, shots_label]:
+		if hud_lbl != null:
+			hud_lbl.custom_minimum_size = Vector2(0.0, top_h)
+			hud_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			hud_lbl.size_flags_vertical = Control.SIZE_FILL
+
 	top_cloud_bank.offset_top = 0.0
-	top_cloud_bank.offset_bottom = layout.safe_top + 200.0
+	top_cloud_bank.offset_bottom = layout.safe_top + top_h + 26.0
 	top_cloud_bank.offset_left = 0.0
 	top_cloud_bank.offset_right = 0.0
 	top_bar.offset_top = layout.safe_top
-	top_bar.offset_bottom = layout.safe_top + 168.0
-	top_bar.offset_left = maxf(24.0, maxf(layout.safe_left + 16.0, layout.content_margin_x * 0.5))
-	top_bar.offset_right = -maxf(24.0, maxf(layout.safe_right + 16.0, layout.content_margin_x * 0.5))
-	var combo_top: float = layout.safe_top + 250.0
+	top_bar.offset_bottom = layout.safe_top + top_h
+	top_bar.offset_left = top_margin_l
+	top_bar.offset_right = -top_margin_r
+	var bar_top_y: float = layout.safe_top + top_h + 14.0
+	var combo_top: float = bar_top_y + 58.0
 	combo_label.offset_top = combo_top
 	combo_label.offset_bottom = combo_top + 48.0
 	if _star_meter_panel != null:
 		var meter_w: float = minf(560.0, layout.viewport_size.x - 120.0)
 		var meter_margin: float = (layout.viewport_size.x - meter_w) * 0.5
-		_star_meter_panel.offset_top = layout.safe_top + 194.0
-		_star_meter_panel.offset_bottom = layout.safe_top + 238.0
+		_star_meter_panel.offset_top = bar_top_y
+		_star_meter_panel.offset_bottom = bar_top_y + 46.0
 		_star_meter_panel.offset_left = meter_margin
 		_star_meter_panel.offset_right = -meter_margin
 	if _time_combo_panel != null:
 		var tw_w: float = minf(680.0, layout.viewport_size.x - 96.0)
 		var tw_m: float = (layout.viewport_size.x - tw_w) * 0.5
-		_time_combo_panel.offset_top = layout.safe_top + 194.0
-		_time_combo_panel.offset_bottom = layout.safe_top + 244.0
+		_time_combo_panel.offset_top = bar_top_y
+		_time_combo_panel.offset_bottom = bar_top_y + 50.0
 		_time_combo_panel.offset_left = tw_m
 		_time_combo_panel.offset_right = -tw_m
 	if _boss_hp_panel != null:
 		var bh_w: float = minf(760.0, layout.viewport_size.x - 72.0)
 		var bh_m: float = (layout.viewport_size.x - bh_w) * 0.5
-		_boss_hp_panel.offset_top = layout.safe_top + 194.0
-		_boss_hp_panel.offset_bottom = layout.safe_top + 252.0
+		_boss_hp_panel.offset_top = bar_top_y
+		_boss_hp_panel.offset_bottom = bar_top_y + 56.0
 		_boss_hp_panel.offset_left = bh_m
 		_boss_hp_panel.offset_right = -bh_m
-		_boss_hp_panel.pivot_offset = Vector2(bh_w * 0.5, 29.0)
+		_boss_hp_panel.pivot_offset = Vector2(bh_w * 0.5, 28.0)
 	if _skyfall_drop_panel != null:
 		var sf_w: float = minf(680.0, layout.viewport_size.x - 96.0)
 		var sf_m: float = (layout.viewport_size.x - sf_w) * 0.5
-		_skyfall_drop_panel.offset_top = layout.safe_top + 194.0
-		_skyfall_drop_panel.offset_bottom = layout.safe_top + 244.0
+		_skyfall_drop_panel.offset_top = bar_top_y
+		_skyfall_drop_panel.offset_bottom = bar_top_y + 50.0
 		_skyfall_drop_panel.offset_left = sf_m
 		_skyfall_drop_panel.offset_right = -sf_m
 		_skyfall_drop_panel.pivot_offset = Vector2(sf_w * 0.5, 25.0)
@@ -1741,8 +1775,10 @@ func _refresh_audio_buttons() -> void:
 	btn_sound.text = ""
 	btn_bgm.icon = IC_BGM_ON if bgm_on else IC_BGM_OFF
 	btn_sound.icon = IC_SND_ON if snd_on else IC_SND_OFF
-	UiTheme.style_play_orb(btn_bgm, bgm_on, 18)
-	UiTheme.style_play_orb(btn_sound, snd_on, 18)
+	var pad_bgm: int = maxi(12, int(roundf(btn_bgm.custom_minimum_size.x * 0.20)))
+	var pad_snd: int = maxi(12, int(roundf(btn_sound.custom_minimum_size.x * 0.20)))
+	UiTheme.style_play_orb(btn_bgm, bgm_on, pad_bgm)
+	UiTheme.style_play_orb(btn_sound, snd_on, pad_snd)
 
 func _refresh_powerup_buttons() -> void:
 	var counts: Dictionary = {
