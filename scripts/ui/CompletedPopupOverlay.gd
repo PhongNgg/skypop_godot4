@@ -30,6 +30,7 @@ var _stars: int = 3
 var _bg_rect: ColorRect
 var _fx_canvas: Control
 var _safe_margin: MarginContainer
+var _dialog_panel: PanelContainer = null
 var _content_vb: VBoxContainer
 var _confetti: Array[Dictionary] = []
 var _fireworks: Array[Dictionary] = []
@@ -41,6 +42,7 @@ var _star_stage: Control = null
 var _btn_row: HBoxContainer = null
 var _anim_time: float = 0.0
 var _is_closing: bool = false
+var _ribbon_arc_radius: float = 1320.0
 
 ## Internal custom glossy squircle icon button (Home / Grid / Replay / Next)
 class SquircleActionButton extends Button:
@@ -59,17 +61,18 @@ class SquircleActionButton extends Button:
 			var sb := StyleBoxFlat.new()
 			sb.bg_color = c_bg
 			sb.border_color = c_bd
-			sb.set_border_width_all(4)
-			sb.border_width_top = 5
+			sb.set_border_width_all(6)
+			sb.border_width_top = 6
 			sb.border_width_bottom = bot_w
 			sb.set_corner_radius_all(rad)
 			sb.shadow_color = glow_col
-			sb.shadow_size = 16
-			sb.shadow_offset = Vector2(0, 7)
+			sb.shadow_size = 12
+			sb.shadow_offset = Vector2(0, 6)
 			return sb
-		add_theme_stylebox_override("normal", mk.call(bg_col, border_col, 11))
-		add_theme_stylebox_override("hover", mk.call(bg_col.lightened(0.12), border_col.lightened(0.14), 11))
-		add_theme_stylebox_override("pressed", mk.call(bg_col.darkened(0.14), border_col, 5))
+		var frame_col: Color = UiTheme.SKY_FRAME_BORDER
+		add_theme_stylebox_override("normal", mk.call(bg_col, frame_col, 11))
+		add_theme_stylebox_override("hover", mk.call(bg_col.lightened(0.12), Color("#BAE6FD"), 11))
+		add_theme_stylebox_override("pressed", mk.call(bg_col.darkened(0.14), Color("#38BDF8"), 6))
 		add_theme_stylebox_override("disabled", mk.call(Color("#334155"), Color("#64748B"), 6))
 		add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 
@@ -322,15 +325,68 @@ func build(cfg: Dictionary) -> void:
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_safe_margin.add_child(center)
 
+	# 3.5. Sky-Framed Striped Dialog Card with Arched 3D Ribbon Header (matching COMPLETE reference)
+	_dialog_panel = PanelContainer.new()
+	_dialog_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	var sb_dlg := StyleBoxFlat.new()
+	sb_dlg.bg_color = Color(0.0, 0.0, 0.0, 0.0)
+	var d_pad: int = int(ceilf(maxf(46.0, 52.0 * s)))
+	sb_dlg.content_margin_left = d_pad
+	sb_dlg.content_margin_right = d_pad
+	sb_dlg.content_margin_top = int(roundf(14.0 * s))
+	sb_dlg.content_margin_bottom = int(ceilf(maxf(48.0, 54.0 * s)))
+	_dialog_panel.add_theme_stylebox_override("panel", sb_dlg)
+	_dialog_panel.draw.connect(_draw_dialog_stripes)
+	center.add_child(_dialog_panel)
+
 	_content_vb = VBoxContainer.new()
 	_content_vb.alignment = BoxContainer.ALIGNMENT_CENTER
-	_content_vb.add_theme_constant_override("separation", int(roundf(28.0 * s)))
+	_content_vb.add_theme_constant_override("separation", int(roundf(22.0 * s)))
 	_content_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	center.add_child(_content_vb)
+	_dialog_panel.add_child(_content_vb)
 
-	# 4. Top "Level 025" cartoon label (font_size = 58 * s)
-	var lv_lbl := CartoonHeadline.new()
-	lv_lbl.setup_text(level_title, int(roundf(58.0 * s)), UiTheme.GAME_TEXT_FILL, UiTheme.GAME_TEXT_HIGHLIGHT, UiTheme.GAME_TEXT_OUTLINE, UiTheme.GAME_TEXT_EXTRUDE)
+	# 4. Arched Hero Ribbon Title fully enclosed inside the wide 3D golden banner
+	var banner_wrap := Control.new()
+	banner_wrap.custom_minimum_size = Vector2(0.0, 114.0 * s)
+	banner_wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	banner_wrap.clip_contents = false
+	banner_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_content_vb.add_child(banner_wrap)
+
+	_ribbon_arc_radius = 1320.0 * s
+	var banner_lbl := CartoonHeadline.new()
+	banner_lbl.setup_text(
+		headline_txt,
+		int(roundf(94.0 * s)),
+		Color("#FFFBEB") if _won else Color("#FFF1F2"),
+		Color("#FFFFFF"),
+		Color("#9A3412") if _won else Color("#881337"),
+		Color("#6B1D00") if _won else Color("#4C0519"),
+		true,
+		_ribbon_arc_radius
+	)
+	banner_lbl.anchor_left = 0.0
+	banner_lbl.anchor_right = 1.0
+	banner_lbl.anchor_top = 0.5
+	banner_lbl.anchor_bottom = 0.5
+	banner_lbl.offset_left = -36.0 * s
+	banner_lbl.offset_right = 36.0 * s
+	banner_lbl.offset_top = -90.0 * s
+	banner_lbl.offset_bottom = 62.0 * s
+	banner_lbl.scale = Vector2(1.0, 1.12)
+	banner_lbl.z_index = 2
+	banner_lbl.resized.connect(func() -> void:
+		banner_lbl.pivot_offset = banner_lbl.size * 0.5
+	)
+	banner_wrap.add_child(banner_lbl)
+
+	# 4.5. Level subtitle badge ("Level 025" / "Boss #1")
+	var lv_lbl := Label.new()
+	lv_lbl.text = level_title
+	lv_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lv_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lv_lbl.add_theme_font_size_override("font_size", int(roundf(38.0 * s)))
+	UiTheme.style_game_text(lv_lbl, Color("#BAE6FD"), Color("#0C4A6E"), 7, Color("#082F49"), Vector2i(0, 3))
 	_content_vb.add_child(lv_lbl)
 
 	# 5. Hero 3 Golden Stars Arc (740x260 * s; side 172 * s, center 216 * s, glow 680x320 * s)
@@ -400,81 +456,57 @@ func build(cfg: Dictionary) -> void:
 			st_wrap.add_child(tip_sp)
 			_star_sparkles.append(tip_sp)
 		else:
-			st.modulate = Color(0.18, 0.22, 0.34, 0.48)
+			st.modulate = Color(0.22, 0.56, 0.86, 0.72)
 
-	# 6. Curved Rainbow Hero Headline (font_size = 98 * s, auto-clamped to avail_w * 0.92)
-	var head := CartoonHeadline.new()
-	if _won:
-		head.setup_text(headline_txt, int(roundf(98.0 * s)), UiTheme.GAME_TEXT_FILL, UiTheme.GAME_TEXT_HIGHLIGHT, UiTheme.GAME_TEXT_OUTLINE, UiTheme.GAME_TEXT_EXTRUDE, true, 1450.0 * s)
-	else:
-		head.setup_text(headline_txt, int(roundf(98.0 * s)), Color("#FF9E7D"), Color("#FFD6C2"), UiTheme.GAME_TEXT_OUTLINE, UiTheme.GAME_TEXT_EXTRUDE, true, 1450.0 * s)
-	_content_vb.add_child(head)
-
-	# 7. Sleek Frosted Dark-Blue / Gold Score & Reward Pill (min_height = 96 * s, corner_radius = 48)
+	# 7. Dual Sky-Framed Score & Coin Stat Pills (matching COMPLETE dialog reference)
 	var coin_val_lbl: Label = null
 	if _won:
-		var pill_wrap := CenterContainer.new()
-		pill_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_content_vb.add_child(pill_wrap)
-
-		var reward_pill := PanelContainer.new()
-		reward_pill.custom_minimum_size = Vector2(0.0, 96.0 * s)
-		reward_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var sb_pill := StyleBoxFlat.new()
-		sb_pill.bg_color = Color(0.06, 0.14, 0.32, 0.88)
-		sb_pill.border_color = Color("#FDE047")
-		sb_pill.set_border_width_all(3)
-		sb_pill.border_width_bottom = 7
-		sb_pill.set_corner_radius_all(int(roundf(48.0 * s)))
-		sb_pill.content_margin_left = int(roundf(38.0 * s))
-		sb_pill.content_margin_right = int(roundf(38.0 * s))
-		sb_pill.content_margin_top = int(roundf(14.0 * s))
-		sb_pill.content_margin_bottom = int(roundf(16.0 * s))
-		sb_pill.shadow_color = Color(0.0, 0.0, 0.0, 0.40)
-		sb_pill.shadow_size = 14
-		sb_pill.shadow_offset = Vector2(0, 6)
-		reward_pill.add_theme_stylebox_override("panel", sb_pill)
-		pill_wrap.add_child(reward_pill)
-
 		var stat_row := HBoxContainer.new()
 		stat_row.alignment = BoxContainer.ALIGNMENT_CENTER
-		stat_row.add_theme_constant_override("separation", int(roundf(26.0 * s)))
+		stat_row.add_theme_constant_override("separation", int(roundf(20.0 * s)))
 		stat_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		reward_pill.add_child(stat_row)
+		_content_vb.add_child(stat_row)
+
+		var score_pill := PanelContainer.new()
+		score_pill.custom_minimum_size = Vector2(210.0 * s, 80.0 * s)
+		score_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		UiTheme.style_hud_counter_pill(score_pill)
+		stat_row.add_child(score_pill)
 
 		var sc_lbl := Label.new()
 		sc_lbl.text = "%d" % score_val
-		sc_lbl.add_theme_font_size_override("font_size", int(roundf(44.0 * s)))
+		sc_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		sc_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		sc_lbl.add_theme_font_size_override("font_size", int(roundf(40.0 * s)))
 		sc_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		UiTheme.style_game_text(sc_lbl, Color("#FFFBEB"), UiTheme.GAME_TEXT_OUTLINE, 8, UiTheme.GAME_TEXT_EXTRUDE, Vector2i(0, 3))
-		stat_row.add_child(sc_lbl)
+		UiTheme.style_game_text(sc_lbl, Color("#FFFBEB"), Color("#0C4A6E"), 7, Color("#082F49"), Vector2i(0, 3))
+		score_pill.add_child(sc_lbl)
 
-		var sep_dot := Label.new()
-		sep_dot.text = "•"
-		sep_dot.add_theme_font_size_override("font_size", int(roundf(34.0 * s)))
-		sep_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		UiTheme.style_game_text(sep_dot, UiTheme.GAME_TEXT_FILL, UiTheme.GAME_TEXT_OUTLINE, 6, UiTheme.GAME_TEXT_EXTRUDE, Vector2i(0, 2))
-		stat_row.add_child(sep_dot)
+		var coin_pill_box := PanelContainer.new()
+		coin_pill_box.custom_minimum_size = Vector2(210.0 * s, 80.0 * s)
+		coin_pill_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		UiTheme.style_hud_counter_pill(coin_pill_box)
+		stat_row.add_child(coin_pill_box)
 
 		var coin_grp := HBoxContainer.new()
 		coin_grp.alignment = BoxContainer.ALIGNMENT_CENTER
 		coin_grp.add_theme_constant_override("separation", int(roundf(10.0 * s)))
 		coin_grp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		stat_row.add_child(coin_grp)
+		coin_pill_box.add_child(coin_grp)
 
 		var coin_ic := TextureRect.new()
 		coin_ic.texture = COIN_TEX
 		coin_ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		coin_ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		coin_ic.custom_minimum_size = Vector2(54.0 * s, 54.0 * s)
+		coin_ic.custom_minimum_size = Vector2(48.0 * s, 48.0 * s)
 		coin_ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		coin_grp.add_child(coin_ic)
 
 		coin_val_lbl = Label.new()
 		coin_val_lbl.text = "+%d" % reward_coins
-		coin_val_lbl.add_theme_font_size_override("font_size", int(roundf(44.0 * s)))
+		coin_val_lbl.add_theme_font_size_override("font_size", int(roundf(40.0 * s)))
 		coin_val_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		UiTheme.style_game_text(coin_val_lbl, UiTheme.GAME_TEXT_FILL, UiTheme.GAME_TEXT_OUTLINE, 8, UiTheme.GAME_TEXT_EXTRUDE, Vector2i(0, 3))
+		UiTheme.style_game_text(coin_val_lbl, UiTheme.GAME_TEXT_FILL, UiTheme.GAME_TEXT_OUTLINE, 7, UiTheme.GAME_TEXT_EXTRUDE, Vector2i(0, 3))
 		coin_grp.add_child(coin_val_lbl)
 
 		if chest_icon != null and not chest_text.is_empty():
@@ -666,47 +698,75 @@ func _apply_safe_layout() -> void:
 
 	var avail_w: float = maxf(360.0, layout.viewport_size.x - float(m_left + m_right))
 	var avail_h: float = maxf(640.0, layout.viewport_size.y - float(m_top + m_bot))
-	_content_vb.custom_minimum_size = Vector2(minf(1040.0 * s, avail_w), 0.0)
+	var card_w: float = minf(920.0 * s, avail_w * 0.94)
+	var side_pad: float = maxf(46.0, 52.0 * s)
+	var inner_w: float = maxf(260.0, card_w - side_pad * 2.0)
+	if _dialog_panel != null:
+		_dialog_panel.custom_minimum_size = Vector2(card_w, 0.0)
+		var dlg_sb: StyleBoxFlat = _dialog_panel.get_theme_stylebox("panel") as StyleBoxFlat
+		if dlg_sb != null:
+			dlg_sb.content_margin_left = int(ceilf(side_pad))
+			dlg_sb.content_margin_right = int(ceilf(side_pad))
+			dlg_sb.content_margin_bottom = int(ceilf(maxf(48.0, 54.0 * s)))
+	_content_vb.custom_minimum_size = Vector2(inner_w, 0.0)
 
-	# Adapt vertical spacing dynamically (26-36px) across 16:9, 20:9, 21:9, foldables, and tablets
+	# Adapt vertical spacing dynamically across screen heights
 	var sep_t: float = clampf((avail_h - 1720.0) / 560.0, 0.0, 1.0)
-	var vb_sep: float = lerpf(26.0, 36.0, sep_t) * s
+	var vb_sep: float = lerpf(20.0, 28.0, sep_t) * s
 	_content_vb.add_theme_constant_override("separation", int(roundf(vb_sep)))
 
 	if _star_stage != null:
-		_star_stage.custom_minimum_size = Vector2(minf(740.0 * s, avail_w), 260.0 * s)
+		_star_stage.custom_minimum_size = Vector2(minf(640.0 * s, inner_w), 244.0 * s)
 
-	var cta_w: float = minf(760.0 * s, avail_w * 0.90)
-	var cta_h: float = 112.0 * s
+	var cta_w: float = minf(660.0 * s, inner_w - 16.0)
+	var cta_h: float = 100.0 * s
 	for btn_cta: Button in _cta_buttons:
 		if is_instance_valid(btn_cta):
 			btn_cta.custom_minimum_size = Vector2(cta_w, cta_h)
 
+func _draw_dialog_stripes() -> void:
+	if _dialog_panel == null:
+		return
+	var sz: Vector2 = _dialog_panel.size
+	if sz.x < 40.0 or sz.y < 40.0:
+		return
+	_dialog_panel.draw_set_transform(Vector2(0.0, 36.0), 0.0, Vector2.ONE)
+	UiTheme.draw_sky_dialog_frame(_dialog_panel, Vector2(sz.x, maxf(80.0, sz.y - 36.0)), not _won)
+	_dialog_panel.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	var rib_w: float = sz.x + 24.0
+	var hw: float = rib_w * 0.5
+	var r_arc: float = maxf(_ribbon_arc_radius, hw + 60.0)
+	var sagitta: float = r_arc - sqrt(maxf(1.0, r_arc * r_arc - hw * hw))
+	UiTheme.draw_dialog_ribbon_header(_dialog_panel, sz.x * 0.5, -10.0 + sagitta * 0.85, rib_w, 134.0, not _won, r_arc)
+
 func _play_enter_animation() -> void:
 	var tw_bg: Tween = _bg_rect.create_tween()
-	tw_bg.tween_property(_bg_rect, "color:a", 0.88, 0.24).set_trans(Tween.TRANS_SINE)
+	tw_bg.tween_property(_bg_rect, "color:a", 0.78, 0.22).set_trans(Tween.TRANS_SINE)
 
-	_content_vb.modulate.a = 0.0
-	_content_vb.scale = Vector2(0.86, 0.86)
+	var target: Control = _dialog_panel if _dialog_panel != null else _content_vb
+	target.modulate.a = 0.0
+	target.scale = Vector2(0.84, 0.84)
 	call_deferred("_sync_pivot")
-	var tw: Tween = _content_vb.create_tween()
+	var tw: Tween = target.create_tween()
 	tw.set_parallel(true)
-	tw.tween_property(_content_vb, "scale", Vector2.ONE, 0.30).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(_content_vb, "modulate:a", 1.0, 0.22).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(target, "scale", Vector2.ONE, 0.30).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(target, "modulate:a", 1.0, 0.22).set_trans(Tween.TRANS_SINE)
 
 func _sync_pivot() -> void:
-	if _content_vb != null:
-		_content_vb.pivot_offset = _content_vb.size * 0.5
+	var target: Control = _dialog_panel if _dialog_panel != null else _content_vb
+	if target != null:
+		target.pivot_offset = target.size * 0.5
 
 func close_overlay() -> void:
 	if _is_closing:
 		return
 	_is_closing = true
 	_sync_pivot()
+	var target: Control = _dialog_panel if _dialog_panel != null else _content_vb
 	var tw: Tween = create_tween()
 	tw.set_parallel(true)
 	tw.tween_property(_bg_rect, "color:a", 0.0, 0.16)
-	tw.tween_property(_content_vb, "scale", Vector2(0.88, 0.88), 0.16)
+	tw.tween_property(target, "scale", Vector2(0.88, 0.88), 0.16)
 	tw.tween_property(_content_vb, "modulate:a", 0.0, 0.14)
 	tw.chain().tween_callback(queue_free)
 

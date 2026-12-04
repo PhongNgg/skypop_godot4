@@ -14,44 +14,44 @@ const CLOUD_TEX: Texture2D = preload("res://assets/ui/cloud_puff.svg")
 
 const THEMES: Dictionary = {
 	"VICTORY": {
-		"card_bg": Color(0.08, 0.24, 0.48, 0.96),
-		"card_border": Color("#FDE047"),
-		"card_rim": Color("#FEF9C3"),
-		"ribbon_bg": Color("#EA580C"),
-		"ribbon_border": Color("#FDE047"),
-		"title_col": Color("#FFFBEB"),
-		"title_outline": Color("#9A3412"),
-		"aura_col": Color(1.0, 0.84, 0.28, 0.55),
-	},
-	"DEFEAT": {
-		"card_bg": Color(0.11, 0.17, 0.36, 0.96),
+		"card_bg": Color("#0369A1"),
 		"card_border": Color("#7DD3FC"),
 		"card_rim": Color("#BAE6FD"),
-		"ribbon_bg": Color("#BE123C"),
+		"ribbon_bg": Color("#F59E0B"),
+		"ribbon_border": Color("#FEF08A"),
+		"title_col": Color("#FFFBEB"),
+		"title_outline": Color("#9A3412"),
+		"aura_col": Color(0.45, 0.88, 1.0, 0.42),
+	},
+	"DEFEAT": {
+		"card_bg": Color("#075985"),
+		"card_border": Color("#7DD3FC"),
+		"card_rim": Color("#BAE6FD"),
+		"ribbon_bg": Color("#E11D48"),
 		"ribbon_border": Color("#FDA4AF"),
 		"title_col": Color("#FFF1F2"),
 		"title_outline": Color("#881337"),
-		"aura_col": Color(0.45, 0.72, 1.0, 0.42),
+		"aura_col": Color(0.45, 0.80, 1.0, 0.36),
 	},
 	"QUEST": {
-		"card_bg": Color(0.10, 0.20, 0.44, 0.96),
-		"card_border": Color("#A5B4FC"),
-		"card_rim": Color("#E0E7FF"),
-		"ribbon_bg": Color("#6D28D9"),
-		"ribbon_border": Color("#E9D5FF"),
-		"title_col": Color("#FEF08A"),
-		"title_outline": Color("#3B0764"),
-		"aura_col": Color(0.68, 0.52, 1.0, 0.46),
-	},
-	"SHOP": {
-		"card_bg": Color(0.09, 0.22, 0.44, 0.96),
-		"card_border": Color("#FCD34D"),
-		"card_rim": Color("#FEF3C7"),
-		"ribbon_bg": Color("#D97706"),
+		"card_bg": Color("#0369A1"),
+		"card_border": Color("#7DD3FC"),
+		"card_rim": Color("#BAE6FD"),
+		"ribbon_bg": Color("#F59E0B"),
 		"ribbon_border": Color("#FEF08A"),
 		"title_col": Color("#FFFBEB"),
-		"title_outline": Color("#78350F"),
-		"aura_col": Color(1.0, 0.76, 0.25, 0.48),
+		"title_outline": Color("#9A3412"),
+		"aura_col": Color(0.45, 0.88, 1.0, 0.40),
+	},
+	"SHOP": {
+		"card_bg": Color("#0369A1"),
+		"card_border": Color("#7DD3FC"),
+		"card_rim": Color("#BAE6FD"),
+		"ribbon_bg": Color("#F59E0B"),
+		"ribbon_border": Color("#FEF08A"),
+		"title_col": Color("#FFFBEB"),
+		"title_outline": Color("#9A3412"),
+		"aura_col": Color(0.45, 0.88, 1.0, 0.40),
 	},
 }
 
@@ -60,7 +60,6 @@ var _dim_rect: ColorRect
 var _safe_margin: MarginContainer
 var _center_box: CenterContainer
 var _card_panel: PanelContainer
-var _chrome_overlay: Control
 var _header_bar: PanelContainer
 var _header_row: HBoxContainer
 var _title_label: Label
@@ -141,38 +140,23 @@ func setup(
 	_center_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_safe_margin.add_child(_center_box)
 
-	# 3. Main SkyPop 3D glossy card
+	# 3. Main SkyPop 3D glossy sky-framed dialog card (drawn directly on _card_panel so content_margin insets all children cleanly inside the blue body)
 	_card_panel = PanelContainer.new()
 	_card_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	_card_panel.clip_children = CanvasItem.CLIP_CHILDREN_DISABLED
 	_card_style = StyleBoxFlat.new()
-	_card_style.bg_color = pal["card_bg"] as Color
-	_card_style.border_color = pal["card_border"] as Color
-	_card_style.set_border_width_all(5)
-	_card_style.border_width_bottom = 12
-	_card_style.set_corner_radius_all(38)
-	_card_style.content_margin_left = 30
-	_card_style.content_margin_right = 30
-	_card_style.content_margin_top = 28
-	_card_style.content_margin_bottom = 28
-	_card_style.shadow_color = Color(0.01, 0.05, 0.16, 0.62)
-	_card_style.shadow_size = 28
-	_card_style.shadow_offset = Vector2(0, 12)
+	_card_style.bg_color = Color(0.0, 0.0, 0.0, 0.0)
+	_card_style.content_margin_left = 48
+	_card_style.content_margin_right = 48
+	_card_style.content_margin_top = 12
+	_card_style.content_margin_bottom = 46
 	_card_panel.add_theme_stylebox_override("panel", _card_style)
+	_card_panel.draw.connect(_draw_card_chrome)
 	_center_box.add_child(_card_panel)
 
-	# Decorative SkyPop clouds, top gloss highlight & animated twinkling stars (MOUSE_FILTER_IGNORE)
-	_chrome_overlay = Control.new()
-	_chrome_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_chrome_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_chrome_overlay.z_index = 0
-	_chrome_overlay.draw.connect(_draw_card_chrome)
-	_card_panel.add_child(_chrome_overlay)
-
 	_sparkles = [
-		{"rx": 0.05, "ry": 0.03, "sz": 34.0, "phase": 0.2},
-		{"rx": 0.94, "ry": 0.04, "sz": 30.0, "phase": 1.7},
-		{"rx": 0.03, "ry": 0.88, "sz": 24.0, "phase": 3.1},
-		{"rx": 0.96, "ry": 0.84, "sz": 26.0, "phase": 4.4},
+		{"rx": 0.05, "ry": 0.03, "sz": 30.0, "phase": 0.2},
+		{"rx": 0.94, "ry": 0.04, "sz": 26.0, "phase": 1.7},
 	]
 
 	_root_vb = VBoxContainer.new()
@@ -180,30 +164,23 @@ func setup(
 	_root_vb.add_theme_constant_override("separation", 20)
 	_card_panel.add_child(_root_vb)
 
-	# 4. Glossy Ribbon Header Banner
+	# 4. Ribbon Header Row sitting cleanly inside the arched 3D top ribbon
 	var header_outer := HBoxContainer.new()
 	header_outer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	header_outer.add_theme_constant_override("separation", 14)
+	header_outer.add_theme_constant_override("separation", 12)
 	header_outer.alignment = BoxContainer.ALIGNMENT_CENTER
+	header_outer.custom_minimum_size = Vector2(0.0, 96.0)
 	_root_vb.add_child(header_outer)
 
 	_header_bar = PanelContainer.new()
 	_header_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_header_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_header_style = StyleBoxFlat.new()
-	_header_style.bg_color = pal["ribbon_bg"] as Color
-	_header_style.border_color = pal["ribbon_border"] as Color
-	_header_style.set_border_width_all(3)
-	_header_style.border_width_top = 4
-	_header_style.border_width_bottom = 9
-	_header_style.set_corner_radius_all(28)
-	_header_style.content_margin_left = 22
-	_header_style.content_margin_right = 22
-	_header_style.content_margin_top = 12
-	_header_style.content_margin_bottom = 14
-	_header_style.shadow_color = Color(0.0, 0.0, 0.0, 0.34)
-	_header_style.shadow_size = 10
-	_header_style.shadow_offset = Vector2(0, 4)
+	_header_style.bg_color = Color(0.0, 0.0, 0.0, 0.0)
+	_header_style.content_margin_left = 20
+	_header_style.content_margin_right = 20
+	_header_style.content_margin_top = 0
+	_header_style.content_margin_bottom = 12
 	_header_bar.add_theme_stylebox_override("panel", _header_style)
 	header_outer.add_child(_header_bar)
 
@@ -239,7 +216,7 @@ func setup(
 		_close_btn.custom_minimum_size = Vector2(98.0, 98.0)
 		_close_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		_close_btn.add_theme_font_size_override("font_size", 44)
-		UiTheme.style_top_orb(_close_btn, Color("#DC2626"), Color("#FECACA"), Color(0.95, 0.25, 0.25, 0.45), 49, 8)
+		UiTheme.style_top_orb(_close_btn, Color("#F43F5E"), UiTheme.SKY_FRAME_BORDER, Color(0.95, 0.25, 0.35, 0.42), 26, 8)
 		_close_btn.add_theme_font_override("font", UiTheme.get_cartoon_font())
 		_close_btn.add_theme_color_override("font_color", Color("#FFFFFF"))
 		_close_btn.add_theme_color_override("font_outline_color", Color("#7F1D1D"))
@@ -383,20 +360,22 @@ func _apply_safe_layout() -> void:
 	_safe_margin.add_theme_constant_override("margin_right", m_right)
 
 	if _card_style != null:
-		_card_style.content_margin_left = int(roundf(30.0 * s))
-		_card_style.content_margin_right = int(roundf(30.0 * s))
-		_card_style.content_margin_top = int(roundf(28.0 * s))
-		_card_style.content_margin_bottom = int(roundf(28.0 * s))
+		var side_pad: int = int(ceilf(maxf(44.0, 50.0 * s)))
+		var bot_pad: int = int(ceilf(maxf(46.0, 52.0 * s)))
+		_card_style.content_margin_left = side_pad
+		_card_style.content_margin_right = side_pad
+		_card_style.content_margin_top = int(roundf(14.0 * s))
+		_card_style.content_margin_bottom = bot_pad
 
 	if _header_icon != null:
-		_header_icon.custom_minimum_size = Vector2(76.0 * s, 76.0 * s)
+		_header_icon.custom_minimum_size = Vector2(68.0 * s, 68.0 * s)
 	if _title_label != null:
-		_title_label.add_theme_font_size_override("font_size", int(roundf(50.0 * s)))
+		_title_label.add_theme_font_size_override("font_size", int(roundf(46.0 * s)))
 		_title_label.add_theme_constant_override("outline_size", 8)
 	if _close_btn != null:
-		var close_sz: float = 98.0 * s
+		var close_sz: float = 82.0 * s
 		_close_btn.custom_minimum_size = Vector2(close_sz, close_sz)
-		_close_btn.add_theme_font_size_override("font_size", int(roundf(44.0 * s)))
+		_close_btn.add_theme_font_size_override("font_size", int(roundf(38.0 * s)))
 
 	if _footer_vbox != null:
 		for ch: Node in _footer_vbox.get_children():
@@ -452,42 +431,31 @@ func close_popup() -> void:
 
 func _process(delta: float) -> void:
 	_anim_time += delta
-	if _chrome_overlay != null:
-		_chrome_overlay.queue_redraw()
+	if _card_panel != null:
+		_card_panel.queue_redraw()
 
 func _draw_card_chrome() -> void:
-	var pal: Dictionary = THEMES[_theme_id]
-	var sz: Vector2 = _chrome_overlay.size
+	var sz: Vector2 = _card_panel.size
 	if sz.x < 10.0 or sz.y < 10.0:
 		return
 
-	# 1. Soft radiant sky/gold aura behind top of card
-	var aura_col: Color = pal["aura_col"] as Color
-	var pulse: float = 0.88 + 0.12 * sin(_anim_time * 2.4)
-	var aura_w: float = sz.x * 0.96
-	var aura_h: float = 280.0
-	_chrome_overlay.draw_texture_rect(
-		GLOW_TEX,
-		Rect2(Vector2((sz.x - aura_w) * 0.5, -120.0), Vector2(aura_w, aura_h)),
-		false,
-		Color(aura_col.r, aura_col.g, aura_col.b, aura_col.a * pulse)
-	)
+	var is_defeat: bool = (_theme_id == "DEFEAT")
+	# 1. Thick pastel sky-blue 3D frame + deep striped ocean-blue body (shifted down 26px so ribbon straddles top rim)
+	_card_panel.draw_set_transform(Vector2(0.0, 26.0), 0.0, Vector2.ONE)
+	UiTheme.draw_sky_dialog_frame(_card_panel, Vector2(sz.x, maxf(80.0, sz.y - 26.0)), is_defeat)
+	_card_panel.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-	# 2. Decorative fluffy cloud puffs peeking at top-left & top-right corners (SkyPop motif)
-	var cloud_tint := Color(0.95, 0.98, 1.0, 0.34)
-	_chrome_overlay.draw_texture_rect(CLOUD_TEX, Rect2(Vector2(-48.0, -34.0), Vector2(210.0, 105.0)), false, cloud_tint)
-	_chrome_overlay.draw_texture_rect(CLOUD_TEX, Rect2(Vector2(sz.x - 162.0, -30.0), Vector2(210.0, 105.0)), false, cloud_tint)
+	# 2. Arched 3D Golden-Orange Ribbon Banner straddling the top edge of the dialog frame
+	var rib_w: float = clampf(sz.x * 0.66, 320.0, sz.x - 160.0)
+	var rib_cx: float = sz.x * 0.5 - (36.0 if _close_btn != null else 0.0)
+	UiTheme.draw_dialog_ribbon_header(_card_panel, rib_cx, 4.0, rib_w, 98.0, is_defeat)
 
-	# 3. Glossy inner top highlight bar (3D cartoon specular sheen)
-	var rim_col: Color = pal["card_rim"] as Color
-	_chrome_overlay.draw_rect(Rect2(Vector2(36.0, 9.0), Vector2(sz.x - 72.0, 7.0)), Color(rim_col.r, rim_col.g, rim_col.b, 0.32), true)
-
-	# 4. Twinkling golden sparkles on the card corners
+	# 3. Twinkling golden sparkles on the top corners
 	for sp: Dictionary in _sparkles:
 		var tw: float = 0.30 + 0.70 * pow(sin(_anim_time * 3.0 + float(sp["phase"])) * 0.5 + 0.5, 2.0)
 		var s: float = float(sp["sz"]) * (0.72 + 0.36 * tw)
 		var pos := Vector2(sz.x * float(sp["rx"]), sz.y * float(sp["ry"]))
-		_chrome_overlay.draw_texture_rect(
+		_card_panel.draw_texture_rect(
 			SPARKLE_TEX,
 			Rect2(pos - Vector2(s, s) * 0.5, Vector2(s, s)),
 			false,

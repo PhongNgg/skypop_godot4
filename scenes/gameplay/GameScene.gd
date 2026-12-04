@@ -103,7 +103,8 @@ var _boss_wave_rings: Array[Dictionary] = []
 var _skyfall_drop_panel: PanelContainer = null
 var _skyfall_drop_label: Label = null
 var _skyfall_drop_bar: ProgressBar = null
-var _skyfall_drop_fill_sb: StyleBoxFlat = null
+var _star_meter_bar: ProgressBar = null
+var _skyfall_drop_fill_sb: StyleBoxTexture = null
 
 var _guide_banner: BoosterGuideBanner = null
 var _guide_booster_id: String = ""
@@ -168,208 +169,106 @@ func _ready() -> void:
 
 func _build_star_meter_hud() -> void:
 	_star_meter_panel = PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.06, 0.11, 0.24, 0.72)
-	sb.border_color = Color(0.62, 0.84, 1.0, 0.42)
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(20)
-	sb.content_margin_left = 18
-	sb.content_margin_right = 18
-	sb.content_margin_top = 4
-	sb.content_margin_bottom = 4
-	_star_meter_panel.add_theme_stylebox_override("panel", sb)
+	UiTheme.style_hud_bar_panel(_star_meter_panel)
 	_star_meter_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_star_meter_panel.set_anchors_preset(Control.PRESET_TOP_WIDE)
 
 	var hb := HBoxContainer.new()
 	hb.alignment = BoxContainer.ALIGNMENT_CENTER
-	hb.add_theme_constant_override("separation", 8)
+	hb.add_theme_constant_override("separation", 14)
 	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_star_meter_panel.add_child(hb)
 
+	var bar_holder := Control.new()
+	bar_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar_holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar_holder.custom_minimum_size = Vector2(220.0, 38.0)
+	hb.add_child(bar_holder)
+
+	_star_meter_bar = ProgressBar.new()
+	_star_meter_bar.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_star_meter_bar.offset_top = 5.0
+	_star_meter_bar.offset_bottom = -5.0
+	_star_meter_bar.max_value = 100.0
+	_star_meter_bar.value = 100.0
+	UiTheme.style_progress_bar(_star_meter_bar, Color("#EC4899"), Color("#082F49"), 14)
+	bar_holder.add_child(_star_meter_bar)
+
 	_star_meter_icons.clear()
-	for _i: int in range(3):
+	var star_anchors: Array[float] = [0.28, 0.62, 0.94]
+	for i: int in range(3):
 		var icon := TextureRect.new()
 		icon.texture = STAR_TEX
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		icon.custom_minimum_size = Vector2(30.0, 30.0)
-		icon.pivot_offset = Vector2(15.0, 15.0)
+		icon.anchor_left = star_anchors[i]
+		icon.anchor_right = star_anchors[i]
+		icon.anchor_top = 0.5
+		icon.anchor_bottom = 0.5
+		icon.offset_left = -19.0
+		icon.offset_right = 19.0
+		icon.offset_top = -19.0
+		icon.offset_bottom = 19.0
+		icon.pivot_offset = Vector2(19.0, 19.0)
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		hb.add_child(icon)
+		bar_holder.add_child(icon)
 		_star_meter_icons.append(icon)
-
-	_star_meter_label = Label.new()
-	_star_meter_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_star_meter_label.add_theme_font_size_override("font_size", 22)
-	UiTheme.style_game_text(_star_meter_label, UiTheme.GAME_TEXT_FILL, UiTheme.GAME_TEXT_OUTLINE, 6, UiTheme.GAME_TEXT_EXTRUDE, Vector2i(0, 2))
-	hb.add_child(_star_meter_label)
 
 	hud_layer.add_child(_star_meter_panel)
 
 func _build_mode_specific_huds() -> void:
-	# 1. TIME RUSH: Speed Combo Bar
+	# 1. TIME RUSH: Sky-Framed Striped Speed Combo Bar (clean bar, no text)
 	_time_combo_panel = PanelContainer.new()
-	var sb_t := StyleBoxFlat.new()
-	sb_t.bg_color = Color(0.04, 0.16, 0.24, 0.80)
-	sb_t.border_color = Color("#5EEAD4")
-	sb_t.set_border_width_all(2)
-	sb_t.set_corner_radius_all(22)
-	sb_t.content_margin_left = 18
-	sb_t.content_margin_right = 18
-	sb_t.content_margin_top = 6
-	sb_t.content_margin_bottom = 6
-	_time_combo_panel.add_theme_stylebox_override("panel", sb_t)
+	UiTheme.style_hud_bar_panel(_time_combo_panel)
 	_time_combo_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_time_combo_panel.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	_time_combo_panel.visible = false
 
-	var hb_t := HBoxContainer.new()
-	hb_t.add_theme_constant_override("separation", 14)
-	hb_t.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_time_combo_panel.add_child(hb_t)
-
-	_time_combo_label = Label.new()
-	_time_combo_label.custom_minimum_size = Vector2(210.0, 0.0)
-	_time_combo_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_time_combo_label.add_theme_font_size_override("font_size", 24)
-	UiTheme.style_game_text(_time_combo_label, Color("#5EEAD4"), Color("#0F766E"), 6, Color("#042F2E"), Vector2i(0, 2))
-	hb_t.add_child(_time_combo_label)
-
 	_time_combo_bar = ProgressBar.new()
-	_time_combo_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_time_combo_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_time_combo_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_time_combo_bar.custom_minimum_size = Vector2(0.0, 22.0)
+	_time_combo_bar.custom_minimum_size = Vector2(0.0, 32.0)
 	_time_combo_bar.max_value = SPEED_COMBO_WINDOW
 	_time_combo_bar.value = 0.0
-	_time_combo_bar.show_percentage = false
-	var sb_tbg := StyleBoxFlat.new()
-	sb_tbg.bg_color = Color(0.05, 0.10, 0.18, 0.90)
-	sb_tbg.set_corner_radius_all(11)
-	var sb_tfill := StyleBoxFlat.new()
-	sb_tfill.bg_color = Color("#2DD4BF")
-	sb_tfill.set_corner_radius_all(11)
-	_time_combo_bar.add_theme_stylebox_override("background", sb_tbg)
-	_time_combo_bar.add_theme_stylebox_override("fill", sb_tfill)
-	hb_t.add_child(_time_combo_bar)
+	UiTheme.style_progress_bar(_time_combo_bar, Color("#14B8A6"), Color("#082F49"), 16)
+	_time_combo_panel.add_child(_time_combo_bar)
 	hud_layer.add_child(_time_combo_panel)
 
-	# 2. BOSS CORE: Red Boss HP Bar + Red Shift Countdown
+	# 2. BOSS CORE: Sky-Framed Striped Boss HP Bar (clean bar, no text)
 	_boss_hp_panel = PanelContainer.new()
-	var sb_b := StyleBoxFlat.new()
-	sb_b.bg_color = Color(0.18, 0.04, 0.10, 0.86)
-	sb_b.border_color = Color("#FB7185")
-	sb_b.set_border_width_all(3)
-	sb_b.set_corner_radius_all(24)
-	sb_b.content_margin_left = 18
-	sb_b.content_margin_right = 18
-	sb_b.content_margin_top = 8
-	sb_b.content_margin_bottom = 8
-	_boss_hp_panel.add_theme_stylebox_override("panel", sb_b)
+	UiTheme.style_hud_bar_panel(_boss_hp_panel)
 	_boss_hp_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_boss_hp_panel.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	_boss_hp_panel.visible = false
 
-	var hb_b := HBoxContainer.new()
-	hb_b.add_theme_constant_override("separation", 14)
-	hb_b.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_boss_hp_panel.add_child(hb_b)
-
-	var bar_wrap := Control.new()
-	bar_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bar_wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bar_wrap.custom_minimum_size = Vector2(0.0, 38.0)
-	hb_b.add_child(bar_wrap)
-
 	_boss_hp_bar = ProgressBar.new()
-	_boss_hp_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_boss_hp_bar.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_boss_hp_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_boss_hp_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_boss_hp_bar.custom_minimum_size = Vector2(0.0, 34.0)
 	_boss_hp_bar.max_value = 10.0
 	_boss_hp_bar.value = 10.0
-	_boss_hp_bar.show_percentage = false
-	var sb_bbg := StyleBoxFlat.new()
-	sb_bbg.bg_color = Color(0.14, 0.04, 0.07, 0.95)
-	sb_bbg.border_color = Color("#FDA4AF")
-	sb_bbg.set_border_width_all(2)
-	sb_bbg.set_corner_radius_all(18)
-	var sb_bfill := StyleBoxFlat.new()
-	sb_bfill.bg_color = Color("#E11D48")
-	sb_bfill.set_corner_radius_all(16)
-	_boss_hp_bar.add_theme_stylebox_override("background", sb_bbg)
-	_boss_hp_bar.add_theme_stylebox_override("fill", sb_bfill)
-	bar_wrap.add_child(_boss_hp_bar)
-
-	_boss_hp_label = Label.new()
-	_boss_hp_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_boss_hp_label.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_boss_hp_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_boss_hp_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_boss_hp_label.add_theme_font_size_override("font_size", 24)
-	UiTheme.style_game_text(_boss_hp_label, Color("#FFF1F2"), Color("#9F1239"), 6, Color("#4C0519"), Vector2i(0, 2))
-	bar_wrap.add_child(_boss_hp_label)
-
-	_boss_timer_label = Label.new()
-	_boss_timer_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_boss_timer_label.custom_minimum_size = Vector2(104.0, 38.0)
-	_boss_timer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_boss_timer_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_boss_timer_label.add_theme_font_size_override("font_size", 26)
-	UiTheme.style_game_text(_boss_timer_label, UiTheme.GAME_TEXT_FILL, UiTheme.GAME_TEXT_OUTLINE, 6, UiTheme.GAME_TEXT_EXTRUDE, Vector2i(0, 2))
-	hb_b.add_child(_boss_timer_label)
+	UiTheme.style_progress_bar(_boss_hp_bar, Color("#F43F5E"), Color("#082F49"), 17)
+	_boss_hp_panel.add_child(_boss_hp_bar)
 	hud_layer.add_child(_boss_hp_panel)
 
-	# 3. SKY FALL: Sleek Arctic Drop Gauge Progress Bar
+	# 3. SKY FALL: Sky-Framed Striped Arctic Drop Gauge Progress Bar (clean bar, no text)
 	_skyfall_drop_panel = PanelContainer.new()
-	var sb_sf := StyleBoxFlat.new()
-	sb_sf.bg_color = Color(0.04, 0.14, 0.28, 0.84)
-	sb_sf.border_color = Color("#38BDF8")
-	sb_sf.set_border_width_all(2)
-	sb_sf.set_corner_radius_all(22)
-	sb_sf.content_margin_left = 18
-	sb_sf.content_margin_right = 18
-	sb_sf.content_margin_top = 6
-	sb_sf.content_margin_bottom = 6
-	sb_sf.shadow_color = Color(0.14, 0.68, 0.98, 0.35)
-	sb_sf.shadow_size = 10
-	_skyfall_drop_panel.add_theme_stylebox_override("panel", sb_sf)
+	UiTheme.style_hud_bar_panel(_skyfall_drop_panel)
 	_skyfall_drop_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_skyfall_drop_panel.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	_skyfall_drop_panel.visible = false
 
-	var hb_sf := HBoxContainer.new()
-	hb_sf.add_theme_constant_override("separation", 14)
-	hb_sf.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_skyfall_drop_panel.add_child(hb_sf)
-
-	_skyfall_drop_label = Label.new()
-	_skyfall_drop_label.custom_minimum_size = Vector2(228.0, 0.0)
-	_skyfall_drop_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_skyfall_drop_label.add_theme_font_size_override("font_size", 23)
-	UiTheme.style_game_text(_skyfall_drop_label, Color("#BAE6FD"), Color("#0369A1"), 6, Color("#082F49"), Vector2i(0, 2))
-	hb_sf.add_child(_skyfall_drop_label)
-
 	_skyfall_drop_bar = ProgressBar.new()
-	_skyfall_drop_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_skyfall_drop_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_skyfall_drop_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_skyfall_drop_bar.custom_minimum_size = Vector2(0.0, 22.0)
+	_skyfall_drop_bar.custom_minimum_size = Vector2(0.0, 32.0)
 	_skyfall_drop_bar.max_value = 14.0
 	_skyfall_drop_bar.value = 14.0
-	_skyfall_drop_bar.show_percentage = false
-	var sb_sfbg := StyleBoxFlat.new()
-	sb_sfbg.bg_color = Color(0.04, 0.09, 0.20, 0.92)
-	sb_sfbg.border_color = Color(0.45, 0.82, 1.0, 0.35)
-	sb_sfbg.set_border_width_all(2)
-	sb_sfbg.set_corner_radius_all(11)
-	_skyfall_drop_fill_sb = StyleBoxFlat.new()
-	_skyfall_drop_fill_sb.bg_color = Color("#38BDF8")
-	_skyfall_drop_fill_sb.border_color = Color("#BAE6FD")
-	_skyfall_drop_fill_sb.border_width_top = 3
-	_skyfall_drop_fill_sb.set_corner_radius_all(10)
-	_skyfall_drop_bar.add_theme_stylebox_override("background", sb_sfbg)
-	_skyfall_drop_bar.add_theme_stylebox_override("fill", _skyfall_drop_fill_sb)
-	hb_sf.add_child(_skyfall_drop_bar)
+	UiTheme.style_progress_bar(_skyfall_drop_bar, Color("#FFFFFF"), Color("#082F49"), 16)
+	_skyfall_drop_fill_sb = _skyfall_drop_bar.get_theme_stylebox("fill") as StyleBoxTexture
+	if _skyfall_drop_fill_sb != null:
+		_skyfall_drop_fill_sb.modulate_color = Color("#38BDF8")
+	_skyfall_drop_panel.add_child(_skyfall_drop_bar)
 	hud_layer.add_child(_skyfall_drop_panel)
 
 func _attach_badge(btn: Button, key: String) -> void:
@@ -1926,11 +1825,6 @@ func _refresh_mode_huds() -> void:
 	if _time_combo_panel != null:
 		_time_combo_panel.visible = (game_mode == "TIMED")
 		if game_mode == "TIMED":
-			_time_combo_label.text = (tr("TIME_SPEED_FEVER") % speed_combo_level) if speed_combo_level >= 3 else (tr("TIME_SPEED_COMBO") % speed_combo_level)
-			if speed_combo_level >= 3:
-				UiTheme.style_game_text(_time_combo_label, UiTheme.GAME_TEXT_FILL, UiTheme.GAME_TEXT_OUTLINE, 6, UiTheme.GAME_TEXT_EXTRUDE, Vector2i(0, 2))
-			else:
-				UiTheme.style_game_text(_time_combo_label, Color("#5EEAD4"), Color("#0F766E"), 6, Color("#042F2E"), Vector2i(0, 2))
 			_time_combo_bar.value = speed_combo_timer
 
 	if _boss_hp_panel != null:
@@ -1938,29 +1832,19 @@ func _refresh_mode_huds() -> void:
 		if game_mode == "BOSS":
 			_boss_hp_bar.max_value = float(maxi(1, boss_max_hp))
 			_boss_hp_bar.value = float(boss_hp)
-			_boss_hp_label.text = tr("BOSS_HP_LABEL") % [boss_hp, boss_max_hp]
-			_boss_timer_label.text = "⏱ %ds" % maxi(0, int(ceilf(boss_shift_timer)))
 
 	if _skyfall_drop_panel != null:
 		_skyfall_drop_panel.visible = (game_mode == "SKY_FALL")
 		if game_mode == "SKY_FALL":
-			var drop_sec: int = maxi(0, int(ceilf(skyfall_timer)))
 			_skyfall_drop_bar.max_value = maxf(1.0, skyfall_interval)
 			_skyfall_drop_bar.value = clampf(skyfall_timer, 0.0, skyfall_interval)
-			_skyfall_drop_label.text = tr("SKYFALL_GAUGE_LABEL") % drop_sec
 			if _skyfall_drop_fill_sb != null:
 				if _skyfall_freeze_tint_timer > 0.0:
-					_skyfall_drop_fill_sb.bg_color = Color("#67E8F9")
-					_skyfall_drop_fill_sb.border_color = Color("#ECFEFF")
-					UiTheme.style_game_text(_skyfall_drop_label, Color("#67E8F9"), Color("#0E7490"), 6, Color("#083344"), Vector2i(0, 2))
+					_skyfall_drop_fill_sb.modulate_color = Color("#67E8F9")
 				elif skyfall_timer <= 3.0:
-					_skyfall_drop_fill_sb.bg_color = Color("#FB7185")
-					_skyfall_drop_fill_sb.border_color = Color("#FFE4E6")
-					UiTheme.style_game_text(_skyfall_drop_label, Color("#FDA4AF"), Color("#9F1239"), 6, Color("#4C0519"), Vector2i(0, 2))
+					_skyfall_drop_fill_sb.modulate_color = Color("#FB7185")
 				else:
-					_skyfall_drop_fill_sb.bg_color = Color("#38BDF8")
-					_skyfall_drop_fill_sb.border_color = Color("#BAE6FD")
-					UiTheme.style_game_text(_skyfall_drop_label, Color("#BAE6FD"), Color("#0369A1"), 6, Color("#082F49"), Vector2i(0, 2))
+					_skyfall_drop_fill_sb.modulate_color = Color("#38BDF8")
 
 func _refresh_star_meter() -> void:
 	if _star_meter_panel == null:
@@ -1979,6 +1863,23 @@ func _refresh_star_meter() -> void:
 			tw.tween_property(ic, "scale", Vector2(0.70, 0.70), 0.14).set_trans(Tween.TRANS_BACK)
 			tw.tween_property(ic, "scale", Vector2.ONE, 0.12)
 	_last_live_stars = cur_stars
+	if _star_meter_bar != null and star_shot_limits.size() >= 3:
+		var lim3: float = maxf(1.0, float(star_shot_limits[0]))
+		var lim2: float = maxf(lim3 + 1.0, float(star_shot_limits[1]))
+		var lim1: float = maxf(lim2 + 1.0, float(star_shot_limits[2]))
+		# Linear remaining-shots bar matching compute_classic_stars(shots_used, star_shot_limits)
+		_star_meter_bar.max_value = lim1
+		_star_meter_bar.value = clampf(lim1 - float(shots_used), 0.0, lim1)
+		# Position the 3 star markers at the exact threshold ratios on the bar
+		var anchors: Array[float] = [
+			0.06,
+			clampf((lim1 - lim2) / lim1, 0.22, 0.45),
+			clampf((lim1 - lim3) / lim1, 0.48, 0.72),
+		]
+		for i: int in range(mini(_star_meter_icons.size(), 3)):
+			var ic: TextureRect = _star_meter_icons[i]
+			ic.anchor_left = anchors[i]
+			ic.anchor_right = anchors[i]
 	if _star_meter_label != null and star_shot_limits.size() >= 3:
 		_star_meter_label.text = tr("UI_STAR_SHOTS") % [shots_used, star_shot_limits[0], star_shot_limits[1], star_shot_limits[2]]
 

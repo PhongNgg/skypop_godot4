@@ -3,57 +3,96 @@ extends RefCounted
 
 ## Đồng bộ giao diện toàn bộ Button, PanelContainer, Dock kính mờ và Label theo phong cách SkyPop 3D.
 
-static func make_button_style(bg: Color, border: Color, radius: int = 22) -> StyleBoxFlat:
+const SKY_FRAME_BORDER: Color = Color("#7DD3FC")
+const SKY_FRAME_DEEP: Color = Color("#0369A1")
+const SKY_FRAME_DARK: Color = Color("#0C4A6E")
+
+static func make_button_style(bg: Color, border: Color, radius: int = 24, bottom_w: int = 8) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
 	sb.border_color = border
-	sb.set_border_width_all(3)
-	sb.border_width_bottom = 7
+	sb.set_border_width_all(4)
+	sb.border_width_top = 4
+	sb.border_width_bottom = bottom_w
 	sb.set_corner_radius_all(radius)
 	sb.content_margin_left = 18
 	sb.content_margin_right = 18
 	sb.content_margin_top = 12
 	sb.content_margin_bottom = 14
-	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.36)
+	sb.shadow_color = Color(0.02, 0.16, 0.34, 0.38)
 	sb.shadow_size = 8
 	sb.shadow_offset = Vector2(0, 4)
 	return sb
 
-static func make_booster_orb_style(bg: Color, border: Color, glow_col: Color, radius: int = 57) -> StyleBoxFlat:
+static func make_booster_orb_style(bg: Color, _border: Color, glow_col: Color, radius: int = 26) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
-	sb.border_color = border
-	sb.set_border_width_all(4)
+	sb.border_color = SKY_FRAME_BORDER
+	sb.set_border_width_all(5)
+	sb.border_width_bottom = 8
 	sb.set_corner_radius_all(radius)
 	sb.content_margin_left = 10
 	sb.content_margin_right = 10
 	sb.content_margin_top = 10
 	sb.content_margin_bottom = 10
 	sb.shadow_color = glow_col
-	sb.shadow_size = 12
-	sb.shadow_offset = Vector2(0, 2)
+	sb.shadow_size = 10
+	sb.shadow_offset = Vector2(0, 4)
 	return sb
 
 static func style_booster_orb(btn: Button, bg: Color, border: Color, glow_col: Color) -> void:
-	btn.add_theme_stylebox_override("normal", make_booster_orb_style(bg, border, glow_col, 57))
-	btn.add_theme_stylebox_override("hover", make_booster_orb_style(bg.lightened(0.14), border.lightened(0.15), glow_col, 57))
-	btn.add_theme_stylebox_override("pressed", make_booster_orb_style(bg.darkened(0.15), border, glow_col, 57))
-	btn.add_theme_stylebox_override("disabled", make_booster_orb_style(Color(0.15, 0.20, 0.30, 0.72), Color("#475569"), Color(0, 0, 0, 0.2), 57))
+	btn.add_theme_stylebox_override("normal", make_booster_orb_style(bg, border, glow_col, 26))
+	btn.add_theme_stylebox_override("hover", make_booster_orb_style(bg.lightened(0.14), border.lightened(0.15), glow_col, 26))
+	btn.add_theme_stylebox_override("pressed", make_booster_orb_style(bg.darkened(0.14), border, glow_col, 26))
+	btn.add_theme_stylebox_override("disabled", make_booster_orb_style(Color(0.16, 0.28, 0.44, 0.80), Color("#64748B"), Color(0, 0, 0, 0.2), 26))
 	btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 
 static func style_frosted_dock(panel: PanelContainer) -> void:
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.08, 0.14, 0.29, 0.72)
-	sb.border_color = Color(0.62, 0.84, 1.0, 0.42)
-	sb.set_border_width_all(3)
-	sb.set_corner_radius_all(42)
+	sb.bg_color = Color(0.03, 0.36, 0.58, 0.88)
+	sb.border_color = SKY_FRAME_BORDER
+	sb.set_border_width_all(5)
+	sb.border_width_bottom = 9
+	sb.set_corner_radius_all(34)
 	sb.content_margin_left = 20
 	sb.content_margin_right = 20
 	sb.content_margin_top = 12
 	sb.content_margin_bottom = 12
-	sb.shadow_color = Color(0.02, 0.05, 0.14, 0.50)
-	sb.shadow_size = 16
+	sb.shadow_color = Color(0.02, 0.14, 0.30, 0.48)
+	sb.shadow_size = 14
 	sb.shadow_offset = Vector2(0, 6)
+	panel.add_theme_stylebox_override("panel", sb)
+
+static func style_hud_counter_pill(panel: PanelContainer) -> void:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = SKY_FRAME_DEEP
+	sb.border_color = SKY_FRAME_BORDER
+	sb.set_border_width_all(5)
+	sb.border_width_bottom = 8
+	sb.set_corner_radius_all(34)
+	sb.content_margin_left = 14
+	sb.content_margin_right = 22
+	sb.content_margin_top = 6
+	sb.content_margin_bottom = 8
+	sb.shadow_color = Color(0.02, 0.18, 0.36, 0.42)
+	sb.shadow_size = 10
+	sb.shadow_offset = Vector2(0, 4)
+	panel.add_theme_stylebox_override("panel", sb)
+
+static func style_hud_bar_panel(panel: PanelContainer) -> void:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = SKY_FRAME_DEEP
+	sb.border_color = SKY_FRAME_BORDER
+	sb.set_border_width_all(5)
+	sb.border_width_bottom = 8
+	sb.set_corner_radius_all(28)
+	sb.content_margin_left = 16
+	sb.content_margin_right = 16
+	sb.content_margin_top = 8
+	sb.content_margin_bottom = 10
+	sb.shadow_color = Color(0.02, 0.16, 0.34, 0.42)
+	sb.shadow_size = 10
+	sb.shadow_offset = Vector2(0, 4)
 	panel.add_theme_stylebox_override("panel", sb)
 
 static func style_button(btn: Button, bg: Color = Color("#0284C7"), border: Color = Color("#7DD3FC"), radius: int = 22) -> void:
@@ -141,92 +180,68 @@ static func _get_play_orb_texture(muted: bool) -> ImageTexture:
 	return _cached_play_orb_tex
 
 static func _build_play_orb_texture(muted: bool) -> ImageTexture:
+	# Glossy rounded-square (squircle) button framed in bright sky-blue rim (matching UI kit reference)
 	const SZ: int = 96
 	var img := Image.create(SZ, SZ, false, Image.FORMAT_RGBA8)
-	var cx: float = SZ * 0.5
-	var cy: float = SZ * 0.485
-	var rad: float = SZ * 0.465
-	var inv_rad: float = 1.0 / rad
-	var aa: float = 1.5 * inv_rad
+	var half: float = SZ * 0.5
+	var out_half: float = 43.0
+	var out_rad: float = 16.0
+	var in_half: float = 36.5
+	var in_rad: float = 12.5
 
-	# Palette matching btn_play_orb.png (3D golden metallic ring + glossy amber-orange core)
-	var c_outline: Color = Color("#334155") if muted else Color("#853B0C")
-	var c_ring_top: Color = Color("#CBD5E1") if muted else Color("#FFF3A1")
-	var c_ring_mid: Color = Color("#64748B") if muted else Color("#F7B733")
-	var c_ring_bot: Color = Color("#334155") if muted else Color("#C97312")
-	var c_groove_top: Color = Color("#1E293B") if muted else Color("#8C3408")
-	var c_groove_bot: Color = Color("#334155") if muted else Color("#B84A0C")
-	var c_core_top: Color = Color("#94A3B8") if muted else Color("#FFE159")
-	var c_core_mid: Color = Color("#475569") if muted else Color("#FA9F1B")
-	var c_core_bot: Color = Color("#334155") if muted else Color("#E46407")
-	var c_rim_bounce: Color = Color("#94A3B8") if muted else Color("#FCD34D")
-	var c_shadow: Color = Color(0.06, 0.09, 0.16, 0.34) if muted else Color(0.32, 0.14, 0.02, 0.34)
-
-	var cos_s: float = cos(0.66)
-	var sin_s: float = sin(0.66)
+	var c_frame_top: Color = Color("#94A3B8") if muted else Color("#BAE6FD")
+	var c_frame_mid: Color = Color("#64748B") if muted else Color("#7DD3FC")
+	var c_frame_bot: Color = Color("#334155") if muted else Color("#0284C7")
+	var c_core_top: Color = Color("#94A3B8") if muted else Color("#FDE047")
+	var c_core_mid: Color = Color("#475569") if muted else Color("#F59E0B")
+	var c_core_bot: Color = Color("#334155") if muted else Color("#EA580C")
+	var c_shadow: Color = Color(0.04, 0.10, 0.20, 0.34)
 
 	for y: int in range(SZ):
-		var dy: float = (float(y) + 0.5 - cy) * inv_rad
-		var dy_sh: float = (float(y) + 0.5 - (cy + 2.8)) * inv_rad
+		var py: float = float(y) + 0.5 - (half - 1.5)
+		var py_sh: float = float(y) + 0.5 - (half + 2.5)
 		for x: int in range(SZ):
-			var dx: float = (float(x) + 0.5 - cx) * inv_rad
-			var r: float = sqrt(dx * dx + dy * dy)
-			var r_sh: float = sqrt(dx * dx + dy_sh * dy_sh)
+			var px: float = float(x) + 0.5 - half
+			var qx: float = absf(px) - (out_half - out_rad)
+			var qy: float = absf(py) - (out_half - out_rad)
+			var d_out: float = Vector2(maxf(qx, 0.0), maxf(qy, 0.0)).length() + minf(maxf(qx, qy), 0.0) - out_rad
+
+			var qys: float = absf(py_sh) - (out_half - out_rad)
+			var d_sh: float = Vector2(maxf(qx, 0.0), maxf(qys, 0.0)).length() + minf(maxf(qx, qys), 0.0) - out_rad
 
 			var out_col := Color(0.0, 0.0, 0.0, 0.0)
-			if r_sh < 1.03:
-				var sh_a: float = clampf((1.03 - r_sh) / 0.18, 0.0, 1.0)
+			if d_sh < 3.5:
+				var sh_a: float = clampf((3.5 - d_sh) / 5.0, 0.0, 1.0)
 				out_col = Color(c_shadow.r, c_shadow.g, c_shadow.b, c_shadow.a * sh_a * sh_a)
 
-			if r < 1.0 + aa:
-				var cov: float = clampf((1.0 + aa * 0.5 - r) / aa, 0.0, 1.0)
-				var t_y: float = clampf(dy * 0.5 + 0.5, 0.0, 1.0)
-				var col: Color
-				if r >= 0.955:
-					col = c_outline
-				elif r >= 0.815:
-					# Outer 3D metallic gold bevel ring
-					col = c_ring_top.lerp(c_ring_mid, clampf(t_y * 1.35, 0.0, 1.0))
-					if t_y > 0.55:
-						col = col.lerp(c_ring_bot, (t_y - 0.55) / 0.45)
-					var ring_ridge: float = 1.0 - absf((r - 0.895) / 0.065)
-					if ring_ridge > 0.0:
-						var ridge_lit: float = clampf((0.65 - dy) * 0.55, 0.0, 1.0)
-						col = col.lerp(Color("#FFFDF2"), ring_ridge * ridge_lit * (0.22 if muted else 0.42))
-				elif r >= 0.745:
-					# Recessed inner groove for 3D depth
-					col = c_groove_top.lerp(c_groove_bot, t_y)
-				else:
-					# Glossy 3D spherical inner dome
-					var core_t: float = clampf((dy + 0.745) / 1.49, 0.0, 1.0)
-					col = c_core_top.lerp(c_core_mid, clampf(core_t * 1.4, 0.0, 1.0))
-					if core_t > 0.52:
-						col = col.lerp(c_core_bot, (core_t - 0.52) / 0.48)
-					# Subtle radial darkening near the recessed rim
-					var edge_f: float = clampf((r - 0.52) / 0.225, 0.0, 1.0)
-					col = col.darkened(edge_f * edge_f * (0.20 if muted else 0.18))
-					# Warm bounce light along lower inner rim
-					if dy > 0.15 and r > 0.48:
-						var bounce: float = clampf((r - 0.48) / 0.24, 0.0, 1.0) * clampf((dy - 0.15) / 0.55, 0.0, 1.0)
-						col = col.lerp(c_rim_bounce, bounce * (0.16 if muted else 0.32))
-					# Soft upper dome gloss sheen
-					var ux: float = dx / 0.58
-					var uy: float = (dy + 0.30) / 0.36
-					var u_dist: float = ux * ux + uy * uy
-					if u_dist < 1.0:
-						var dome_g: float = pow(1.0 - u_dist, 1.5)
-						col = col.lerp(Color("#FFFBEB"), dome_g * (0.14 if muted else 0.24))
-					# Tilted top-left specular highlight oval (matching btn_play_orb.png)
-					var sx0: float = dx + 0.31
-					var sy0: float = dy + 0.37
-					var rx: float = (sx0 * cos_s - sy0 * sin_s) / 0.21
-					var ry: float = (sx0 * sin_s + sy0 * cos_s) / 0.095
-					var s_dist: float = rx * rx + ry * ry
-					if s_dist < 1.0:
-						var spec: float = pow(1.0 - s_dist, 1.6)
-						col = col.lerp(Color("#FFFFFF"), spec * (0.38 if muted else 0.72))
+			if d_out < 1.2:
+				var cov: float = clampf((0.8 - d_out) / 1.6, 0.0, 1.0)
+				var ty: float = clampf((py + out_half) / (out_half * 2.0), 0.0, 1.0)
 
-				# Smooth blend over soft drop shadow
+				var ix: float = absf(px) - (in_half - in_rad)
+				var iy: float = absf(py + 1.0) - (in_half - in_rad)
+				var d_in: float = Vector2(maxf(ix, 0.0), maxf(iy, 0.0)).length() + minf(maxf(ix, iy), 0.0) - in_rad
+
+				var col: Color
+				if d_in > 0.0:
+					# Outer glossy sky-blue bevel frame
+					col = c_frame_top.lerp(c_frame_mid, clampf(ty * 1.4, 0.0, 1.0))
+					if ty > 0.62:
+						col = col.lerp(c_frame_bot, (ty - 0.62) / 0.38)
+				else:
+					# Inner glossy 3D amber-gold (or muted slate) squircle core
+					var core_t: float = clampf((py + in_half) / (in_half * 2.0), 0.0, 1.0)
+					col = c_core_top.lerp(c_core_mid, clampf(core_t * 1.35, 0.0, 1.0))
+					if core_t > 0.58:
+						col = col.lerp(c_core_bot, (core_t - 0.58) / 0.42)
+					# Crisp upper glossy pill sheen (matching reference icon buttons)
+					if py < -6.0 and d_in < -3.5:
+						var sheen_t: float = clampf((-6.0 - py) / 24.0, 0.0, 1.0)
+						col = col.lerp(Color("#FFFDF5"), sheen_t * (0.20 if muted else 0.38))
+					# Subtle inner bevel border
+					if d_in > -2.5:
+						col = col.darkened(0.14)
+
 				var out_a: float = cov + out_col.a * (1.0 - cov)
 				if out_a > 0.001:
 					var inv_a: float = 1.0 / out_a
@@ -264,65 +279,200 @@ static func style_play_orb(btn: Button, active: bool = true, pad: int = 19) -> v
 	btn.add_theme_color_override("icon_pressed_color", Color("#FEF3C7") if active else Color("#CBD5E1"))
 	btn.add_theme_color_override("icon_disabled_color", Color("#94A3B8"))
 
-static func style_glossy_cta(btn: Button, bg: Color, border: Color, glow_col: Color = Color(0.0, 0.0, 0.0, 0.36), radius: int = 26) -> void:
-	var mk := func(c_bg: Color, c_border: Color, bot_w: int) -> StyleBoxFlat:
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = c_bg
-		sb.border_color = c_border
-		sb.set_border_width_all(3)
-		sb.border_width_top = 4
-		sb.border_width_bottom = bot_w
-		sb.set_corner_radius_all(radius)
-		sb.content_margin_left = 20
-		sb.content_margin_right = 20
-		sb.content_margin_top = 12
-		sb.content_margin_bottom = 14
-		sb.shadow_color = glow_col
-		sb.shadow_size = 12
-		sb.shadow_offset = Vector2(0, 5)
+static var _glossy_pill_cache: Dictionary = {}
+
+static func _get_glossy_pill_texture(bg_col: Color) -> ImageTexture:
+	var key: String = bg_col.to_html(false)
+	if _glossy_pill_cache.has(key):
+		return _glossy_pill_cache[key] as ImageTexture
+	const W: int = 256
+	const H: int = 96
+	var img := Image.create(W, H, false, Image.FORMAT_RGBA8)
+	var cx: float = W * 0.5
+	var cy: float = H * 0.5 - 2.0
+	var out_hx: float = W * 0.5 - 4.0
+	var out_hy: float = H * 0.5 - 5.0
+	var out_r: float = out_hy * 0.80
+	var in_hx: float = out_hx - 11.0
+	var in_hy: float = out_hy - 10.0
+	var in_r: float = in_hy * 0.78
+
+	# Bright pastel sky-blue outer 3D rim matching reference PLAY button
+	var c_fr_top := Color("#A5F3FC")
+	var c_fr_mid := Color("#67E8F9")
+	var c_fr_bot := Color("#0284C7")
+	var c_top: Color = bg_col.lightened(0.22)
+	var c_mid: Color = bg_col
+	var c_bot: Color = bg_col.darkened(0.28)
+	var c_shadow := Color(0.02, 0.14, 0.28, 0.36)
+
+	for y: int in range(H):
+		var py: float = float(y) + 0.5 - cy
+		var py_sh: float = float(y) + 0.5 - (cy + 4.5)
+		for x: int in range(W):
+			var px: float = float(x) + 0.5 - cx
+			var qx: float = absf(px) - (out_hx - out_r)
+			var qy: float = absf(py) - (out_hy - out_r)
+			var d_out: float = Vector2(maxf(qx, 0.0), maxf(qy, 0.0)).length() + minf(maxf(qx, qy), 0.0) - out_r
+
+			var qys: float = absf(py_sh) - (out_hy - out_r)
+			var d_sh: float = Vector2(maxf(qx, 0.0), maxf(qys, 0.0)).length() + minf(maxf(qx, qys), 0.0) - out_r
+
+			var out_col := Color(0.0, 0.0, 0.0, 0.0)
+			if d_sh < 4.0:
+				var sh_a: float = clampf((4.0 - d_sh) / 6.0, 0.0, 1.0)
+				out_col = Color(c_shadow.r, c_shadow.g, c_shadow.b, c_shadow.a * sh_a * sh_a)
+
+			if d_out < 1.5:
+				var cov: float = clampf((1.0 - d_out) / 2.0, 0.0, 1.0)
+				var ty: float = clampf((py + out_hy) / (out_hy * 2.0), 0.0, 1.0)
+
+				# Inner candy core shifted slightly up so bottom sky-blue rim looks thicker in 3D
+				var ix: float = absf(px) - (in_hx - in_r)
+				var iy: float = absf(py + 2.0) - (in_hy - in_r)
+				var d_in: float = Vector2(maxf(ix, 0.0), maxf(iy, 0.0)).length() + minf(maxf(ix, iy), 0.0) - in_r
+
+				var col: Color
+				if d_in > 0.0:
+					col = c_fr_top.lerp(c_fr_mid, clampf(ty * 1.3, 0.0, 1.0))
+					if ty > 0.60:
+						col = col.lerp(c_fr_bot, (ty - 0.60) / 0.40)
+				else:
+					var ct: float = clampf((py + 2.0 + in_hy) / (in_hy * 2.0), 0.0, 1.0)
+					col = c_top.lerp(c_mid, clampf(ct * 1.35, 0.0, 1.0))
+					if ct > 0.72:
+						col = col.lerp(c_bot, (ct - 0.72) / 0.28)
+					# Glossy upper half reflection band
+					if ct < 0.46 and d_in < -2.5:
+						var dome: float = clampf((0.46 - ct) / 0.46, 0.0, 1.0)
+						col = col.lerp(Color("#FFFFFF"), dome * 0.26)
+					# Signature twin white specular highlights in top-left (inside unstretched left margin)
+					var s1x: float = (px + in_hx - 32.0) / 20.0
+					var s1y: float = (py + in_hy - 7.5) / 4.2
+					var d1: float = s1x * s1x + s1y * s1y
+					if d1 < 1.0:
+						col = col.lerp(Color("#FFFFF8"), pow(1.0 - d1, 1.2) * 0.90)
+					var s2x: float = (px + in_hx - 62.0) / 7.5
+					var s2y: float = (py + in_hy - 7.5) / 3.8
+					var d2: float = s2x * s2x + s2y * s2y
+					if d2 < 1.0:
+						col = col.lerp(Color("#FFFFF8"), pow(1.0 - d2, 1.2) * 0.88)
+					# Deep bottom bevel rim inside the candy core
+					if d_in > -4.0 and py > 4.0:
+						col = col.darkened(0.22)
+
+				var out_a: float = cov + out_col.a * (1.0 - cov)
+				if out_a > 0.001:
+					var inv_a: float = 1.0 / out_a
+					out_col = Color(
+						(col.r * cov + out_col.r * out_col.a * (1.0 - cov)) * inv_a,
+						(col.g * cov + out_col.g * out_col.a * (1.0 - cov)) * inv_a,
+						(col.b * cov + out_col.b * out_col.a * (1.0 - cov)) * inv_a,
+						out_a
+					)
+			img.set_pixel(x, y, out_col)
+
+	var tex := ImageTexture.create_from_image(img)
+	_glossy_pill_cache[key] = tex
+	return tex
+
+static func style_glossy_cta(btn: Button, bg: Color, _border: Color, _glow_col: Color = Color(0.02, 0.18, 0.38, 0.38), _radius: int = 28) -> void:
+	var mk := func(tex_col: Color, tint: Color, shift_y: int) -> StyleBoxTexture:
+		var sb := StyleBoxTexture.new()
+		sb.texture = _get_glossy_pill_texture(tex_col)
+		sb.modulate_color = tint
+		sb.texture_margin_left = 74.0
+		sb.texture_margin_right = 46.0
+		sb.texture_margin_top = 30.0
+		sb.texture_margin_bottom = 34.0
+		sb.content_margin_left = 26
+		sb.content_margin_right = 26
+		sb.content_margin_top = 12 + shift_y
+		sb.content_margin_bottom = maxi(6, 16 - shift_y)
 		return sb
-	btn.add_theme_stylebox_override("normal", mk.call(bg, border, 9))
-	btn.add_theme_stylebox_override("hover", mk.call(bg.lightened(0.10), border.lightened(0.12), 9))
-	btn.add_theme_stylebox_override("pressed", mk.call(bg.darkened(0.14), border, 4))
-	btn.add_theme_stylebox_override("disabled", mk.call(Color("#334155"), Color("#64748B"), 5))
+	btn.add_theme_stylebox_override("normal", mk.call(bg, Color.WHITE, 0))
+	btn.add_theme_stylebox_override("hover", mk.call(bg, Color(1.08, 1.06, 1.04, 1.0), 0))
+	btn.add_theme_stylebox_override("pressed", mk.call(bg, Color(0.90, 0.88, 0.88, 1.0), 3))
+	btn.add_theme_stylebox_override("disabled", mk.call(Color("#64748B"), Color(0.92, 0.95, 1.0, 0.90), 0))
 	btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	btn.add_theme_font_override("font", get_cartoon_font())
 	btn.add_theme_color_override("font_color", Color("#FFFFFF"))
 	btn.add_theme_color_override("font_hover_color", Color("#FFFFFF"))
-	btn.add_theme_color_override("font_pressed_color", Color("#F1F5F9"))
-	btn.add_theme_color_override("font_disabled_color", Color("#94A3B8"))
-	btn.add_theme_color_override("font_outline_color", Color("#0F172A"))
-	btn.add_theme_constant_override("outline_size", 6)
+	btn.add_theme_color_override("font_pressed_color", Color("#F8FAFC"))
+	btn.add_theme_color_override("font_disabled_color", Color("#F1F5F9"))
+	btn.add_theme_color_override("font_outline_color", bg.darkened(0.45))
+	btn.add_theme_constant_override("outline_size", 3)
 
-static func style_inner_card(panel: PanelContainer, bg: Color, border: Color, radius: int = 24) -> void:
+static func style_inner_card(panel: PanelContainer, _bg: Color, _border: Color, radius: int = 24) -> void:
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.border_color = border
-	sb.set_border_width_all(3)
-	sb.border_width_bottom = 6
+	sb.bg_color = Color("#0284C7")
+	sb.border_color = SKY_FRAME_BORDER
+	sb.set_border_width_all(4)
+	sb.border_width_bottom = 7
 	sb.set_corner_radius_all(radius)
 	sb.content_margin_left = 18
 	sb.content_margin_right = 18
 	sb.content_margin_top = 14
 	sb.content_margin_bottom = 14
-	sb.shadow_color = Color(0.02, 0.08, 0.22, 0.30)
+	sb.shadow_color = Color(0.02, 0.12, 0.28, 0.32)
 	sb.shadow_size = 8
 	sb.shadow_offset = Vector2(0, 4)
 	panel.add_theme_stylebox_override("panel", sb)
 
-static func style_progress_bar(bar: ProgressBar, fill_col: Color, bg_col: Color = Color(0.06, 0.14, 0.30, 0.90), radius: int = 12) -> void:
+static var _striped_bar_cache: Dictionary = {}
+
+static func _get_striped_bar_texture(fill_col: Color) -> ImageTexture:
+	var key: String = fill_col.to_html(false)
+	if _striped_bar_cache.has(key):
+		return _striped_bar_cache[key] as ImageTexture
+	const W: int = 128
+	const H: int = 36
+	var img := Image.create(W, H, false, Image.FORMAT_RGBA8)
+	var hi_col: Color = fill_col.lightened(0.24)
+	var lo_col: Color = fill_col.darkened(0.16)
+	var rad: float = H * 0.5
+	for y: int in range(H):
+		var ty: float = float(y) / float(H - 1)
+		for x: int in range(W):
+			# Diagonal candy/SkyPop stripes with glossy top highlight band
+			var stripe_phase: float = fposmod(float(x + y) / 22.0, 1.0)
+			var base: Color = hi_col if stripe_phase < 0.48 else fill_col
+			if ty < 0.34:
+				base = base.lerp(Color("#FFFFFF"), (0.34 - ty) * 0.95)
+			elif ty > 0.72:
+				base = base.lerp(lo_col, (ty - 0.72) / 0.28)
+			# Rounded pill caps on left/right edges
+			var alpha: float = 1.0
+			if x < int(rad):
+				var dx: float = rad - (float(x) + 0.5)
+				var dy: float = (float(y) + 0.5) - rad
+				var dist: float = sqrt(dx * dx + dy * dy)
+				alpha = clampf(rad - dist + 0.5, 0.0, 1.0)
+			elif x > W - 1 - int(rad):
+				var dx2: float = (float(x) + 0.5) - (float(W) - rad)
+				var dy2: float = (float(y) + 0.5) - rad
+				var dist2: float = sqrt(dx2 * dx2 + dy2 * dy2)
+				alpha = clampf(rad - dist2 + 0.5, 0.0, 1.0)
+			img.set_pixel(x, y, Color(base.r, base.g, base.b, alpha))
+	var tex := ImageTexture.create_from_image(img)
+	_striped_bar_cache[key] = tex
+	return tex
+
+static func style_progress_bar(bar: ProgressBar, fill_col: Color, bg_col: Color = Color("#082F49"), radius: int = 16) -> void:
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bar.show_percentage = false
 	var sb_bg := StyleBoxFlat.new()
 	sb_bg.bg_color = bg_col
-	sb_bg.border_color = Color(0.55, 0.80, 1.0, 0.35)
-	sb_bg.set_border_width_all(2)
+	sb_bg.border_color = SKY_FRAME_BORDER
+	sb_bg.set_border_width_all(3)
 	sb_bg.set_corner_radius_all(radius)
-	var sb_fill := StyleBoxFlat.new()
-	sb_fill.bg_color = fill_col
-	sb_fill.border_color = fill_col.lightened(0.35)
-	sb_fill.border_width_top = 3
-	sb_fill.set_corner_radius_all(maxi(2, radius - 2))
+	var sb_fill := StyleBoxTexture.new()
+	sb_fill.texture = _get_striped_bar_texture(fill_col)
+	sb_fill.texture_margin_left = 14.0
+	sb_fill.texture_margin_right = 14.0
+	sb_fill.texture_margin_top = 4.0
+	sb_fill.texture_margin_bottom = 4.0
+	sb_fill.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
 	bar.add_theme_stylebox_override("background", sb_bg)
 	bar.add_theme_stylebox_override("fill", sb_fill)
 
@@ -353,6 +503,153 @@ static func style_cartoon_title(lbl: Label, fill_col: Color = Color("#FEF08A"), 
 	lbl.add_theme_color_override("font_color", fill_col)
 	lbl.add_theme_color_override("font_outline_color", outline_col)
 	lbl.add_theme_constant_override("outline_size", outline_sz)
+
+static func _make_rounded_rect_poly(rect: Rect2, radius: float, segs_per_corner: int = 6) -> PackedVector2Array:
+	var r: float = minf(radius, minf(rect.size.x, rect.size.y) * 0.5)
+	var pts := PackedVector2Array()
+	var corners: Array[Array] = [
+		[Vector2(rect.position.x + rect.size.x - r, rect.position.y + r), -PI * 0.5, 0.0],
+		[Vector2(rect.position.x + rect.size.x - r, rect.position.y + rect.size.y - r), 0.0, PI * 0.5],
+		[Vector2(rect.position.x + r, rect.position.y + rect.size.y - r), PI * 0.5, PI],
+		[Vector2(rect.position.x + r, rect.position.y + r), PI, PI * 1.5],
+	]
+	for c_def: Array in corners:
+		var c: Vector2 = c_def[0] as Vector2
+		var a0: float = float(c_def[1])
+		var a1: float = float(c_def[2])
+		for i: int in range(segs_per_corner + 1):
+			var a: float = lerpf(a0, a1, float(i) / float(segs_per_corner))
+			pts.append(c + Vector2(cos(a) * r, sin(a) * r))
+	return pts
+
+static func draw_sky_dialog_frame(canvas: Control, sz: Vector2, is_defeat: bool = false) -> void:
+	if sz.x < 60.0 or sz.y < 60.0:
+		return
+	var r_out: float = 42.0
+	var rim_w: float = 20.0
+	var groove_w: float = 5.0
+
+	# 1. Soft drop shadow beneath the whole dialog frame
+	canvas.draw_colored_polygon(_make_rounded_rect_poly(Rect2(Vector2(0.0, 12.0), sz), r_out, 6), Color(0.01, 0.08, 0.22, 0.42))
+
+	# 2. Thick pastel sky-blue 3D outer frame (bottom darker bevel -> bright top)
+	canvas.draw_colored_polygon(_make_rounded_rect_poly(Rect2(Vector2.ZERO, sz), r_out, 7), Color("#38BDF8"))
+	canvas.draw_colored_polygon(_make_rounded_rect_poly(Rect2(Vector2(0.0, 0.0), Vector2(sz.x, sz.y - 8.0)), r_out, 7), Color("#7DD3FC"))
+	canvas.draw_colored_polygon(_make_rounded_rect_poly(Rect2(Vector2(4.0, 3.0), Vector2(sz.x - 8.0, sz.y * 0.46)), r_out - 4.0, 6), Color("#BAE6FD"))
+
+	# 3. Crisp recessed inner ocean-blue bevel border
+	var groove_rect := Rect2(Vector2(rim_w, rim_w), sz - Vector2(rim_w * 2.0, rim_w * 2.0 + 4.0))
+	canvas.draw_colored_polygon(_make_rounded_rect_poly(groove_rect, r_out - rim_w * 0.65, 6), Color("#0284C7"))
+
+	# 4. Deep ocean-blue dialog interior (vertical depth gradient via layered bands)
+	var in_rect := Rect2(groove_rect.position + Vector2(groove_w, groove_w), groove_rect.size - Vector2(groove_w * 2.0, groove_w * 2.0))
+	var in_r: float = maxf(14.0, r_out - rim_w - 4.0)
+	var bg_bot: Color = Color("#0369A1") if not is_defeat else Color("#075985")
+	var bg_top: Color = Color("#0B3B8C") if not is_defeat else Color("#1E2952")
+	canvas.draw_colored_polygon(_make_rounded_rect_poly(in_rect, in_r, 6), bg_bot)
+	canvas.draw_colored_polygon(_make_rounded_rect_poly(Rect2(in_rect.position, Vector2(in_rect.size.x, in_rect.size.y * 0.58)), in_r, 6), bg_bot.lerp(bg_top, 0.55))
+	canvas.draw_colored_polygon(_make_rounded_rect_poly(Rect2(in_rect.position, Vector2(in_rect.size.x, in_rect.size.y * 0.34)), in_r, 6), bg_top)
+
+	# 5. Crisp diagonal sky-blue stripes clipped neatly inside the inner dialog rect
+	var x0_lim: float = in_rect.position.x + 8.0
+	var x1_lim: float = in_rect.position.x + in_rect.size.x - 8.0
+	var y0_lim: float = in_rect.position.y + 8.0
+	var y1_lim: float = in_rect.position.y + in_rect.size.y - 8.0
+	var span_h: float = maxf(1.0, y1_lim - y0_lim)
+	var stripe_col := Color(0.28, 0.78, 1.0, 0.13)
+	var step: float = 68.0
+	var sw: float = 30.0
+	var x_off: float = -span_h
+	while x_off < (x1_lim - x0_lim):
+		var a: float = x0_lim + x_off
+		var b: float = a + sw
+		var c: float = b + span_h * 0.62
+		var d: float = a + span_h * 0.62
+		var poly := PackedVector2Array([
+			Vector2(clampf(a, x0_lim, x1_lim), y0_lim),
+			Vector2(clampf(b, x0_lim, x1_lim), y0_lim),
+			Vector2(clampf(c, x0_lim, x1_lim), y1_lim),
+			Vector2(clampf(d, x0_lim, x1_lim), y1_lim),
+		])
+		canvas.draw_colored_polygon(poly, stripe_col)
+		x_off += step
+
+static func draw_dialog_ribbon_header(canvas: Control, center_x: float, top_y: float, width: float, height: float, is_defeat: bool = false, arc_radius: float = 0.0) -> void:
+	var hw: float = width * 0.5
+	var c_curl: Color = Color("#9F1239") if is_defeat else Color("#C2410C")
+	var c_bot: Color = Color("#BE123C") if is_defeat else Color("#EA580C")
+	var c_mid: Color = Color("#E11D48") if is_defeat else Color("#F59E0B")
+	var c_top: Color = Color("#FB7185") if is_defeat else Color("#FDE047")
+
+	# Exact circular arc lift matching CartoonHeadline(curved=true, arc_radius)
+	var use_circle: bool = arc_radius > hw + 40.0
+	var edge_h: float = sqrt(maxf(1.0, arc_radius * arc_radius - hw * hw)) if use_circle else 0.0
+	var calc_lift := func(dx: float, scale_k: float) -> float:
+		if use_circle:
+			var clamped_dx: float = clampf(dx, -hw, hw)
+			var y_arc: float = sqrt(maxf(1.0, arc_radius * arc_radius - clamped_dx * clamped_dx)) - edge_h
+			return y_arc * scale_k
+		var t: float = clampf((dx + hw) / maxf(1.0, width), 0.0, 1.0)
+		return sin(t * PI) * 16.0 * scale_k
+
+	const N: int = 20
+	# 1. Soft drop shadow cast onto the top of the dialog body
+	var sh_pts := PackedVector2Array()
+	for i: int in range(N + 1):
+		var t: float = float(i) / float(N)
+		var dx: float = lerpf(-hw, hw, t)
+		sh_pts.append(Vector2(center_x + dx, top_y + 10.0 - calc_lift.call(dx, 1.0)))
+	for i: int in range(N, -1, -1):
+		var t: float = float(i) / float(N)
+		var dx: float = lerpf(-hw * 0.94, hw * 0.94, t)
+		sh_pts.append(Vector2(center_x + dx, top_y + height + 12.0 - calc_lift.call(dx, 0.94)))
+	canvas.draw_colored_polygon(sh_pts, Color(0.02, 0.08, 0.22, 0.36))
+
+	# 2. Left & right 3D curled ribbon ears at both ends
+	canvas.draw_circle(Vector2(center_x - hw + 8.0, top_y + 20.0), 18.0, c_curl)
+	canvas.draw_circle(Vector2(center_x + hw - 8.0, top_y + 20.0), 18.0, c_curl)
+
+	# 3. Main curved 3D ribbon body (dark bottom rim -> bright mid -> sunlit top arch)
+	var body_pts := PackedVector2Array()
+	for i: int in range(N + 1):
+		var t: float = float(i) / float(N)
+		var dx: float = lerpf(-hw, hw, t)
+		body_pts.append(Vector2(center_x + dx, top_y - calc_lift.call(dx, 1.0)))
+	for i: int in range(N, -1, -1):
+		var t: float = float(i) / float(N)
+		var dx: float = lerpf(-hw * 0.93, hw * 0.93, t)
+		body_pts.append(Vector2(center_x + dx, top_y + height - calc_lift.call(dx, 0.96)))
+	canvas.draw_colored_polygon(body_pts, c_bot)
+
+	var mid_pts := PackedVector2Array()
+	for i: int in range(N + 1):
+		var t: float = float(i) / float(N)
+		var dx: float = lerpf(-hw + 4.0, hw - 4.0, t)
+		mid_pts.append(Vector2(center_x + dx, top_y + 2.0 - calc_lift.call(dx, 1.0)))
+	for i: int in range(N, -1, -1):
+		var t: float = float(i) / float(N)
+		var dx: float = lerpf(-hw * 0.93 + 4.0, hw * 0.93 - 4.0, t)
+		mid_pts.append(Vector2(center_x + dx, top_y + height - 9.0 - calc_lift.call(dx, 0.96)))
+	canvas.draw_colored_polygon(mid_pts, c_mid)
+
+	var top_pts := PackedVector2Array()
+	for i: int in range(N + 1):
+		var t: float = float(i) / float(N)
+		var dx: float = lerpf(-hw + 10.0, hw - 10.0, t)
+		top_pts.append(Vector2(center_x + dx, top_y + 3.0 - calc_lift.call(dx, 1.0)))
+	for i: int in range(N, -1, -1):
+		var t: float = float(i) / float(N)
+		var dx: float = lerpf(-hw + 14.0, hw - 14.0, t)
+		top_pts.append(Vector2(center_x + dx, top_y + height * 0.34 - calc_lift.call(dx, 0.98)))
+	canvas.draw_colored_polygon(top_pts, c_top)
+
+	# 4. Crisp glossy specular shine following the exact arc crest of the ribbon
+	var shine_pts := PackedVector2Array()
+	for i: int in range(12):
+		var t: float = lerpf(0.16, 0.74, float(i) / 11.0)
+		var dx: float = lerpf(-hw, hw, t)
+		shine_pts.append(Vector2(center_x + dx, top_y + 9.0 - calc_lift.call(dx, 1.0)))
+	canvas.draw_polyline(shine_pts, Color(1.0, 0.99, 0.92, 0.62), 6.0, false)
 
 static func attach_press_bounce(btn: BaseButton) -> void:
 	btn.button_down.connect(func() -> void:

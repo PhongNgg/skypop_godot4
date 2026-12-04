@@ -287,19 +287,8 @@ func _bounce_and_launch(holder: Control, cb: Callable) -> void:
 	tw.tween_callback(cb)
 
 func _apply_theme() -> void:
-	# Frosted glass coin pill (icon + number only, no "Coins:" text)
-	var sb_coin := StyleBoxFlat.new()
-	sb_coin.bg_color = Color(0.07, 0.13, 0.28, 0.78)
-	sb_coin.border_color = Color("#FDE047")
-	sb_coin.set_border_width_all(3)
-	sb_coin.set_corner_radius_all(38)
-	sb_coin.content_margin_left = 14
-	sb_coin.content_margin_right = 22
-	sb_coin.content_margin_top = 6
-	sb_coin.content_margin_bottom = 6
-	sb_coin.shadow_color = Color(0.0, 0.0, 0.0, 0.38)
-	sb_coin.shadow_size = 10
-	coin_pill.add_theme_stylebox_override("panel", sb_coin)
+	# Sky-framed glossy counter pill in TopHud (matching UI kit style)
+	UiTheme.style_hud_counter_pill(coin_pill)
 	coin_icon.texture = COIN_TEX
 	UiTheme.style_game_text(coins_label, UiTheme.GAME_TEXT_FILL, UiTheme.GAME_TEXT_OUTLINE, 7, UiTheme.GAME_TEXT_EXTRUDE, Vector2i(0, 3))
 
@@ -686,8 +675,8 @@ func _open_daily_quests_popup() -> void:
 		var card := PanelContainer.new()
 		card.custom_minimum_size = Vector2(0.0, 176.0 * s)
 		card.mouse_filter = Control.MOUSE_FILTER_PASS
-		var card_bg: Color = Color(0.07, 0.24, 0.28, 0.94) if is_ready else (Color(0.08, 0.14, 0.26, 0.78) if is_claimed else Color(0.08, 0.16, 0.34, 0.92))
-		var card_bd: Color = Color("#6EE7B7") if is_ready else (Color("#64748B") if is_claimed else Color("#818CF8"))
+		var card_bg: Color = Color("#0284C7") if is_ready else (Color("#0C4A6E") if is_claimed else Color("#0284C7"))
+		var card_bd: Color = Color("#6EE7B7") if is_ready else (Color("#64748B") if is_claimed else UiTheme.SKY_FRAME_BORDER)
 		_style_quest_card_panel(card, card_bg, card_bd, s)
 		body.add_child(card)
 
@@ -697,16 +686,16 @@ func _open_daily_quests_popup() -> void:
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(row)
 
-		# Left icon orb (108x108 * s, corner_radius = 54 * s)
+		# Left icon squircle (108x108 * s)
 		var ic_badge := PanelContainer.new()
 		ic_badge.custom_minimum_size = Vector2(108.0 * s, 108.0 * s)
 		ic_badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		ic_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var sb_ic := StyleBoxFlat.new()
-		sb_ic.bg_color = Color(0.16, 0.12, 0.38, 0.94)
-		sb_ic.border_color = Color("#E9D5FF") if not is_claimed else Color("#64748B")
+		sb_ic.bg_color = Color("#0369A1")
+		sb_ic.border_color = UiTheme.SKY_FRAME_BORDER if not is_claimed else Color("#64748B")
 		sb_ic.set_border_width_all(4)
-		sb_ic.set_corner_radius_all(int(roundf(54.0 * s)))
+		sb_ic.set_corner_radius_all(int(roundf(28.0 * s)))
 		var ic_pad: int = int(roundf(14.0 * s))
 		sb_ic.content_margin_left = ic_pad
 		sb_ic.content_margin_right = ic_pad
@@ -1058,17 +1047,17 @@ func _open_shop_popup() -> void:
 		card.custom_minimum_size = Vector2(0.0, 330.0 * s)
 		card.mouse_filter = Control.MOUSE_FILTER_PASS
 		var sb_c := StyleBoxFlat.new()
-		sb_c.bg_color = Color(0.08, 0.16, 0.34, 0.94)
-		sb_c.border_color = cfg.border_color
-		sb_c.set_border_width_all(3)
-		sb_c.border_width_bottom = 8
+		sb_c.bg_color = Color("#0284C7")
+		sb_c.border_color = UiTheme.SKY_FRAME_BORDER
+		sb_c.set_border_width_all(5)
+		sb_c.border_width_bottom = 9
 		sb_c.set_corner_radius_all(int(roundf(28.0 * s)))
 		var c_pad: int = int(roundf(18.0 * s))
 		sb_c.content_margin_left = c_pad
 		sb_c.content_margin_right = c_pad
 		sb_c.content_margin_top = int(roundf(16.0 * s))
 		sb_c.content_margin_bottom = c_pad
-		sb_c.shadow_color = Color(0.02, 0.08, 0.22, 0.36)
+		sb_c.shadow_color = Color(0.02, 0.14, 0.30, 0.36)
 		sb_c.shadow_size = 10
 		sb_c.shadow_offset = Vector2(0, 5)
 		card.add_theme_stylebox_override("panel", sb_c)
@@ -1080,7 +1069,7 @@ func _open_shop_popup() -> void:
 		card_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(card_vb)
 
-		# Hero stage with top-right Owned Pill Badge + Center 144x144 Glowing Orb
+		# Hero stage with top-right Owned Pill Badge + Center 144x144 Sky-Framed Icon Stage
 		var hero_stage := Control.new()
 		hero_stage.custom_minimum_size = Vector2(0.0, 152.0 * s)
 		hero_stage.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1097,17 +1086,17 @@ func _open_shop_popup() -> void:
 		orb.offset_bottom = orb_sz * 0.5 + 4.0 * s
 		orb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var sb_orb := StyleBoxFlat.new()
-		sb_orb.bg_color = cfg.bg_color
-		sb_orb.border_color = cfg.border_color
+		sb_orb.bg_color = Color("#0369A1")
+		sb_orb.border_color = UiTheme.SKY_FRAME_BORDER
 		sb_orb.set_border_width_all(4)
-		sb_orb.set_corner_radius_all(int(roundf(72.0 * s)))
+		sb_orb.set_corner_radius_all(int(roundf(32.0 * s)))
 		var o_pad: int = int(roundf(20.0 * s))
 		sb_orb.content_margin_left = o_pad
 		sb_orb.content_margin_right = o_pad
 		sb_orb.content_margin_top = o_pad
 		sb_orb.content_margin_bottom = o_pad
-		sb_orb.shadow_color = Color(cfg.border_color.r, cfg.border_color.g, cfg.border_color.b, 0.48)
-		sb_orb.shadow_size = 16
+		sb_orb.shadow_color = Color(0.02, 0.16, 0.34, 0.36)
+		sb_orb.shadow_size = 10
 		orb.add_theme_stylebox_override("panel", sb_orb)
 		hero_stage.add_child(orb)
 
@@ -1126,8 +1115,8 @@ func _open_shop_popup() -> void:
 		badge.offset_right = 0.0
 		badge.offset_bottom = 44.0 * s
 		var sb_bdg := StyleBoxFlat.new()
-		sb_bdg.bg_color = Color("#0F172A")
-		sb_bdg.border_color = Color("#FDE047")
+		sb_bdg.bg_color = Color("#0C4A6E")
+		sb_bdg.border_color = UiTheme.SKY_FRAME_BORDER
 		sb_bdg.set_border_width_all(3)
 		sb_bdg.set_corner_radius_all(int(roundf(22.0 * s)))
 		sb_bdg.content_margin_left = int(roundf(12.0 * s))

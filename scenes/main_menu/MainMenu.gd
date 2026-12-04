@@ -49,18 +49,7 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_apply_adaptive_layout)
 	_apply_adaptive_layout()
 
-	var sb_coin := StyleBoxFlat.new()
-	sb_coin.bg_color = Color(0.07, 0.13, 0.28, 0.78)
-	sb_coin.border_color = Color("#FDE047")
-	sb_coin.set_border_width_all(3)
-	sb_coin.set_corner_radius_all(38)
-	sb_coin.content_margin_left = 14
-	sb_coin.content_margin_right = 22
-	sb_coin.content_margin_top = 6
-	sb_coin.content_margin_bottom = 6
-	sb_coin.shadow_color = Color(0.0, 0.0, 0.0, 0.38)
-	sb_coin.shadow_size = 10
-	coin_pill.add_theme_stylebox_override("panel", sb_coin)
+	UiTheme.style_hud_counter_pill(coin_pill)
 	coin_icon.texture = COIN_TEX
 	UiTheme.style_game_text(coins_label, UiTheme.GAME_TEXT_FILL, UiTheme.GAME_TEXT_OUTLINE, 7, UiTheme.GAME_TEXT_EXTRUDE, Vector2i(0, 3))
 
