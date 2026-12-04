@@ -1,0 +1,8 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://tests/StoreMediaCapture.gd" id="1_cap"]
+
+[node name="StoreMediaCapture" type="Node"]
+script = ExtResource("1_cap")
+
+[node name="SceneHost" type="Node" parent="."]

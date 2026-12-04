@@ -18,6 +18,9 @@ config/name="SkyPop: Cloud Islands"
 config/description="Original floating-island bubble puzzle game with 100% procedural audio and visuals."
 run/main_scene="res://scenes/main_menu/ModeHub.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
+boot_splash/bg_color=Color(0.141176, 0.596078, 0.933333, 1)
+boot_splash/stretch_mode=0
+boot_splash/image="res://assets/icons/icon_512.png"
 config/icon="res://assets/icons/icon_512.png"
 
 [autoload]
