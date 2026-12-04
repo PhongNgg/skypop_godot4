@@ -814,6 +814,8 @@ func _open_daily_quests_popup() -> void:
 		# Middle info + progress bar + reward chips
 		var mid_vb := VBoxContainer.new()
 		mid_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		mid_vb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		mid_vb.alignment = BoxContainer.ALIGNMENT_CENTER
 		mid_vb.add_theme_constant_override("separation", int(roundf(10.0 * s)))
 		mid_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_child(mid_vb)
@@ -833,6 +835,7 @@ func _open_daily_quests_popup() -> void:
 
 		var bar := ProgressBar.new()
 		bar.set_anchors_preset(Control.PRESET_FULL_RECT)
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		bar.max_value = float(target)
 		bar.value = float(mini(prog, target))
 		UiTheme.style_progress_bar(bar, Color("#10B981") if (is_ready or is_claimed) else Color("#38BDF8"), Color(0.05, 0.11, 0.24, 0.94), int(roundf(20.0 * s)))
@@ -964,12 +967,15 @@ func _open_daily_quests_popup() -> void:
 
 	var chest_mid := VBoxContainer.new()
 	chest_mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	chest_mid.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	chest_mid.alignment = BoxContainer.ALIGNMENT_CENTER
 	chest_mid.add_theme_constant_override("separation", int(roundf(8.0 * s)))
 	chest_mid.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	chest_row.add_child(chest_mid)
 
 	var chest_title := Label.new()
 	chest_title.text = tr("QUEST_CHEST_TITLE")
+	chest_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	chest_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	chest_title.add_theme_font_size_override("font_size", int(roundf(32.0 * s)))
 	chest_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -978,6 +984,7 @@ func _open_daily_quests_popup() -> void:
 
 	var chest_rw_lbl := Label.new()
 	chest_rw_lbl.text = tr("QUEST_CHEST_REWARD")
+	chest_rw_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	chest_rw_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	chest_rw_lbl.add_theme_font_size_override("font_size", int(roundf(26.0 * s)))
 	chest_rw_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE

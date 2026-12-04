@@ -204,6 +204,7 @@ func setup(
 	if show_close_orb:
 		_close_btn = Button.new()
 		_close_btn.text = "X"
+		_close_btn.z_index = 5
 		_close_btn.custom_minimum_size = Vector2(112.0, 112.0)
 		_close_btn.size = Vector2(112.0, 112.0)
 		_close_btn.add_theme_font_size_override("font_size", 54)
@@ -341,7 +342,8 @@ func _apply_safe_layout() -> void:
 	var s: float = clampf(maxf(layout.ui_scale, minf(layout.viewport_size.x / 1080.0, layout.viewport_size.y / 1920.0)), 0.85, 1.35)
 	_ui_scale = s
 
-	var m_top: int = int(ceilf(layout.safe_top + 18.0))
+	var close_top_pad: float = (72.0 * s) if _close_btn != null else 0.0
+	var m_top: int = int(ceilf(layout.safe_top + 18.0 + close_top_pad))
 	var m_bot: int = int(ceilf(layout.safe_bottom + 22.0))
 	var m_left: int = int(ceilf(maxf(24.0, layout.safe_left + 16.0)))
 	var m_right: int = int(ceilf(maxf(24.0, layout.safe_right + 16.0)))
@@ -427,7 +429,8 @@ func _position_close_button() -> void:
 	var close_sz: float = _close_btn.size.x
 	var hw: float = _header_layer.size.x
 	if hw > 10.0:
-		_close_btn.position = Vector2(hw - close_sz + 32.0 * s, -8.0 * s)
+		# Float above the top-right corner of the ribbon so even long localized titles (e.g. Vietnamese) never overlap
+		_close_btn.position = Vector2(hw - close_sz + 46.0 * s, -close_sz * 0.72)
 
 func close_popup() -> void:
 	if _is_closing:

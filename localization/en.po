@@ -5,7 +5,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 
 msgid "APP_TITLE"
-msgstr "SkyPop: Cloud Islands"
+msgstr "SkyPop: Bubble Shoot"
 
 msgid "UI_COINS"
 msgstr "Coins: %d"
