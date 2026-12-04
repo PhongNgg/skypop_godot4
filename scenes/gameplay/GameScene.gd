@@ -1495,17 +1495,36 @@ func _check_end_state() -> void:
 			elif game_mode == "SKY_FALL":
 				SaveManager.record_skyfall_stage(GameManager.skyfall_stage_id, score, stars)
 		SaveManager.add_coins(reward_coins)
-		if game_mode == "CLASSIC" and not level_cfg.chest_reward.is_empty() and not was_cleared:
+		var is_reward_stage: bool = false
+		var cleared_lv: int = GameManager.current_level_id
+		if game_mode == "CLASSIC":
+			cleared_lv = GameManager.current_level_id
+			is_reward_stage = (not level_cfg.chest_reward.is_empty()) or (cleared_lv % 5 == 0)
+		elif game_mode == "SKY_FALL":
+			cleared_lv = GameManager.skyfall_stage_id
+			is_reward_stage = (cleared_lv % 5 == 0)
+		elif game_mode == "TIMED":
+			cleared_lv = GameManager.timed_stage_id
+			is_reward_stage = (cleared_lv % 5 == 0)
+		elif game_mode == "BOSS":
+			cleared_lv = GameManager.boss_stage_id
+			is_reward_stage = (cleared_lv % 5 == 0)
+		if is_reward_stage:
 			_aim_touch_index = -1
 			_is_aiming = false
 			AdManager.hide_banner()
 			EventBus.sfx_requested.emit("win", 1.0)
-			var cleared_lv: int = GameManager.current_level_id
 			var chest_overlay := ChestRewardOverlay.new()
 			chest_overlay.finished.connect(func() -> void:
-				GameManager.current_level_id = cleared_lv + 1
 				AdManager.try_show_interstitial(cleared_lv, func() -> void:
-					GameManager.start_level(GameManager.current_level_id)
+					if game_mode == "SKY_FALL":
+						GameManager.start_skyfall_mode(cleared_lv + 1)
+					elif game_mode == "TIMED":
+						GameManager.start_timed_mode(cleared_lv + 1)
+					elif game_mode == "BOSS":
+						GameManager.start_boss_mode(cleared_lv + 1)
+					else:
+						GameManager.start_level(cleared_lv + 1)
 				)
 			)
 			popup_layer.add_child(chest_overlay)

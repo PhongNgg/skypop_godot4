@@ -9,7 +9,7 @@ extends Control
 
 signal finished
 
-const CHEST_TEX: Texture2D = preload("res://assets/sprites/chest_island.png")
+const CHEST_TEX: Texture2D = preload("res://assets/sprites/chest_only.png")
 const COIN_TEX: Texture2D = preload("res://assets/sprites/icon_coin.png")
 const GLOW_TEX: Texture2D = preload("res://assets/sprites/glow_soft.png")
 const SPARKLE_TEX: Texture2D = preload("res://assets/sprites/sparkle_star.png")
@@ -33,16 +33,19 @@ var _bg_rect: ColorRect = null
 var _fx_canvas: Control = null
 var _flash_rect: ColorRect = null
 var _safe_margin: MarginContainer = null
-var _header_lbl: Label = null
+var _dialog_panel: PanelContainer = null
+var _content_vb: VBoxContainer = null
+var _header_lbl: CompletedPopupOverlay.CartoonHeadline = null
+var _ribbon_arc_radius: float = 1320.0
 var _chest_stage: Control = null
 var _chest_aura: TextureRect = null
 var _chest_icon: TextureRect = null
 var _hint_lbl: Label = null
+var _btn_open: Button = null
 var _loot_stage: Control = null
 var _btn_continue: Button = null
 
 var _anim_time: float = 0.0
-var _idle_open_timer: float = 2.5
 var _phase: int = 0 # 0: entrance, 1: ready_to_open, 2: opening, 3: revealed, 4: closing
 var _rewards_granted: bool = false
 var _finished_emitted: bool = false
@@ -52,7 +55,9 @@ var _burst_particles: Array[Dictionary] = []
 var _loot_cards: Array[Control] = []
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	position = Vector2.ZERO
+	size = get_viewport_rect().size
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_roll_weighted_loot()
 	_build_ui()
@@ -66,17 +71,18 @@ func _roll_weighted_loot() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
 
-	var coins: int = rng.randi_range(4, 10) * 10
+	var coins: int = rng.randi_range(4, 12) * 10
 	_loot_items.append({"type": "coins", "id": "coins", "amount": coins})
 
-	var booster_count: int = 2 if rng.randf() < 0.30 else 1
+	var booster_count: int = 2 if rng.randf() < 0.45 else 1
 	var weights: Array = [
-		["aim_line", 30],
-		["bomb", 25],
+		["aim_line", 26],
+		["bomb", 24],
 		["fire", 20],
-		["rainbow", 15],
-		["lightning", 10],
+		["rainbow", 16],
+		["lightning", 14],
 	]
+	var rolled_boosters: Dictionary = {}
 	for _i: int in range(booster_count):
 		var roll: int = rng.randi_range(0, 99)
 		var accum: int = 0
@@ -86,7 +92,9 @@ func _roll_weighted_loot() -> void:
 			if roll < accum:
 				picked = str(entry[0])
 				break
-		_loot_items.append({"type": "item", "id": picked, "amount": 1})
+		rolled_boosters[picked] = int(rolled_boosters.get(picked, 0)) + 1
+	for item_id: String in rolled_boosters.keys():
+		_loot_items.append({"type": "item", "id": item_id, "amount": int(rolled_boosters[item_id])})
 
 func _get_loot_texture(item_id: String) -> Texture2D:
 	match item_id:
@@ -123,35 +131,76 @@ func _build_ui() -> void:
 	_safe_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_safe_margin)
 
-	var center_vb := VBoxContainer.new()
-	center_vb.alignment = BoxContainer.ALIGNMENT_CENTER
-	center_vb.add_theme_constant_override("separation", 24)
-	center_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_safe_margin.add_child(center_vb)
+	var center := CenterContainer.new()
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_safe_margin.add_child(center)
 
-	_header_lbl = Label.new()
-	_header_lbl.text = tr("CHEST_OVERLAY_TITLE")
-	_header_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_header_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_header_lbl.add_theme_font_size_override("font_size", 62)
-	_header_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	UiTheme.style_game_text(_header_lbl, UiTheme.GAME_TEXT_FILL, UiTheme.GAME_TEXT_OUTLINE, 11, UiTheme.GAME_TEXT_EXTRUDE, Vector2i(0, 5))
-	center_vb.add_child(_header_lbl)
+	_dialog_panel = PanelContainer.new()
+	_dialog_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	var sb_dlg := StyleBoxFlat.new()
+	sb_dlg.bg_color = Color(0.0, 0.0, 0.0, 0.0)
+	sb_dlg.content_margin_left = 46
+	sb_dlg.content_margin_right = 46
+	sb_dlg.content_margin_top = 18
+	sb_dlg.content_margin_bottom = 48
+	_dialog_panel.add_theme_stylebox_override("panel", sb_dlg)
+	_dialog_panel.draw.connect(_draw_dialog_chrome)
+	center.add_child(_dialog_panel)
+
+	_content_vb = VBoxContainer.new()
+	_content_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	_content_vb.add_theme_constant_override("separation", 20)
+	_content_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dialog_panel.add_child(_content_vb)
+
+	var header_wrap := Control.new()
+	header_wrap.custom_minimum_size = Vector2(0.0, 114.0)
+	header_wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header_wrap.clip_contents = false
+	header_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_content_vb.add_child(header_wrap)
+
+	_header_lbl = CompletedPopupOverlay.CartoonHeadline.new()
+	_header_lbl.setup_text(
+		tr("CHEST_OVERLAY_TITLE"),
+		94,
+		Color("#FFFBEB"),
+		Color("#FFFFFF"),
+		Color("#9A3412"),
+		Color("#6B1D00"),
+		true,
+		_ribbon_arc_radius
+	)
+	_header_lbl.anchor_left = 0.0
+	_header_lbl.anchor_right = 1.0
+	_header_lbl.anchor_top = 0.5
+	_header_lbl.anchor_bottom = 0.5
+	_header_lbl.offset_left = -36.0
+	_header_lbl.offset_right = 36.0
+	_header_lbl.offset_top = -90.0
+	_header_lbl.offset_bottom = 62.0
+	_header_lbl.scale = Vector2(1.0, 1.12)
+	_header_lbl.z_index = 2
+	_header_lbl.resized.connect(func() -> void:
+		_header_lbl.pivot_offset = _header_lbl.size * 0.5
+	)
+	header_wrap.add_child(_header_lbl)
 
 	_chest_stage = Control.new()
-	_chest_stage.custom_minimum_size = Vector2(420.0, 340.0)
+	_chest_stage.custom_minimum_size = Vector2(400.0, 310.0)
 	_chest_stage.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_chest_stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	center_vb.add_child(_chest_stage)
+	_chest_stage.mouse_filter = Control.MOUSE_FILTER_STOP
+	_chest_stage.gui_input.connect(_on_backdrop_input)
+	_content_vb.add_child(_chest_stage)
 
 	_chest_aura = TextureRect.new()
 	_chest_aura.texture = GLOW_TEX
 	_chest_aura.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_chest_aura.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_chest_aura.size = Vector2(440.0, 440.0)
-	_chest_aura.position = Vector2(-10.0, -50.0)
-	_chest_aura.pivot_offset = Vector2(220.0, 220.0)
-	_chest_aura.modulate = Color(1.0, 0.86, 0.30, 0.78)
+	_chest_aura.size = Vector2(400.0, 400.0)
+	_chest_aura.position = Vector2(0.0, -45.0)
+	_chest_aura.pivot_offset = Vector2(200.0, 200.0)
+	_chest_aura.modulate = Color(1.0, 0.86, 0.30, 0.82)
 	_chest_aura.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_chest_stage.add_child(_chest_aura)
 
@@ -159,30 +208,46 @@ func _build_ui() -> void:
 	_chest_icon.texture = CHEST_TEX
 	_chest_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_chest_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_chest_icon.size = Vector2(300.0, 300.0)
-	_chest_icon.position = Vector2(60.0, 20.0)
-	_chest_icon.pivot_offset = Vector2(150.0, 170.0)
+	_chest_icon.size = Vector2(290.0, 290.0)
+	_chest_icon.position = Vector2(55.0, 10.0)
+	_chest_icon.pivot_offset = Vector2(145.0, 165.0)
 	_chest_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_chest_stage.add_child(_chest_icon)
 
 	_hint_lbl = Label.new()
 	_hint_lbl.text = tr("CHEST_TAP_OPEN")
 	_hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hint_lbl.add_theme_font_size_override("font_size", 36)
+	_hint_lbl.add_theme_font_size_override("font_size", 34)
 	_hint_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	UiTheme.style_game_text(_hint_lbl, Color("#FFFBEB"), Color("#9A3412"), 7, Color("#7C2D12"), Vector2i(0, 3))
-	center_vb.add_child(_hint_lbl)
+	_content_vb.add_child(_hint_lbl)
+
+	var open_center := CenterContainer.new()
+	open_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_content_vb.add_child(open_center)
+
+	_btn_open = Button.new()
+	_btn_open.custom_minimum_size = Vector2(360.0, 96.0)
+	_btn_open.add_theme_font_size_override("font_size", 34)
+	_btn_open.text = tr("QUEST_CHEST_CLAIM")
+	UiTheme.style_glossy_cta(_btn_open, Color("#F59E0B"), Color("#FEF08A"), Color(1.0, 0.72, 0.14, 0.50), 32)
+	UiTheme.attach_press_bounce(_btn_open)
+	_btn_open.pressed.connect(func() -> void:
+		if _phase == 0 or _phase == 1:
+			_play_open_sequence()
+	)
+	open_center.add_child(_btn_open)
 
 	_loot_stage = Control.new()
-	_loot_stage.custom_minimum_size = Vector2(860.0, 250.0)
+	_loot_stage.custom_minimum_size = Vector2(760.0, 236.0)
 	_loot_stage.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_loot_stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_loot_stage.visible = false
-	center_vb.add_child(_loot_stage)
+	_content_vb.add_child(_loot_stage)
 
 	var cta_center := CenterContainer.new()
 	cta_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	center_vb.add_child(cta_center)
+	_content_vb.add_child(cta_center)
 
 	_btn_continue = Button.new()
 	_btn_continue.custom_minimum_size = Vector2(360.0, 96.0)
@@ -218,27 +283,152 @@ func _init_ambient_confetti() -> void:
 func _apply_safe_layout() -> void:
 	if _safe_margin == null:
 		return
+	var vp: Vector2 = get_viewport_rect().size
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	position = Vector2.ZERO
+	size = vp
 	var layout := ViewportAdapter.compute(
-		get_viewport_rect().size,
+		vp,
 		DisplayServer.get_display_safe_area(),
 		DisplayServer.window_get_size(),
 		0
 	)
 	var s: float = layout.ui_scale
+	var m_l: int = int(ceilf(maxf(24.0, layout.safe_left + 16.0)))
+	var m_r: int = int(ceilf(maxf(24.0, layout.safe_right + 16.0)))
 	_safe_margin.add_theme_constant_override("margin_top", int(ceilf(layout.safe_top + 24.0)))
 	_safe_margin.add_theme_constant_override("margin_bottom", int(ceilf(layout.safe_bottom + 28.0)))
-	_safe_margin.add_theme_constant_override("margin_left", int(ceilf(maxf(24.0, layout.safe_left + 16.0))))
-	_safe_margin.add_theme_constant_override("margin_right", int(ceilf(maxf(24.0, layout.safe_right + 16.0))))
+	_safe_margin.add_theme_constant_override("margin_left", m_l)
+	_safe_margin.add_theme_constant_override("margin_right", m_r)
+	var avail_w: float = maxf(320.0, layout.viewport_size.x - float(m_l + m_r))
+	var card_w: float = minf(900.0 * s, avail_w * 0.94)
+	var side_pad: float = maxf(38.0, 46.0 * s)
+	var inner_w: float = maxf(260.0, card_w - side_pad * 2.0)
+	if _dialog_panel != null:
+		_dialog_panel.custom_minimum_size = Vector2(card_w, 0.0)
+		var dlg_sb: StyleBoxFlat = _dialog_panel.get_theme_stylebox("panel") as StyleBoxFlat
+		if dlg_sb != null:
+			dlg_sb.content_margin_left = int(ceilf(side_pad))
+			dlg_sb.content_margin_right = int(ceilf(side_pad))
+			dlg_sb.content_margin_bottom = int(ceilf(maxf(44.0, 50.0 * s)))
+	if _content_vb != null:
+		_content_vb.custom_minimum_size = Vector2(inner_w, 0.0)
+	_ribbon_arc_radius = 1320.0 * s
 	if _header_lbl != null:
-		_header_lbl.add_theme_font_size_override("font_size", int(roundf(62.0 * s)))
+		_header_lbl.font_size = int(roundf(94.0 * s))
+		_header_lbl.arc_radius = _ribbon_arc_radius
+		_header_lbl.offset_left = -36.0 * s
+		_header_lbl.offset_right = 36.0 * s
+		_header_lbl.offset_top = -90.0 * s
+		_header_lbl.offset_bottom = 62.0 * s
+		_header_lbl.queue_redraw()
 	if _hint_lbl != null:
-		_hint_lbl.add_theme_font_size_override("font_size", int(roundf(38.0 * s)))
+		_hint_lbl.add_theme_font_size_override("font_size", int(roundf(34.0 * s)))
+	var cta_w: float = minf(420.0 * s, inner_w - 16.0)
+	var cta_h: float = 102.0 * s
+	if _btn_open != null:
+		_btn_open.custom_minimum_size = Vector2(cta_w, cta_h)
+		_btn_open.add_theme_font_size_override("font_size", int(roundf(36.0 * s)))
 	if _btn_continue != null:
-		_btn_continue.custom_minimum_size = Vector2(380.0 * s, 108.0 * s)
+		_btn_continue.custom_minimum_size = Vector2(cta_w, cta_h)
 		_btn_continue.add_theme_font_size_override("font_size", int(roundf(36.0 * s)))
 	if _loot_stage != null:
-		var avail_w: float = maxf(360.0, layout.viewport_size.x - 64.0)
-		_loot_stage.custom_minimum_size.x = minf(880.0 * s, avail_w)
+		_loot_stage.custom_minimum_size.x = inner_w
+
+func _draw_dialog_chrome() -> void:
+	if _dialog_panel == null:
+		return
+	var sz: Vector2 = _dialog_panel.size
+	if sz.x < 40.0 or sz.y < 40.0:
+		return
+	# 1. Dialog sky-framed striped background
+	_dialog_panel.draw_set_transform(Vector2(0.0, 32.0), 0.0, Vector2.ONE)
+	UiTheme.draw_sky_dialog_frame(_dialog_panel, Vector2(sz.x, maxf(80.0, sz.y - 32.0)), false)
+	_dialog_panel.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+	# 2. Celebration FX layer ABOVE dialog background and BELOW the chest & UI controls
+	var inner_rect := Rect2(Vector2(28.0, 56.0), Vector2(maxf(40.0, sz.x - 56.0), maxf(40.0, sz.y - 84.0)))
+	var chest_c: Vector2 = Vector2(sz.x * 0.5, inner_rect.position.y + inner_rect.size.y * 0.36)
+	if _chest_icon != null and is_instance_valid(_chest_icon):
+		chest_c = _chest_icon.get_global_rect().get_center() - _dialog_panel.global_position
+
+	# 2a. Rotating golden / rainbow celebration starburst rays behind the chest
+	var ray_cnt: int = 16
+	var max_ray_r: float = minf(inner_rect.size.x * 0.46, inner_rect.size.y * 0.44)
+	var pulse_r: float = 0.94 + 0.08 * sin(_anim_time * 3.0)
+	var base_r: float = max_ray_r * (1.06 if _phase >= 3 else 0.88) * pulse_r
+	for i: int in range(ray_cnt):
+		var ang: float = _anim_time * (0.65 if _phase >= 3 else 0.40) + float(i) * (TAU / float(ray_cnt))
+		var dir := Vector2(cos(ang), sin(ang))
+		var perp := Vector2(-dir.y, dir.x)
+		var r_len: float = base_r * (1.0 if (i % 2 == 0) else 0.72)
+		var tip: Vector2 = chest_c + dir * r_len
+		tip.x = clampf(tip.x, inner_rect.position.x + 8.0, inner_rect.end.x - 8.0)
+		tip.y = clampf(tip.y, inner_rect.position.y + 8.0, inner_rect.end.y - 8.0)
+		var half_w: float = 20.0 if (i % 2 == 0) else 13.0
+		var tri := PackedVector2Array([
+			chest_c + dir * 18.0,
+			tip + perp * half_w,
+			tip - perp * half_w,
+		])
+		var ray_col: Color
+		if _phase >= 3:
+			var cc: Color = CONFETTI_COLORS[i % CONFETTI_COLORS.size()]
+			ray_col = Color(cc.r, cc.g, cc.b, 0.30 if (i % 2 == 0) else 0.20)
+		else:
+			ray_col = Color(1.0, 0.90, 0.36, 0.24 if (i % 2 == 0) else 0.14)
+		_dialog_panel.draw_colored_polygon(tri, ray_col)
+
+	# 2b. Soft warm celebratory glow halo behind the chest
+	var halo_sz: float = minf(inner_rect.size.x * 0.62, 360.0) * (1.04 + 0.08 * sin(_anim_time * 3.6))
+	_dialog_panel.draw_texture_rect(
+		GLOW_TEX,
+		Rect2(chest_c - Vector2(halo_sz, halo_sz) * 0.5, Vector2(halo_sz, halo_sz)),
+		false,
+		Color(1.0, 0.92, 0.45, 0.52 if _phase >= 3 else 0.36)
+	)
+
+	# 2c. Twinkling celebration sparkles & confetti dots inside the dialog
+	for idx: int in range(mini(22, _confetti.size())):
+		var cf: Dictionary = _confetti[idx]
+		var cx: float = inner_rect.position.x + float(cf["rx"]) * inner_rect.size.x + sin(_anim_time * 1.6 + float(cf["phase"])) * 8.0
+		var cy: float = inner_rect.position.y + fposmod(float(cf["ry"]) * inner_rect.size.y + _anim_time * float(cf["vy"]) * 0.65, inner_rect.size.y)
+		var col: Color = cf["col"] as Color
+		var twk: float = 0.45 + 0.55 * (sin(_anim_time * 3.4 + float(cf["phase"])) * 0.5 + 0.5)
+		if idx % 3 == 0:
+			var sp_s: float = (18.0 if _phase >= 3 else 13.0) * (0.75 + 0.35 * twk)
+			_dialog_panel.draw_texture_rect(
+				SPARKLE_TEX,
+				Rect2(Vector2(cx, cy) - Vector2(sp_s, sp_s) * 0.5, Vector2(sp_s, sp_s)),
+				false,
+				Color(1.0, 0.98, 0.82, 0.78 * twk)
+			)
+		else:
+			var rad: float = float(cf["r"]) * (1.05 if _phase >= 3 else 0.80)
+			_dialog_panel.draw_circle(Vector2(cx, cy), rad, Color(col.r, col.g, col.b, 0.68 * twk))
+
+	# 2d. Radial burst sparkles inside the dialog when chest opens
+	for bp: Dictionary in _burst_particles:
+		var frac: float = clampf(float(bp["life"]) / maxf(0.01, float(bp["max_life"])), 0.0, 1.0)
+		var lpos: Vector2 = (bp["pos"] as Vector2) - _dialog_panel.global_position
+		if not inner_rect.has_point(lpos):
+			continue
+		var p_sz: float = float(bp["size"]) * (0.45 + 0.55 * frac)
+		var col: Color = bp["col"] as Color
+		var tex: Texture2D = SPARKLE_TEX if bool(bp["is_star"]) else GLOW_TEX
+		_dialog_panel.draw_texture_rect(
+			tex,
+			Rect2(lpos - Vector2(p_sz, p_sz) * 0.5, Vector2(p_sz, p_sz)),
+			false,
+			Color(col.r, col.g, col.b, frac)
+		)
+
+	# 3. Arched 3D golden ribbon header on top of dialog frame
+	var rib_w: float = sz.x + 24.0
+	var hw: float = rib_w * 0.5
+	var r_arc: float = maxf(_ribbon_arc_radius, hw + 60.0)
+	var sagitta: float = r_arc - sqrt(maxf(1.0, r_arc * r_arc - hw * hw))
+	UiTheme.draw_dialog_ribbon_header(_dialog_panel, sz.x * 0.5, -10.0 + sagitta * 0.85, rib_w, 134.0, false, r_arc)
 
 func _play_entrance_phase() -> void:
 	_phase = 0
@@ -247,12 +437,12 @@ func _play_entrance_phase() -> void:
 
 	_header_lbl.modulate.a = 0.0
 	_hint_lbl.modulate.a = 0.0
-	_chest_icon.position = Vector2(60.0, -280.0)
+	_chest_icon.position = Vector2(55.0, -240.0)
 	_chest_icon.scale = Vector2(0.75, 1.18)
 
 	var tw: Tween = create_tween()
 	tw.set_parallel(true)
-	tw.tween_property(_chest_icon, "position:y", 20.0, 0.45).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_chest_icon, "position:y", 10.0, 0.45).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
 	tw.tween_property(_chest_icon, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.tween_property(_header_lbl, "modulate:a", 1.0, 0.30)
 	tw.tween_property(_hint_lbl, "modulate:a", 1.0, 0.35).set_delay(0.15)
@@ -277,6 +467,8 @@ func _play_open_sequence() -> void:
 		return
 	_phase = 2
 	_hint_lbl.visible = false
+	if _btn_open != null:
+		_btn_open.visible = false
 	EventBus.sfx_requested.emit("swap", 1.15)
 
 	# 3 accelerating wobble rotations + squash-and-stretch anticipation (0.70s total)
@@ -397,11 +589,12 @@ func _trigger_loot_reveal() -> void:
 	var tw_fl: Tween = create_tween()
 	tw_fl.tween_property(_flash_rect, "color:a", 0.0, 0.42).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
-	_header_lbl.text = tr("CHEST_CONGRATS")
+	_header_lbl.label_text = tr("CHEST_CONGRATS")
+	_header_lbl.queue_redraw()
 	_header_lbl.pivot_offset = _header_lbl.size * 0.5
-	_header_lbl.scale = Vector2(0.75, 0.75)
+	_header_lbl.scale = Vector2(0.75, 0.84)
 	var tw_hdr: Tween = create_tween()
-	tw_hdr.tween_property(_header_lbl, "scale", Vector2.ONE, 0.34).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw_hdr.tween_property(_header_lbl, "scale", Vector2(1.0, 1.12), 0.34).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 	var tw_ch: Tween = create_tween()
 	tw_ch.tween_property(_chest_icon, "scale", Vector2(0.92, 0.92), 0.24).set_trans(Tween.TRANS_BACK)
@@ -415,16 +608,19 @@ func _trigger_loot_reveal() -> void:
 	# Spawn squircle loot cards arcing outward from the chest center into a centered horizontal row
 	_loot_cards.clear()
 	var count: int = _loot_items.size()
-	var stage_w: float = maxf(680.0, _loot_stage.custom_minimum_size.x)
-	var card_w: float = 210.0
-	var gap: float = 26.0
-	var total_w: float = float(count) * card_w + float(maxi(0, count - 1)) * gap
+	var stage_w: float = maxf(300.0, _loot_stage.custom_minimum_size.x)
+	var gap: float = clampf(stage_w * 0.03, 14.0, 26.0)
+	var card_w: float = minf(210.0, floorf((stage_w - gap * float(maxi(0, count - 1))) / float(maxi(1, count))))
+	var card_sc: float = clampf(card_w / 210.0, 0.68, 1.0)
+	var eff_w: float = 210.0 * card_sc
+	var total_w: float = float(count) * eff_w + float(maxi(0, count - 1)) * gap
 	var start_x: float = (stage_w - total_w) * 0.5
-	var origin_local := Vector2((stage_w - card_w) * 0.5, -180.0)
+	var origin_local := Vector2((stage_w - 210.0) * 0.5, -180.0)
 
 	for i: int in range(count):
 		var card: Control = _make_loot_squircle_card(_loot_items[i])
-		var target_pos := Vector2(start_x + float(i) * (card_w + gap), 12.0)
+		var slot_center_x: float = start_x + float(i) * (eff_w + gap) + eff_w * 0.5
+		var target_pos := Vector2(slot_center_x - 105.0, 12.0)
 		card.position = origin_local
 		card.scale = Vector2(0.15, 0.15)
 		_loot_stage.add_child(card)
@@ -439,20 +635,18 @@ func _trigger_loot_reveal() -> void:
 			var y_val: float = lerpf(origin_local.y, target_pos.y, t) + arc_h + (1.0 - t) * (peak_y - origin_local.y) * 0.25
 			card.position = Vector2(x_val, y_val)
 		, 0.0, 1.0, 0.56).set_delay(delay).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		tw_c.parallel().tween_property(card, "scale", Vector2.ONE, 0.56).set_delay(delay).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw_c.parallel().tween_property(card, "scale", Vector2(card_sc, card_sc), 0.56).set_delay(delay).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
-	# Phase 4: Celebratory pulse after reveal (1.2s) + Auto-Advance (~1.8s after reveal)
-	var tw_auto: Tween = create_tween()
-	tw_auto.tween_interval(1.20)
-	tw_auto.tween_callback(func() -> void:
+	# Celebratory pulse after reveal (wait for player to tap Continue — no auto-close)
+	var tw_pulse: Tween = create_tween()
+	tw_pulse.tween_interval(1.10)
+	tw_pulse.tween_callback(func() -> void:
 		for c_node: Control in _loot_cards:
 			if is_instance_valid(c_node):
 				var tw_p: Tween = c_node.create_tween()
-				tw_p.tween_property(c_node, "scale", Vector2(1.08, 1.08), 0.14).set_trans(Tween.TRANS_SINE)
-				tw_p.tween_property(c_node, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK)
+				tw_p.tween_property(c_node, "scale", Vector2(card_sc * 1.08, card_sc * 1.08), 0.14).set_trans(Tween.TRANS_SINE)
+				tw_p.tween_property(c_node, "scale", Vector2(card_sc, card_sc), 0.18).set_trans(Tween.TRANS_BACK)
 	)
-	tw_auto.tween_interval(1.80)
-	tw_auto.tween_callback(_finish_and_close)
 
 func _finish_and_close() -> void:
 	if _phase == 4:
@@ -473,13 +667,14 @@ func _process(delta: float) -> void:
 	_anim_time += delta
 
 	if _phase == 1:
-		_idle_open_timer -= delta
 		var hint_sc: float = 1.0 + 0.06 * sin(_anim_time * 5.2)
 		_hint_lbl.pivot_offset = _hint_lbl.size * 0.5
 		_hint_lbl.scale = Vector2(hint_sc, hint_sc)
-		_chest_icon.position.y = 20.0 + sin(_anim_time * 3.2) * 8.0
-		if _idle_open_timer <= 0.0:
-			_play_open_sequence()
+		_chest_icon.position.y = 10.0 + sin(_anim_time * 3.2) * 8.0
+		if _btn_open != null and _btn_open.visible and not _btn_open.is_pressed():
+			var b_sc: float = 1.0 + 0.035 * sin(_anim_time * 4.2)
+			_btn_open.pivot_offset = _btn_open.size * 0.5
+			_btn_open.scale = Vector2(b_sc, b_sc)
 
 	if _chest_aura != null:
 		var a_sc: float = 1.0 + 0.12 * sin(_anim_time * 3.0)
@@ -501,6 +696,8 @@ func _process(delta: float) -> void:
 
 	if _fx_canvas != null:
 		_fx_canvas.queue_redraw()
+	if _dialog_panel != null:
+		_dialog_panel.queue_redraw()
 
 func _draw_fx() -> void:
 	var sz: Vector2 = _fx_canvas.size
