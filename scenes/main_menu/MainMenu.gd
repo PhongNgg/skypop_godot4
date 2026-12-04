@@ -292,6 +292,10 @@ func _refresh_ui() -> void:
 	UiTheme.style_play_orb(btn_sound, snd_on, pad_snd)
 	btn_play.text = ""
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		_on_back_pressed()
+
 func _on_back_pressed() -> void:
 	EventBus.sfx_requested.emit("ui_click", 1.0)
 	GameManager.go_to_mode_hub()

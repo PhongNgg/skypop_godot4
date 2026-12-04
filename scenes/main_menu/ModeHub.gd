@@ -122,6 +122,22 @@ class CurvedIslandLabel extends Control:
 			_font.draw_string(get_canvas_item(), org, ch, HORIZONTAL_ALIGNMENT_LEFT, -1.0, draw_sz, fill_col)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
+var _last_back_press_ms: int = 0
+
+func _notification(what: int) -> void:
+	if what != NOTIFICATION_WM_GO_BACK_REQUEST:
+		return
+	if popup_host != null:
+		for child: Node in popup_host.get_children():
+			if child is SkyPopupCard:
+				# SkyPopupCard handles its own NOTIFICATION_WM_GO_BACK_REQUEST to close itself
+				return
+	var now_ms: int = Time.get_ticks_msec()
+	if now_ms - _last_back_press_ms <= 2000:
+		get_tree().quit()
+	else:
+		_last_back_press_ms = now_ms
+
 func _ready() -> void:
 	AdManager.show_banner()
 	EventBus.banner_height_changed.connect(_adjust_for_banner)

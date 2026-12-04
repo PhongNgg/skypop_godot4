@@ -8,6 +8,10 @@ var skyfall_stage_id: int = 1
 var current_level_id: int = 1
 var current_level_config: LevelConfig = null
 
+func _ready() -> void:
+	# Handle Android back button & back swipe inside scenes instead of force-quitting
+	get_tree().set_quit_on_go_back(false)
+
 func get_safe_top_inset() -> float:
 	var safe: Rect2i = DisplayServer.get_display_safe_area()
 	var win_size: Vector2i = DisplayServer.window_get_size()

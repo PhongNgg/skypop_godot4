@@ -1780,6 +1780,14 @@ func _on_sound_pressed() -> void:
 	SaveManager.toggle_all_sound()
 	EventBus.sfx_requested.emit("ui_click", 1.0)
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		if popup_layer != null and popup_layer.get_child_count() > 0:
+			for child: Node in popup_layer.get_children():
+				if child is SkyPopupCard or child is ChestRewardOverlay:
+					return
+		_on_back_pressed()
+
 func _on_back_pressed() -> void:
 	EventBus.sfx_requested.emit("ui_click", 1.0)
 	if game_mode == "CLASSIC" or game_mode == "SKY_FALL":
