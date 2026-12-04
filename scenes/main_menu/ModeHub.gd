@@ -884,13 +884,13 @@ func _open_daily_quests_popup() -> void:
 			UiTheme.style_cartoon_title(rw_it_lbl, Color("#7DD3FC"), Color("#0C4A6E"), 5)
 			rw_row.add_child(rw_it_lbl)
 
-		# Right action button (236x100 * s generous thumb target, MOUSE_FILTER_PASS)
+		# Right action button (260x114 * s generous responsive thumb target, MOUSE_FILTER_PASS)
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(236.0 * s, 100.0 * s)
-		btn.pivot_offset = Vector2(118.0 * s, 50.0 * s)
+		btn.custom_minimum_size = Vector2(260.0 * s, 114.0 * s)
+		btn.pivot_offset = Vector2(130.0 * s, 57.0 * s)
 		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		btn.mouse_filter = Control.MOUSE_FILTER_PASS
-		btn.add_theme_font_size_override("font_size", int(roundf(30.0 * s)))
+		btn.add_theme_font_size_override("font_size", int(roundf(34.0 * s)))
 		if is_claimed:
 			btn.text = tr("QUEST_CLAIMED")
 			btn.disabled = true
@@ -985,11 +985,11 @@ func _open_daily_quests_popup() -> void:
 	chest_mid.add_child(chest_rw_lbl)
 
 	var chest_btn := Button.new()
-	chest_btn.custom_minimum_size = Vector2(236.0 * s, 100.0 * s)
-	chest_btn.pivot_offset = Vector2(118.0 * s, 50.0 * s)
+	chest_btn.custom_minimum_size = Vector2(260.0 * s, 114.0 * s)
+	chest_btn.pivot_offset = Vector2(130.0 * s, 57.0 * s)
 	chest_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	chest_btn.mouse_filter = Control.MOUSE_FILTER_PASS
-	chest_btn.add_theme_font_size_override("font_size", int(roundf(30.0 * s)))
+	chest_btn.add_theme_font_size_override("font_size", int(roundf(34.0 * s)))
 	UiTheme.attach_press_bounce(chest_btn)
 	chest_row.add_child(chest_btn)
 
@@ -1043,8 +1043,8 @@ func _open_daily_quests_popup() -> void:
 	refresh_chest_row.call()
 
 	var close_btn := Button.new()
-	close_btn.custom_minimum_size = Vector2(0.0, 104.0 * s)
-	close_btn.add_theme_font_size_override("font_size", int(roundf(38.0 * s)))
+	close_btn.custom_minimum_size = Vector2(0.0, 118.0 * s)
+	close_btn.add_theme_font_size_override("font_size", int(roundf(42.0 * s)))
 	close_btn.text = tr("UI_CLOSE")
 	UiTheme.style_glossy_cta(close_btn, Color("#0284C7"), Color("#7DD3FC"), Color(0.14, 0.64, 0.96, 0.42), int(roundf(28.0 * s)))
 	UiTheme.attach_press_bounce(close_btn)
@@ -1255,13 +1255,13 @@ func _open_shop_popup() -> void:
 		UiTheme.style_label(sub_lbl, Color("#E2E8F0"))
 		card_vb.add_child(sub_lbl)
 
-		# Full-Width Bottom Buy CTA Button (height 96px * s, COIN_TEX 38x38, price 34px)
+		# Full-Width Bottom Buy CTA Button (height 112px * s, COIN_TEX 44x44, price 40px)
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(0.0, 96.0 * s)
+		btn.custom_minimum_size = Vector2(0.0, 112.0 * s)
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btn.mouse_filter = Control.MOUSE_FILTER_PASS
-		btn.add_theme_font_size_override("font_size", int(roundf(34.0 * s)))
-		btn.add_theme_constant_override("icon_max_width", int(roundf(38.0 * s)))
+		btn.add_theme_font_size_override("font_size", int(roundf(40.0 * s)))
+		btn.add_theme_constant_override("icon_max_width", int(roundf(44.0 * s)))
 		btn.text = "%d" % cfg.coin_cost
 		btn.icon = COIN_TEX
 		btn.expand_icon = true
@@ -1293,9 +1293,9 @@ func _open_shop_popup() -> void:
 	refresh_shop_state.call()
 
 	var btn_ad := Button.new()
-	btn_ad.custom_minimum_size = Vector2(0.0, 104.0 * s)
-	btn_ad.add_theme_font_size_override("font_size", int(roundf(36.0 * s)))
-	btn_ad.add_theme_constant_override("icon_max_width", int(roundf(44.0 * s)))
+	btn_ad.custom_minimum_size = Vector2(0.0, 118.0 * s)
+	btn_ad.add_theme_font_size_override("font_size", int(roundf(40.0 * s)))
+	btn_ad.add_theme_constant_override("icon_max_width", int(roundf(48.0 * s)))
 	btn_ad.text = tr("SHOP_FREE_AD")
 	btn_ad.icon = COIN_TEX
 	btn_ad.expand_icon = true
@@ -1317,8 +1317,8 @@ func _open_shop_popup() -> void:
 	footer.add_child(btn_ad)
 
 	var close_btn := Button.new()
-	close_btn.custom_minimum_size = Vector2(0.0, 104.0 * s)
-	close_btn.add_theme_font_size_override("font_size", int(roundf(38.0 * s)))
+	close_btn.custom_minimum_size = Vector2(0.0, 118.0 * s)
+	close_btn.add_theme_font_size_override("font_size", int(roundf(42.0 * s)))
 	close_btn.text = tr("UI_CLOSE")
 	UiTheme.style_glossy_cta(close_btn, Color("#0284C7"), Color("#7DD3FC"), Color(0.14, 0.64, 0.96, 0.42), int(roundf(28.0 * s)))
 	UiTheme.attach_press_bounce(close_btn)

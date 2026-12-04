@@ -60,9 +60,11 @@ var _dim_rect: ColorRect
 var _safe_margin: MarginContainer
 var _center_box: CenterContainer
 var _card_panel: PanelContainer
+var _header_layer: Control
 var _header_bar: PanelContainer
 var _header_row: HBoxContainer
-var _title_label: Label
+var _title_banner: CompletedPopupOverlay.CartoonHeadline
+var _title_text: String = ""
 var _header_icon: TextureRect
 var _close_btn: Button
 var _scroll: ScrollContainer
@@ -164,69 +166,58 @@ func setup(
 	_root_vb.add_theme_constant_override("separation", 20)
 	_card_panel.add_child(_root_vb)
 
-	# 4. Ribbon Header Row sitting cleanly inside the arched 3D top ribbon
-	var header_outer := HBoxContainer.new()
-	header_outer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	header_outer.add_theme_constant_override("separation", 12)
-	header_outer.alignment = BoxContainer.ALIGNMENT_CENTER
-	header_outer.custom_minimum_size = Vector2(0.0, 96.0)
-	_root_vb.add_child(header_outer)
+	# 4. Arched Ribbon Header Row with Curved Title + Glossy Game-Styled Close Button
+	_title_text = title_text.to_upper()
+	_header_layer = Control.new()
+	_header_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_header_layer.custom_minimum_size = Vector2(0.0, 126.0)
+	_root_vb.add_child(_header_layer)
 
-	_header_bar = PanelContainer.new()
-	_header_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_header_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_header_style = StyleBoxFlat.new()
-	_header_style.bg_color = Color(0.0, 0.0, 0.0, 0.0)
-	_header_style.content_margin_left = 20
-	_header_style.content_margin_right = 20
-	_header_style.content_margin_top = 0
-	_header_style.content_margin_bottom = 12
-	_header_bar.add_theme_stylebox_override("panel", _header_style)
-	header_outer.add_child(_header_bar)
+	_title_banner = CompletedPopupOverlay.CartoonHeadline.new()
+	_title_banner.anchor_left = 0.0
+	_title_banner.anchor_right = 1.0
+	_title_banner.anchor_top = 0.5
+	_title_banner.anchor_bottom = 0.5
+	_title_banner.offset_left = -24.0
+	_title_banner.offset_right = 24.0
+	_title_banner.offset_top = -86.0
+	_title_banner.offset_bottom = 50.0
+	_title_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_title_banner.setup_text(
+		_title_text,
+		80,
+		Color("#FFFFFF"),
+		Color("#FFFBEB"),
+		pal["title_outline"] as Color,
+		Color("#5B1E06"),
+		true,
+		2150.0
+	)
+	_header_layer.add_child(_title_banner)
 
+	# Keep lightweight _header_row for backwards compatibility if any caller inspects header_row
 	_header_row = HBoxContainer.new()
+	_header_row.visible = false
 	_header_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_header_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	_header_row.add_theme_constant_override("separation", 14)
-	_header_bar.add_child(_header_row)
-
-	if header_icon_tex != null:
-		_header_icon = TextureRect.new()
-		_header_icon.texture = header_icon_tex
-		_header_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		_header_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		_header_icon.custom_minimum_size = Vector2(76.0, 76.0)
-		_header_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_header_row.add_child(_header_icon)
-
-	_title_label = Label.new()
-	_title_label.text = title_text
-	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_title_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_title_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_title_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_title_label.add_theme_font_size_override("font_size", 50)
-	UiTheme.style_cartoon_title(_title_label, pal["title_col"] as Color, pal["title_outline"] as Color, 8)
-	_header_row.add_child(_title_label)
+	_header_layer.add_child(_header_row)
 
 	if show_close_orb:
 		_close_btn = Button.new()
-		_close_btn.text = "✕"
-		_close_btn.custom_minimum_size = Vector2(98.0, 98.0)
-		_close_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		_close_btn.add_theme_font_size_override("font_size", 44)
-		UiTheme.style_top_orb(_close_btn, Color("#F43F5E"), UiTheme.SKY_FRAME_BORDER, Color(0.95, 0.25, 0.35, 0.42), 26, 8)
+		_close_btn.text = "X"
+		_close_btn.custom_minimum_size = Vector2(112.0, 112.0)
+		_close_btn.size = Vector2(112.0, 112.0)
+		_close_btn.add_theme_font_size_override("font_size", 54)
+		UiTheme.style_glossy_cta(_close_btn, Color("#F43F5E"), Color("#FDA4AF"), Color(0.95, 0.22, 0.36, 0.50), 34)
 		_close_btn.add_theme_font_override("font", UiTheme.get_cartoon_font())
 		_close_btn.add_theme_color_override("font_color", Color("#FFFFFF"))
-		_close_btn.add_theme_color_override("font_outline_color", Color("#7F1D1D"))
-		_close_btn.add_theme_constant_override("outline_size", 7)
+		_close_btn.add_theme_color_override("font_outline_color", Color("#881337"))
+		_close_btn.add_theme_constant_override("outline_size", 9)
 		UiTheme.attach_press_bounce(_close_btn)
 		_close_btn.pressed.connect(func() -> void:
 			EventBus.sfx_requested.emit("ui_click", 1.0)
 			close_popup()
 		)
-		header_outer.add_child(_close_btn)
+		_header_layer.add_child(_close_btn)
 
 	# 5. Scrollable Body Container (prevents clipping on short/split screens)
 	_scroll = ScrollContainer.new()
@@ -347,7 +338,7 @@ func _apply_safe_layout() -> void:
 		DisplayServer.window_get_size(),
 		0
 	)
-	var s: float = layout.ui_scale
+	var s: float = clampf(maxf(layout.ui_scale, minf(layout.viewport_size.x / 1080.0, layout.viewport_size.y / 1920.0)), 0.85, 1.35)
 	_ui_scale = s
 
 	var m_top: int = int(ceilf(layout.safe_top + 18.0))
@@ -367,22 +358,35 @@ func _apply_safe_layout() -> void:
 		_card_style.content_margin_top = int(roundf(14.0 * s))
 		_card_style.content_margin_bottom = bot_pad
 
-	if _header_icon != null:
-		_header_icon.custom_minimum_size = Vector2(68.0 * s, 68.0 * s)
-	if _title_label != null:
-		_title_label.add_theme_font_size_override("font_size", int(roundf(46.0 * s)))
-		_title_label.add_theme_constant_override("outline_size", 8)
+	if _header_layer != null:
+		_header_layer.custom_minimum_size = Vector2(0.0, 118.0 * s)
+	if _title_banner != null:
+		_title_banner.font_size = int(roundf(80.0 * s))
+		_title_banner.arc_radius = 2150.0 * s
+		_title_banner.offset_left = -24.0 * s
+		_title_banner.offset_right = 24.0 * s
+		_title_banner.offset_top = -86.0 * s
+		_title_banner.offset_bottom = 50.0 * s
+		_title_banner.queue_redraw()
 	if _close_btn != null:
-		var close_sz: float = 82.0 * s
+		var close_sz: float = clampf(112.0 * s, 96.0, 144.0)
 		_close_btn.custom_minimum_size = Vector2(close_sz, close_sz)
-		_close_btn.add_theme_font_size_override("font_size", int(roundf(38.0 * s)))
+		_close_btn.size = Vector2(close_sz, close_sz)
+		_close_btn.pivot_offset = Vector2(close_sz * 0.5, close_sz * 0.5)
+		_close_btn.add_theme_font_size_override("font_size", int(roundf(close_sz * 0.48)))
+		UiTheme.style_glossy_cta(_close_btn, Color("#F43F5E"), Color("#FDA4AF"), Color(0.95, 0.22, 0.36, 0.50), int(roundf(close_sz * 0.30)))
+		_close_btn.add_theme_font_override("font", UiTheme.get_cartoon_font())
+		_close_btn.add_theme_color_override("font_color", Color("#FFFFFF"))
+		_close_btn.add_theme_color_override("font_outline_color", Color("#881337"))
+		_close_btn.add_theme_constant_override("outline_size", int(roundf(9.0 * s)))
+		call_deferred("_position_close_button")
 
 	if _footer_vbox != null:
 		for ch: Node in _footer_vbox.get_children():
 			if ch is Button:
 				var fbtn: Button = ch as Button
-				fbtn.custom_minimum_size.y = maxf(fbtn.custom_minimum_size.y, 104.0 * s)
-				fbtn.add_theme_font_size_override("font_size", int(roundf(38.0 * s)))
+				fbtn.custom_minimum_size.y = maxf(fbtn.custom_minimum_size.y, 118.0 * s)
+				fbtn.add_theme_font_size_override("font_size", int(roundf(42.0 * s)))
 
 	var avail_w: float = maxf(320.0, layout.viewport_size.x - float(m_left + m_right))
 	var avail_h: float = maxf(480.0, layout.viewport_size.y - float(m_top + m_bot))
@@ -413,6 +417,17 @@ func _play_enter_animation() -> void:
 func _sync_card_pivot() -> void:
 	if _card_panel != null:
 		_card_panel.pivot_offset = _card_panel.size * 0.5
+	_position_close_button()
+
+
+func _position_close_button() -> void:
+	if _close_btn == null or _header_layer == null:
+		return
+	var s: float = _ui_scale
+	var close_sz: float = _close_btn.size.x
+	var hw: float = _header_layer.size.x
+	if hw > 10.0:
+		_close_btn.position = Vector2(hw - close_sz + 32.0 * s, -8.0 * s)
 
 func close_popup() -> void:
 	if _is_closing:
@@ -445,10 +460,11 @@ func _draw_card_chrome() -> void:
 	UiTheme.draw_sky_dialog_frame(_card_panel, Vector2(sz.x, maxf(80.0, sz.y - 26.0)), is_defeat)
 	_card_panel.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-	# 2. Arched 3D Golden-Orange Ribbon Banner straddling the top edge of the dialog frame
-	var rib_w: float = clampf(sz.x * 0.66, 320.0, sz.x - 160.0)
-	var rib_cx: float = sz.x * 0.5 - (36.0 if _close_btn != null else 0.0)
-	UiTheme.draw_dialog_ribbon_header(_card_panel, rib_cx, 4.0, rib_w, 98.0, is_defeat)
+	# 2. Full-width Arched 3D Golden-Orange Ribbon Banner straddling the top edge of the dialog frame
+	var ui_s: float = _ui_scale
+	var rib_w: float = sz.x * 1.04
+	var rib_h: float = 122.0 * ui_s
+	UiTheme.draw_dialog_ribbon_header(_card_panel, sz.x * 0.5, -8.0 * ui_s, rib_w, rib_h, is_defeat)
 
 	# 3. Twinkling golden sparkles on the top corners
 	for sp: Dictionary in _sparkles:
