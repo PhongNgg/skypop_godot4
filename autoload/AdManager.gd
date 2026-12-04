@@ -1,10 +1,11 @@
 extends Node
 
-## Quản lý Google AdMob 3 định dạng (Banner, Interstitial, Rewarded) qua Poing Studios Plugin.
+## Quản lý Google AdMob 3 định dạng (Banner, Interstitial, Rewarded) qua Poing Studios Plugin v5.
 ## Tích hợp bộ quy tắc chống làm phiền: ân hạn 3 màn đầu, giãn cách 2-3 màn & >= 120s,
 ## bỏ qua Interstitial nếu người chơi vừa xem Rewarded Ad, và chế độ giả lập trên PC Editor.
 
 # ID thử nghiệm chính thức của Google AdMob (THAY BẰNG ID THẬT TRƯỚC KHI XUẤT BẢN PRODUCTION)
+const ANDROID_APP_TEST_ID: String = "ca-app-pub-3940256099942544~3347511713"
 const ANDROID_BANNER_TEST_ID: String = "ca-app-pub-3940256099942544/9214589741"
 const ANDROID_INTERSTITIAL_TEST_ID: String = "ca-app-pub-3940256099942544/1033173712"
 const ANDROID_REWARDED_TEST_ID: String = "ca-app-pub-3940256099942544/5224354917"
@@ -18,18 +19,180 @@ var _levels_since_interstitial: int = 0
 var _last_interstitial_time_sec: float = -999.0
 var _watched_rewarded_this_level: bool = false
 var _banner_visible: bool = false
-var _admob_plugin: Object = null
+
+var _is_android_runtime: bool = false
+var _is_initialized: bool = false
+
+# Poing AdMob v5 objects
+var _init_listener: OnInitializationCompleteListener = null
+var _ad_view: AdView = null
+var _banner_listener: AdListener = null
+
+var _interstitial_ad: InterstitialAd = null
+var _interstitial_load_cb: InterstitialAdLoadCallback = null
+var _interstitial_content_cb: FullScreenContentCallback = null
+var _interstitial_loading: bool = false
+var _pending_interstitial_cb: Callable = Callable()
+
+var _rewarded_ad: RewardedAd = null
+var _rewarded_load_cb: RewardedAdLoadCallback = null
+var _rewarded_content_cb: FullScreenContentCallback = null
+var _reward_listener: OnUserEarnedRewardListener = null
+var _rewarded_loading: bool = false
+var _earned_reward_flag: bool = false
+var _pending_reward_cb: Callable = Callable()
+
 
 func _ready() -> void:
-	if Engine.has_singleton("PoingGodotAdMob"):
-		_admob_plugin = Engine.get_singleton("PoingGodotAdMob")
-		# Khi cài Poing Studios AdMob Plugin v2, gọi initialize() + UMP consent tại đây.
+	_is_android_runtime = (OS.get_name() == "Android") and Engine.has_singleton("PoingGodotAdMob")
+	if not _is_android_runtime:
+		print("[AdManager] Running in mock/editor mode (Android AdMob Test IDs ready).")
+		return
+
+	_setup_callbacks()
+	_init_listener = OnInitializationCompleteListener.new()
+	_init_listener.on_initialization_complete = _on_mobile_ads_initialized
+	MobileAds.initialize(_init_listener)
+
+
+func _setup_callbacks() -> void:
+	_banner_listener = AdListener.new()
+	_banner_listener.on_ad_loaded = func() -> void:
+		print("[AdManager] Banner loaded.")
+		if not _banner_visible and _ad_view != null:
+			_ad_view.hide()
+	_banner_listener.on_ad_failed_to_load = func(err: LoadAdError) -> void:
+		print("[AdManager] Banner failed to load: ", err.message)
+
+	_interstitial_load_cb = InterstitialAdLoadCallback.new()
+	_interstitial_load_cb.on_ad_loaded = func(ad: InterstitialAd) -> void:
+		_interstitial_loading = false
+		_interstitial_ad = ad
+		_interstitial_ad.full_screen_content_callback = _interstitial_content_cb
+		print("[AdManager] Interstitial loaded.")
+	_interstitial_load_cb.on_ad_failed_to_load = func(err: LoadAdError) -> void:
+		_interstitial_loading = false
+		_interstitial_ad = null
+		print("[AdManager] Interstitial failed to load: ", err.message)
+
+	_interstitial_content_cb = FullScreenContentCallback.new()
+	_interstitial_content_cb.on_ad_dismissed_full_screen_content = func() -> void:
+		_destroy_interstitial()
+		_load_interstitial()
+		_flush_interstitial_callback()
+	_interstitial_content_cb.on_ad_failed_to_show_full_screen_content = func(err: AdError) -> void:
+		print("[AdManager] Interstitial failed to show: ", err.message)
+		_destroy_interstitial()
+		_load_interstitial()
+		_flush_interstitial_callback()
+
+	_reward_listener = OnUserEarnedRewardListener.new()
+	_reward_listener.on_user_earned_reward = func(_item: RewardedItem) -> void:
+		_earned_reward_flag = true
+
+	_rewarded_load_cb = RewardedAdLoadCallback.new()
+	_rewarded_load_cb.on_ad_loaded = func(ad: RewardedAd) -> void:
+		_rewarded_loading = false
+		_rewarded_ad = ad
+		_rewarded_ad.full_screen_content_callback = _rewarded_content_cb
+		print("[AdManager] Rewarded loaded.")
+	_rewarded_load_cb.on_ad_failed_to_load = func(err: LoadAdError) -> void:
+		_rewarded_loading = false
+		_rewarded_ad = null
+		print("[AdManager] Rewarded failed to load: ", err.message)
+
+	_rewarded_content_cb = FullScreenContentCallback.new()
+	_rewarded_content_cb.on_ad_dismissed_full_screen_content = func() -> void:
+		var earned := _earned_reward_flag
+		_earned_reward_flag = false
+		_destroy_rewarded()
+		_load_rewarded()
+		if earned:
+			_watched_rewarded_this_level = true
+			reset_interstitial_timer()
+			_flush_reward_callback()
+		else:
+			_pending_reward_cb = Callable()
+	_rewarded_content_cb.on_ad_failed_to_show_full_screen_content = func(err: AdError) -> void:
+		print("[AdManager] Rewarded failed to show: ", err.message)
+		_earned_reward_flag = false
+		_destroy_rewarded()
+		_load_rewarded()
+		_pending_reward_cb = Callable()
+
+
+func _on_mobile_ads_initialized(_status: InitializationStatus) -> void:
+	_is_initialized = true
+	print("[AdManager] MobileAds initialized with Test App ID: ", ANDROID_APP_TEST_ID)
+	_load_interstitial()
+	_load_rewarded()
+	if _banner_visible and not is_ads_removed():
+		_ensure_and_show_banner()
+
+
+func _ensure_and_show_banner() -> void:
+	if not _is_android_runtime or not _is_initialized or is_ads_removed():
+		return
+	if _ad_view == null:
+		var ad_size := AdSize.get_current_orientation_anchored_adaptive_banner_ad_size(AdSize.FULL_WIDTH)
+		_ad_view = AdView.new(ANDROID_BANNER_TEST_ID, ad_size, AdPosition.BOTTOM)
+		_ad_view.ad_listener = _banner_listener
+		_ad_view.load_ad(AdRequest.new())
+	else:
+		_ad_view.show()
+
+
+func _load_interstitial() -> void:
+	if not _is_android_runtime or not _is_initialized or is_ads_removed():
+		return
+	if _interstitial_ad != null or _interstitial_loading:
+		return
+	_interstitial_loading = true
+	InterstitialAdLoader.new().load(ANDROID_INTERSTITIAL_TEST_ID, AdRequest.new(), _interstitial_load_cb)
+
+
+func _destroy_interstitial() -> void:
+	if _interstitial_ad != null:
+		_interstitial_ad.destroy()
+		_interstitial_ad = null
+
+
+func _flush_interstitial_callback() -> void:
+	var cb := _pending_interstitial_cb
+	_pending_interstitial_cb = Callable()
+	if cb.is_valid():
+		cb.call()
+
+
+func _load_rewarded() -> void:
+	if not _is_android_runtime or not _is_initialized:
+		return
+	if _rewarded_ad != null or _rewarded_loading:
+		return
+	_rewarded_loading = true
+	RewardedAdLoader.new().load(ANDROID_REWARDED_TEST_ID, AdRequest.new(), _rewarded_load_cb)
+
+
+func _destroy_rewarded() -> void:
+	if _rewarded_ad != null:
+		_rewarded_ad.destroy()
+		_rewarded_ad = null
+
+
+func _flush_reward_callback() -> void:
+	var cb := _pending_reward_cb
+	_pending_reward_cb = Callable()
+	if cb.is_valid():
+		cb.call()
+
 
 func is_ads_removed() -> bool:
 	return bool(SaveManager.data.get("remove_ads", false))
 
+
 func get_banner_safe_height() -> int:
 	return BANNER_SAFE_HEIGHT_PX if (_banner_visible and not is_ads_removed()) else 0
+
 
 func show_banner() -> void:
 	if is_ads_removed():
@@ -37,13 +200,19 @@ func show_banner() -> void:
 		return
 	_banner_visible = true
 	EventBus.banner_height_changed.emit(BANNER_SAFE_HEIGHT_PX)
+	_ensure_and_show_banner()
+
 
 func hide_banner() -> void:
 	_banner_visible = false
 	EventBus.banner_height_changed.emit(0)
+	if _ad_view != null:
+		_ad_view.hide()
+
 
 func on_level_started() -> void:
 	_watched_rewarded_this_level = false
+
 
 func try_show_interstitial(current_level: int, on_closed: Callable) -> void:
 	if is_ads_removed():
@@ -64,20 +233,40 @@ func try_show_interstitial(current_level: int, on_closed: Callable) -> void:
 	if _levels_since_interstitial >= INTERSTITIAL_EVERY_N_LEVELS and cooldown_ok:
 		_levels_since_interstitial = 0
 		_last_interstitial_time_sec = now_sec
-		# Chế độ PC Editor giả lập hoàn tất ngay; trên Android thật gọi plugin Interstitial
+		if _is_android_runtime and _interstitial_ad != null:
+			_pending_interstitial_cb = on_closed
+			_interstitial_ad.show()
+			return
+		_load_interstitial()
 		on_closed.call()
 	else:
 		on_closed.call()
+
 
 func reset_interstitial_timer() -> void:
 	_last_interstitial_time_sec = Time.get_ticks_msec() / 1000.0
 	_levels_since_interstitial = 0
 
+
 func is_rewarded_ready() -> bool:
+	if _is_android_runtime:
+		return _rewarded_ad != null
 	return true
 
+
 func show_rewarded(placement: String, on_rewarded: Callable) -> void:
+	if _is_android_runtime:
+		if _rewarded_ad != null:
+			_earned_reward_flag = false
+			_pending_reward_cb = on_rewarded
+			print("[AdManager] Showing Android Rewarded test ad at placement: ", placement)
+			_rewarded_ad.show(_reward_listener)
+			return
+		_load_rewarded()
+		print("[AdManager] Rewarded ad not ready yet at placement: ", placement)
+		return
+
 	_watched_rewarded_this_level = true
 	reset_interstitial_timer()
-	print("[AdManager] Rewarded ad completed (mock/test) at placement: ", placement)
+	print("[AdManager] Rewarded ad completed (mock/editor) at placement: ", placement)
 	on_rewarded.call()

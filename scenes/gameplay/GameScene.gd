@@ -1578,13 +1578,11 @@ func _show_end_popup(won: bool, stars: int, reward_coins: int) -> void:
 		headline_txt = tr("LOSE_TIME_TITLE") if is_shape_mode else tr("LOSE_TITLE")
 
 	var sub_txt: String = ""
-	if won:
-		if game_mode == "CLASSIC" and star_shot_limits.size() >= 3:
-			sub_txt = tr("WIN_SHOTS_USED") % [shots_used, star_shot_limits[0], star_shot_limits[1], star_shot_limits[2]]
-	elif game_mode == "SKY_FALL":
-		sub_txt = tr("LOSE_SKYFALL_INFO")
-	else:
-		sub_txt = tr("LOSE_TIME_INFO") if is_shape_mode else tr("LOSE_INFO")
+	if not won:
+		if game_mode == "SKY_FALL":
+			sub_txt = tr("LOSE_SKYFALL_INFO")
+		else:
+			sub_txt = tr("LOSE_TIME_INFO") if is_shape_mode else tr("LOSE_INFO")
 
 	var chest_ic: Texture2D = null
 	var chest_txt: String = ""
