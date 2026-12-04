@@ -1313,12 +1313,13 @@ func _open_shop_popup() -> void:
 		AdManager.show_rewarded("shop_free_coins", func() -> void:
 			SaveManager.add_coins(60)
 			EventBus.sfx_requested.emit("coin", 1.0)
-			refresh_shop_state.call()
-			bal_lbl.pivot_offset = bal_lbl.size * 0.5
-			var tw_b: Tween = bal_lbl.create_tween()
-			tw_b.tween_property(bal_lbl, "scale", Vector2(1.26, 1.26), 0.10).set_trans(Tween.TRANS_BACK)
-			tw_b.tween_property(bal_lbl, "scale", Vector2.ONE, 0.15)
 			_refresh_ui()
+			if is_instance_valid(bal_lbl):
+				refresh_shop_state.call()
+				bal_lbl.pivot_offset = bal_lbl.size * 0.5
+				var tw_b: Tween = bal_lbl.create_tween()
+				tw_b.tween_property(bal_lbl, "scale", Vector2(1.26, 1.26), 0.10).set_trans(Tween.TRANS_BACK)
+				tw_b.tween_property(bal_lbl, "scale", Vector2.ONE, 0.15)
 		)
 	)
 	footer.add_child(btn_ad)

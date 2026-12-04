@@ -74,6 +74,7 @@ func _setup_callbacks() -> void:
 		_interstitial_loading = false
 		_interstitial_ad = null
 		print("[AdManager] Interstitial failed to load: ", err.message)
+		_schedule_retry_interstitial()
 
 	_interstitial_content_cb = FullScreenContentCallback.new()
 	_interstitial_content_cb.on_ad_dismissed_full_screen_content = func() -> void:
@@ -87,8 +88,10 @@ func _setup_callbacks() -> void:
 		_flush_interstitial_callback()
 
 	_reward_listener = OnUserEarnedRewardListener.new()
-	_reward_listener.on_user_earned_reward = func(_item: RewardedItem) -> void:
+	_reward_listener.on_user_earned_reward = func(item: RewardedItem) -> void:
+		print("[AdManager] User earned reward: %d %s" % [item.amount, item.type])
 		_earned_reward_flag = true
+		_grant_pending_reward()
 
 	_rewarded_load_cb = RewardedAdLoadCallback.new()
 	_rewarded_load_cb.on_ad_loaded = func(ad: RewardedAd) -> void:
@@ -100,19 +103,26 @@ func _setup_callbacks() -> void:
 		_rewarded_loading = false
 		_rewarded_ad = null
 		print("[AdManager] Rewarded failed to load: ", err.message)
+		_schedule_retry_rewarded()
 
 	_rewarded_content_cb = FullScreenContentCallback.new()
 	_rewarded_content_cb.on_ad_dismissed_full_screen_content = func() -> void:
-		var earned := _earned_reward_flag
-		_earned_reward_flag = false
-		_destroy_rewarded()
+		print("[AdManager] Rewarded ad dismissed (earned=%s)." % str(_earned_reward_flag))
+		if _earned_reward_flag:
+			_grant_pending_reward()
+		var old_ad: RewardedAd = _rewarded_ad
+		_rewarded_ad = null
 		_load_rewarded()
-		if earned:
-			_watched_rewarded_this_level = true
-			reset_interstitial_timer()
-			_flush_reward_callback()
-		else:
-			_pending_reward_cb = Callable()
+		# Delay destroying old_ad and clearing _pending_reward_cb so late on_user_earned_reward
+		# callbacks arriving after dismiss on Android still fire and grant the reward.
+		var cb_snapshot: Callable = _pending_reward_cb
+		get_tree().create_timer(1.5).timeout.connect(func() -> void:
+			if old_ad != null:
+				old_ad.destroy()
+			if cb_snapshot.is_valid() and _pending_reward_cb == cb_snapshot:
+				_pending_reward_cb = Callable()
+				_earned_reward_flag = false
+		)
 	_rewarded_content_cb.on_ad_failed_to_show_full_screen_content = func(err: AdError) -> void:
 		print("[AdManager] Rewarded failed to show: ", err.message)
 		_earned_reward_flag = false
@@ -179,11 +189,32 @@ func _destroy_rewarded() -> void:
 		_rewarded_ad = null
 
 
-func _flush_reward_callback() -> void:
+func _grant_pending_reward() -> void:
+	if not _pending_reward_cb.is_valid():
+		return
+	_watched_rewarded_this_level = true
+	reset_interstitial_timer()
 	var cb := _pending_reward_cb
 	_pending_reward_cb = Callable()
-	if cb.is_valid():
-		cb.call()
+	_earned_reward_flag = false
+	print("[AdManager] Granting rewarded callback.")
+	cb.call()
+
+
+func _schedule_retry_rewarded() -> void:
+	if not _is_android_runtime or not _is_initialized:
+		return
+	get_tree().create_timer(5.0).timeout.connect(func() -> void:
+		_load_rewarded()
+	)
+
+
+func _schedule_retry_interstitial() -> void:
+	if not _is_android_runtime or not _is_initialized or is_ads_removed():
+		return
+	get_tree().create_timer(8.0).timeout.connect(func() -> void:
+		_load_interstitial()
+	)
 
 
 func is_ads_removed() -> bool:

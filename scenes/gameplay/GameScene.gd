@@ -1639,9 +1639,10 @@ func _show_end_popup(won: bool, stars: int, reward_coins: int) -> void:
 			AdManager.show_rewarded("win_double_coins", func() -> void:
 				SaveManager.add_coins(reward_coins)
 				EventBus.sfx_requested.emit("coin", 1.0)
-				btn_ad.disabled = true
-				btn_ad.text = claimed_txt
-				if coin_lbl != null:
+				if is_instance_valid(btn_ad):
+					btn_ad.disabled = true
+					btn_ad.text = claimed_txt
+				if is_instance_valid(coin_lbl):
 					coin_lbl.text = "+%d" % (reward_coins * 2)
 					coin_lbl.pivot_offset = coin_lbl.size * 0.5
 					var tw_c: Tween = coin_lbl.create_tween()
@@ -1650,7 +1651,8 @@ func _show_end_popup(won: bool, stars: int, reward_coins: int) -> void:
 			)
 		else:
 			AdManager.show_rewarded("lose_extra", func() -> void:
-				apply_continue_grant.call(20.0)
+				if is_instance_valid(overlay):
+					apply_continue_grant.call(20.0)
 			)
 
 	var lose_ad_label: String = tr("LOSE_AD_SKYFALL") if game_mode == "SKY_FALL" else (tr("LOSE_AD_TIME") if is_shape_mode else tr("LOSE_AD_EXTRA"))
