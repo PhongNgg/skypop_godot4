@@ -28,10 +28,14 @@ var _island_anchors: Array[Dictionary] = []
 var _level_positions: Array[Vector2] = []
 var _chest_anchors: Array[Dictionary] = []
 var _island_nodes: Array[Dictionary] = []
+var _main_islands: Array[Dictionary] = []
+var _level_buttons: Array[Dictionary] = []
+var _all_star_sprites: Array[Dictionary] = []
 var _chest_nodes: Array[Dictionary] = []
 var _star_sprites: Array[Dictionary] = []
 var _cloud_sprites: Array[Dictionary] = []
 var _sparkle_sprites: Array[Dictionary] = []
+var _ribbon_mesh: ArrayMesh = null
 var _current_aura: Sprite2D = null
 var _current_btn_tween: Tween = null
 var _parent_scroll: ScrollContainer = null
@@ -79,8 +83,10 @@ func _rebuild_stage_map() -> void:
 	_last_center_x = eff_w * 0.5
 	_build_winding_curve()
 	_compute_level_and_chest_anchors()
+	_build_ribbon_mesh()
 	_build_sky_islands_and_ambient()
 	_populate_nodes(unlocked)
+	_update_culling_and_anim(0.0)
 	queue_redraw()
 
 func _build_winding_curve() -> void:
@@ -171,6 +177,7 @@ func _compute_level_and_chest_anchors() -> void:
 
 func _build_sky_islands_and_ambient() -> void:
 	_island_nodes.clear()
+	_main_islands.clear()
 	_cloud_sprites.clear()
 	_sparkle_sprites.clear()
 
@@ -219,6 +226,7 @@ func _build_sky_islands_and_ambient() -> void:
 		isl.modulate = island_tint
 		isl.z_index = -1
 		add_child(isl)
+		_main_islands.append({"node": isl, "y": ipos.y})
 
 		# Secondary smaller decorative clean island floating on the distant opposite edge
 		if idx_i % 2 == 1:
@@ -282,6 +290,8 @@ func _build_sky_islands_and_ambient() -> void:
 		})
 
 func _populate_nodes(unlocked: int) -> void:
+	_level_buttons.clear()
+	_all_star_sprites.clear()
 	_chest_nodes.clear()
 	_star_sprites.clear()
 
@@ -339,6 +349,7 @@ func _populate_nodes(unlocked: int) -> void:
 		else:
 			UiTheme.style_game_text(lbl, Color("#CBD5E1"), Color("#334155"), 6, Color("#1E293B"), Vector2i(0, 2))
 		btn.add_child(lbl)
+		_level_buttons.append({"node": btn, "y": pos.y})
 
 		if lv == unlocked:
 			_current_btn_tween = create_tween().set_loops()
@@ -361,6 +372,7 @@ func _populate_nodes(unlocked: int) -> void:
 				sp.modulate = Color.WHITE if earned else Color(0.18, 0.22, 0.34, 0.55)
 				sp.z_index = 6
 				add_child(sp)
+				_all_star_sprites.append({"node": sp, "y": sp.position.y})
 				if earned:
 					_star_sprites.append({"node": sp, "y": sp.position.y, "base_sc": base_sc, "phase": float(lv) * 0.7 + float(s_i) * 0.9})
 
@@ -408,32 +420,55 @@ func get_current_level_y() -> float:
 	return _level_positions[idx].y if not _level_positions.is_empty() else _map_height * 0.7
 
 func _process(delta: float) -> void:
+	_update_culling_and_anim(delta)
+
+
+func _update_culling_and_anim(delta: float) -> void:
 	_time += delta
 
-	var vis_top: float = -300.0
-	var vis_bottom: float = _map_height + 300.0
+	var vis_top: float = -340.0
+	var vis_bottom: float = _map_height + 340.0
 	if _parent_scroll != null:
-		vis_top = float(_parent_scroll.scroll_vertical) - 300.0
-		vis_bottom = vis_top + _parent_scroll.size.y + 600.0
+		vis_top = float(_parent_scroll.scroll_vertical) - 340.0
+		vis_bottom = vis_top + maxf(1080.0, _parent_scroll.size.y) + 680.0
+
+	for mi: Dictionary in _main_islands:
+		var my: float = float(mi["y"])
+		(mi["node"] as Sprite2D).visible = (my >= vis_top and my <= vis_bottom)
+
+	for lb: Dictionary in _level_buttons:
+		var ly: float = float(lb["y"])
+		(lb["node"] as Control).visible = (ly >= vis_top and ly <= vis_bottom)
+
+	for st: Dictionary in _all_star_sprites:
+		var sty: float = float(st["y"])
+		(st["node"] as Sprite2D).visible = (sty >= vis_top and sty <= vis_bottom)
 
 	for isl_d: Dictionary in _island_nodes:
 		var base_y: float = float(isl_d["base_y"])
-		if base_y < vis_top or base_y > vis_bottom:
+		var isl_sp: Sprite2D = isl_d["island"] as Sprite2D
+		var in_view: bool = (base_y >= vis_top and base_y <= vis_bottom)
+		isl_sp.visible = in_view
+		if not in_view:
 			continue
 		var phase: float = float(isl_d["phase"])
 		var bob: float = sin(_time * 1.65 + phase) * float(isl_d["amp"])
-		(isl_d["island"] as Sprite2D).position.y = base_y + bob
+		isl_sp.position.y = base_y + bob
 
 	for c: Dictionary in _chest_nodes:
 		var base_y: float = float(c["base_y"])
-		if base_y < vis_top or base_y > vis_bottom:
-			continue
-		var phase: float = float(c["phase"])
-		var cleared: bool = bool(c["cleared"])
-		var bob: float = sin(_time * 2.3 + phase) * (4.0 if cleared else 8.0)
 		var chest: Sprite2D = c["chest"] as Sprite2D
 		var aura: Sprite2D = c["aura"] as Sprite2D
 		var spark: Sprite2D = c["spark"] as Sprite2D
+		var cleared: bool = bool(c["cleared"])
+		var in_view: bool = (base_y >= vis_top and base_y <= vis_bottom)
+		chest.visible = in_view
+		aura.visible = in_view
+		spark.visible = in_view and (not cleared)
+		if not in_view:
+			continue
+		var phase: float = float(c["phase"])
+		var bob: float = sin(_time * 2.3 + phase) * (4.0 if cleared else 8.0)
 		chest.position.y = base_y + bob
 		aura.position.y = base_y - 6.0 + bob
 		if not cleared:
@@ -457,7 +492,9 @@ func _process(delta: float) -> void:
 
 	if _current_aura != null:
 		var ay: float = _current_aura.position.y
-		if ay >= vis_top and ay <= vis_bottom:
+		var aura_vis: bool = (ay >= vis_top and ay <= vis_bottom)
+		_current_aura.visible = aura_vis
+		if aura_vis:
 			var s_a: float = sin(_time * 3.4)
 			var a_sc: float = 2.15 + 0.32 * s_a
 			_current_aura.scale = Vector2(a_sc, a_sc * 0.70)
@@ -472,37 +509,67 @@ func _process(delta: float) -> void:
 			nx = wrap_max_x
 		cp["x"] = nx
 		var cy: float = float(cp["y"])
-		if cy >= vis_top and cy <= vis_bottom:
-			(cp["node"] as Sprite2D).position.x = nx
+		var cnode: Sprite2D = cp["node"] as Sprite2D
+		var in_view: bool = (cy >= vis_top and cy <= vis_bottom)
+		cnode.visible = in_view
+		if in_view:
+			cnode.position.x = nx
 
 	for sp_d: Dictionary in _sparkle_sprites:
 		var spy: float = float(sp_d["y"])
-		if spy < vis_top or spy > vis_bottom:
+		var node: Sprite2D = sp_d["node"] as Sprite2D
+		var in_view: bool = (spy >= vis_top and spy <= vis_bottom)
+		node.visible = in_view
+		if not in_view:
 			continue
 		var wave: float = sin(_time * 2.6 + float(sp_d["phase"])) * 0.5 + 0.5
 		var tw: float = 0.25 + 0.75 * wave * wave
 		var sc: float = float(sp_d["base_sc"]) * (0.8 + 0.3 * tw)
-		var node: Sprite2D = sp_d["node"] as Sprite2D
 		node.scale = Vector2(sc, sc)
 		node.modulate.a = tw * float(sp_d["max_alpha"])
 
-func _draw() -> void:
-	# Clean floating striped ribbon path over the Home Screen sky & 3D game islands (drawn ONCE)
+
+func _append_ribbon_strip(verts: PackedVector2Array, cols: PackedColorArray, pts: PackedVector2Array, normals: Array[Vector2], start_idx: int, end_idx: int, half_w: float, offset: Vector2, col: Color) -> void:
+	for j: int in range(start_idx, end_idx):
+		var a0: Vector2 = pts[j] + offset - normals[j] * half_w
+		var a1: Vector2 = pts[j] + offset + normals[j] * half_w
+		var b0: Vector2 = pts[j + 1] + offset - normals[j + 1] * half_w
+		var b1: Vector2 = pts[j + 1] + offset + normals[j + 1] * half_w
+		verts.append(a0)
+		verts.append(a1)
+		verts.append(b1)
+		verts.append(a0)
+		verts.append(b1)
+		verts.append(b0)
+		for _k: int in range(6):
+			cols.append(col)
+
+
+func _append_circle_tris(verts: PackedVector2Array, cols: PackedColorArray, center: Vector2, radius: float, col: Color, segs: int = 12) -> void:
+	for s_i: int in range(segs):
+		var a0: float = float(s_i) * TAU / float(segs)
+		var a1: float = float(s_i + 1) * TAU / float(segs)
+		verts.append(center)
+		verts.append(center + Vector2(cos(a0), sin(a0)) * radius)
+		verts.append(center + Vector2(cos(a1), sin(a1)) * radius)
+		cols.append(col)
+		cols.append(col)
+		cols.append(col)
+
+
+func _build_ribbon_mesh() -> void:
+	var verts := PackedVector2Array()
+	var cols := PackedColorArray()
+
 	var pts: PackedVector2Array = _curve.get_baked_points()
 	if pts.size() >= 2:
 		var normals: Array[Vector2] = []
 		normals.resize(pts.size())
-		var shadow_pts := PackedVector2Array()
-		shadow_pts.resize(pts.size())
-		var rim_pts := PackedVector2Array()
-		rim_pts.resize(pts.size())
 		for i: int in range(pts.size()):
 			var p_prev: Vector2 = pts[maxi(0, i - 1)]
 			var p_next: Vector2 = pts[mini(pts.size() - 1, i + 1)]
 			var tang: Vector2 = (p_next - p_prev).normalized()
 			normals[i] = Vector2(-tang.y, tang.x)
-			shadow_pts[i] = pts[i] + Vector2(0.0, 12.0)
-			rim_pts[i] = pts[i] + Vector2(0.0, 5.0)
 
 		var skyfall: bool = _is_skyfall_map()
 		var stripe_col: Color = Color("#38BDF8") if skyfall else Color("#FB923C")
@@ -510,22 +577,16 @@ func _draw() -> void:
 		var cream_col: Color = Color("#F0F9FF") if skyfall else Color("#FFFBEB")
 
 		# 1. Soft drop shadow & extruded 3D underside edge beneath the floating ribbon
-		draw_polyline(shadow_pts, Color(0.10, 0.22, 0.38, 0.28), 52.0, false)
-		draw_polyline(rim_pts, rim_col, 48.0, false)
+		_append_ribbon_strip(verts, cols, pts, normals, 0, pts.size() - 1, 26.0, Vector2(0.0, 12.0), Color(0.10, 0.22, 0.38, 0.28))
+		_append_ribbon_strip(verts, cols, pts, normals, 0, pts.size() - 1, 24.0, Vector2(0.0, 5.0), rim_col)
 
 		# 2. Alternating orange/cream (or sky-blue/white) striped ribbon segments
 		var tile_step: int = 3
-		var half_w: float = 21.0
 		var tile_idx: int = 0
 		var idx: int = 0
 		while idx < pts.size() - 1:
 			var end_idx: int = mini(pts.size() - 1, idx + tile_step)
-			var poly := PackedVector2Array()
-			for j: int in range(idx, end_idx + 1):
-				poly.append(pts[j] - normals[j] * half_w)
-			for j: int in range(end_idx, idx - 1, -1):
-				poly.append(pts[j] + normals[j] * half_w)
-			draw_colored_polygon(poly, stripe_col if (tile_idx % 2 == 0) else cream_col)
+			_append_ribbon_strip(verts, cols, pts, normals, idx, end_idx, 21.0, Vector2.ZERO, stripe_col if (tile_idx % 2 == 0) else cream_col)
 			tile_idx += 1
 			idx = end_idx
 
@@ -534,7 +595,7 @@ func _draw() -> void:
 		gloss_pts.resize(pts.size())
 		for i: int in range(pts.size()):
 			gloss_pts[i] = pts[i] - normals[i] * 8.0
-		draw_polyline(gloss_pts, Color(1.0, 1.0, 1.0, 0.38), 6.0, false)
+		_append_ribbon_strip(verts, cols, gloss_pts, normals, 0, gloss_pts.size() - 1, 3.0, Vector2.ZERO, Color(1.0, 1.0, 1.0, 0.38))
 
 	# 4. Golden stepping-dot bridge linking each reward level directly to its adjacent chest
 	for ca: Dictionary in _chest_anchors:
@@ -547,6 +608,23 @@ func _draw() -> void:
 			for step_i: int in range(3):
 				var t: float = float(step_i + 1) / 4.0
 				var dp: Vector2 = p_start.lerp(p_end, t)
-				draw_circle(dp + Vector2(0.0, 2.0), 6.5, Color(0.55, 0.25, 0.04, 0.45))
-				draw_circle(dp, 5.5, Color("#FDE047"))
-				draw_circle(dp, 2.5, Color("#FFFBEB"))
+				_append_circle_tris(verts, cols, dp + Vector2(0.0, 2.0), 6.5, Color(0.55, 0.25, 0.04, 0.45), 10)
+				_append_circle_tris(verts, cols, dp, 5.5, Color("#FDE047"), 10)
+				_append_circle_tris(verts, cols, dp, 2.5, Color("#FFFBEB"), 8)
+
+	if verts.is_empty():
+		_ribbon_mesh = null
+		return
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_COLOR] = cols
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	_ribbon_mesh = mesh
+
+
+func _draw() -> void:
+	# Batched ribbon path + stepping dots drawn in 1 single draw call
+	if _ribbon_mesh != null:
+		draw_mesh(_ribbon_mesh, null)

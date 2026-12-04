@@ -39,6 +39,17 @@ const COLOR_PALETTE: Dictionary = {
 
 const TARGET_VISUAL_DIAMETER: float = 110.0
 
+const COLOR_BATCH_Z: Dictionary = {
+	"RED": 1,
+	"BLUE": 2,
+	"GREEN": 3,
+	"YELLOW": 4,
+	"PURPLE": 5,
+	"PINK": 6,
+	"STONE": 7,
+	"CORE": 8,
+}
+
 var color_id: String = "BLUE"
 var obstacle_type: String = ""
 var special_type: String = ""
@@ -150,6 +161,7 @@ func setup(p_color: String, p_obstacle: String = "", p_special: String = "") -> 
 	_is_glowing_special = (not special_type.is_empty()) or (obstacle_type == "CORE")
 	_sprite.material = _get_shared_material(_is_glowing_special)
 	if _is_glowing_special:
+		z_index = 12
 		var fx_c: Color = get_fx_color()
 		if is_boss_core:
 			_aura_sprite.visible = false
@@ -162,6 +174,7 @@ func setup(p_color: String, p_obstacle: String = "", p_special: String = "") -> 
 		_sparkle_sprite.scale = Vector2(0.85, 0.85) if is_boss_core else Vector2(0.55, 0.55)
 		set_process(true)
 	else:
+		z_index = int(COLOR_BATCH_Z.get(tex_key, 1))
 		_aura_sprite.visible = false
 		_sparkle_sprite.visible = false
 		set_process(false)
@@ -224,6 +237,7 @@ func _process(delta: float) -> void:
 
 func start_drop() -> void:
 	is_dropping = true
+	z_index = 16
 	set_process(true)
 	drop_vel = Vector2(randf_range(-190.0, 190.0), randf_range(-340.0, -140.0))
 

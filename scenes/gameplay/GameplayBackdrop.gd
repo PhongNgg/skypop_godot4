@@ -59,8 +59,10 @@ func _ready() -> void:
 	_atmosphere_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if _mode == "SKY_FALL" or _biome_id == "sky_fall":
 		_atmosphere_overlay.color = Color(0.62, 0.90, 1.0, 0.16)
+		_atmosphere_overlay.visible = true
 	else:
 		_atmosphere_overlay.color = Color(0.0, 0.0, 0.0, 0.0)
+		_atmosphere_overlay.visible = false
 	add_child(_atmosphere_overlay)
 
 	# Layer 2: Multi-depth parallax clouds (faster drift in SKY_FALL)
@@ -216,24 +218,26 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	var is_boss: bool = (_mode == "BOSS" or _biome_id == "boss_storm")
-	for s: Dictionary in _sparkles:
-		var twinkle: float = 0.30 + 0.70 * pow(sin(_time * 2.4 + float(s["phase"])) * 0.5 + 0.5, 1.6)
-		var sz: float = float(s["size"]) * (0.85 + 0.30 * twinkle)
-		var pos: Vector2 = s["pos"]
-		var col: Color
-		if _fever_smooth > 0.2:
-			col = Color(1.0, 0.92, 0.55, twinkle * 0.92)
-		elif is_boss:
-			col = Color(0.88, 0.68, 1.0, twinkle * 0.78)
-		elif bool(s["warm"]):
-			col = Color(1.0, 0.96, 0.78, twinkle * 0.80)
-		else:
-			col = Color(0.76, 0.96, 1.0, twinkle * 0.82)
-
-		if bool(s["is_star"]):
-			draw_texture_rect(SPARKLE_TEX, Rect2(pos - Vector2(sz, sz) * 0.5, Vector2(sz, sz)), false, col)
-		else:
-			draw_texture_rect(GLOW_TEX, Rect2(pos - Vector2(sz, sz) * 0.45, Vector2(sz, sz) * 0.9), false, col)
+	# Two texture-batched passes (all SPARKLE_TEX then all GLOW_TEX) -> 2 draw calls instead of 28
+	for pass_star: bool in [true, false]:
+		var tex: Texture2D = SPARKLE_TEX if pass_star else GLOW_TEX
+		var sz_mul: float = 1.0 if pass_star else 0.9
+		for s: Dictionary in _sparkles:
+			if bool(s["is_star"]) != pass_star:
+				continue
+			var twinkle: float = 0.30 + 0.70 * pow(sin(_time * 2.4 + float(s["phase"])) * 0.5 + 0.5, 1.6)
+			var sz: float = float(s["size"]) * (0.85 + 0.30 * twinkle) * sz_mul
+			var pos: Vector2 = s["pos"]
+			var col: Color
+			if _fever_smooth > 0.2:
+				col = Color(1.0, 0.92, 0.55, twinkle * 0.92)
+			elif is_boss:
+				col = Color(0.88, 0.68, 1.0, twinkle * 0.78)
+			elif bool(s["warm"]):
+				col = Color(1.0, 0.96, 0.78, twinkle * 0.80)
+			else:
+				col = Color(0.76, 0.96, 1.0, twinkle * 0.82)
+			draw_texture_rect(tex, Rect2(pos - Vector2(sz, sz) * 0.5, Vector2(sz, sz)), false, col)
 
 	# Distant procedural storm lightning bolt in BOSS mode (crisp bolt without full-screen purple veil)
 	if _storm_flash_alpha > 0.01 and _storm_bolt_pts.size() >= 2:

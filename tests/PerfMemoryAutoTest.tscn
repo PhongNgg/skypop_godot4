@@ -1,0 +1,28 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://tests/PerfMemoryAutoTest.gd" id="1_perf_test"]
+
+[node name="PerfMemoryAutoTest" type="Node"]
+script = ExtResource("1_perf_test")
+
+[node name="SceneHost" type="Node" parent="."]
+
+[node name="ReportLayer" type="CanvasLayer" parent="."]
+layer = 110
+
+[node name="ReportPanel" type="PanelContainer" parent="ReportLayer"]
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 24.0
+offset_top = -540.0
+offset_right = -24.0
+offset_bottom = -24.0
+grow_horizontal = 2
+grow_vertical = 0
+
+[node name="ReportLabel" type="Label" parent="ReportLayer/ReportPanel"]
+layout_mode = 2
+text = "Initializing Perf & Memory Auto-Test..."
+autowrap_mode = 3

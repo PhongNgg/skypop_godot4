@@ -28,6 +28,7 @@ SaveManager="*res://autoload/SaveManager.gd"
 AudioManager="*res://autoload/AudioManager.gd"
 AdManager="*res://autoload/AdManager.gd"
 GameManager="*res://autoload/GameManager.gd"
+PerfOverlay="*res://scripts/debug/PerfOverlay.gd"
 
 [display]
 

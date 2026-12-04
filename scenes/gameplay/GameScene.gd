@@ -1965,7 +1965,7 @@ func _draw_pod_and_trail() -> void:
 			_pod_canvas.draw_circle(Vector2(rx, rail_top), 5.5, Color(0.94, 0.98, 1.0, 0.72))
 			_pod_canvas.draw_circle(Vector2(rx, rail_bot), 5.5, Color(0.94, 0.98, 1.0, 0.72))
 
-	# 1. Flight trail particles behind launched bubble
+	# 1. Flight trail particles behind launched bubble (batched: GLOW_TEX first, then circles)
 	for tr_p: Dictionary in _flight_trail:
 		var frac: float = clampf(float(tr_p["life"]) / maxf(0.01, float(tr_p["max_life"])), 0.0, 1.0)
 		var col: Color = tr_p["color"] as Color
@@ -1977,6 +1977,10 @@ func _draw_pod_and_trail() -> void:
 			false,
 			Color(col.r, col.g, col.b, frac * 0.65)
 		)
+	for tr_p: Dictionary in _flight_trail:
+		var frac: float = clampf(float(tr_p["life"]) / maxf(0.01, float(tr_p["max_life"])), 0.0, 1.0)
+		var rad: float = float(tr_p["rad"]) * frac
+		var pos: Vector2 = tr_p["pos"] as Vector2
 		_pod_canvas.draw_circle(pos, rad * 0.45, Color(1.0, 0.99, 0.95, frac * 0.85))
 
 	# 2. Glowing cyan aura + 3D metallic dual-bubble Launcher Pod
@@ -2050,6 +2054,9 @@ func _draw_aim_and_flash() -> void:
 		for k: int in range(_aim_points.size() - 1):
 			total_dist += _aim_points[k].distance_to(_aim_points[k + 1])
 
+		var dot_positions: PackedVector2Array = PackedVector2Array()
+		var dot_radii: PackedFloat32Array = PackedFloat32Array()
+		var dot_alphas: PackedFloat32Array = PackedFloat32Array()
 		for k: int in range(_aim_points.size() - 1):
 			var a: Vector2 = _aim_points[k]
 			var b: Vector2 = _aim_points[k + 1]
@@ -2060,17 +2067,26 @@ func _draw_aim_and_flash() -> void:
 				var t: float = (next_dot_d - accum) / seg_len
 				var p: Vector2 = a.lerp(b, t)
 				var prog: float = clampf(next_dot_d / maxf(1.0, total_dist), 0.0, 1.0)
-				var alpha: float = lerpf(0.96, 0.62, prog)
-				var dot_r: float = lerpf(7.6, 5.4, prog)
-				_aim_canvas.draw_texture_rect(
-					GLOW_TEX,
-					Rect2(p - Vector2(dot_r * 3.4, dot_r * 3.4), Vector2(dot_r * 6.8, dot_r * 6.8)),
-					false,
-					Color(aim_col.r, aim_col.g, aim_col.b, alpha * 0.62)
-				)
-				_aim_canvas.draw_circle(p, dot_r, Color(1.0, 0.99, 0.94, alpha))
+				dot_positions.append(p)
+				dot_radii.append(lerpf(7.6, 5.4, prog))
+				dot_alphas.append(lerpf(0.96, 0.62, prog))
 				next_dot_d += seg_spacing
 			accum += seg_len
+
+		# Pass 1: batched GLOW_TEX halos
+		for di: int in range(dot_positions.size()):
+			var p: Vector2 = dot_positions[di]
+			var dot_r: float = dot_radii[di]
+			var alpha: float = dot_alphas[di]
+			_aim_canvas.draw_texture_rect(
+				GLOW_TEX,
+				Rect2(p - Vector2(dot_r * 3.4, dot_r * 3.4), Vector2(dot_r * 6.8, dot_r * 6.8)),
+				false,
+				Color(aim_col.r, aim_col.g, aim_col.b, alpha * 0.62)
+			)
+		# Pass 2: crisp inner white dots
+		for di: int in range(dot_positions.size()):
+			_aim_canvas.draw_circle(dot_positions[di], dot_radii[di], Color(1.0, 0.99, 0.94, dot_alphas[di]))
 
 		# Highlight wall bounce contact points on left/right playfield edges
 		if layout != null:
