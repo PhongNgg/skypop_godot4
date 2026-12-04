@@ -47,6 +47,81 @@ var _path_curve: Curve2D = Curve2D.new()
 var _clouds: Array[Dictionary] = []
 var _sparkles: Array[Dictionary] = []
 
+## Concave (smile-arc) 3D cartoon label wrapping snugly along the front rim of each floating island
+class CurvedIslandLabel extends Control:
+	var mode_text: String = ""
+	var stat_text: String = ""
+	var font_size: int = 34
+	var arc_radius: float = 240.0
+	var _font: Font = null
+
+	func setup_arc(p_mode: String, p_stat: String, p_font_size: int, p_arc_radius: float) -> void:
+		mode_text = p_mode
+		stat_text = p_stat
+		font_size = p_font_size
+		arc_radius = p_arc_radius
+		_font = UiTheme.get_cartoon_font()
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		queue_redraw()
+
+	func set_values(p_mode: String, p_stat: String) -> void:
+		if not p_mode.is_empty():
+			mode_text = p_mode
+		stat_text = p_stat
+		queue_redraw()
+
+	func _draw() -> void:
+		if _font == null:
+			_font = UiTheme.get_cartoon_font()
+		if _font == null:
+			return
+		var full_txt: String = mode_text if stat_text.is_empty() else ("%s %s" % [mode_text, stat_text])
+		if full_txt.is_empty():
+			return
+		var mode_len: int = mode_text.length()
+
+		var draw_sz: int = font_size
+		var max_w: float = maxf(140.0, size.x * 0.94)
+		var total_w: float = _font.get_string_size(full_txt, HORIZONTAL_ALIGNMENT_LEFT, -1.0, draw_sz).x
+		if total_w > max_w:
+			draw_sz = maxi(28, int(floorf(float(draw_sz) * (max_w / maxf(1.0, total_w)))))
+
+		var char_ws: Array[float] = []
+		var total_adv: float = 0.0
+		var tracking: float = 1.5
+		for i: int in range(full_txt.length()):
+			var cw: float = _font.get_string_size(full_txt[i], HORIZONTAL_ALIGNMENT_LEFT, -1.0, draw_sz).x
+			char_ws.append(cw)
+			total_adv += cw + tracking
+		total_adv = maxf(1.0, total_adv - tracking)
+
+		var cx: float = size.x * 0.5
+		var cy: float = size.y * 0.62
+		var r: float = maxf(arc_radius, total_adv * 0.62)
+		var out_sz: int = maxi(8, int(roundf(float(draw_sz) * 0.24)))
+		var ascent: float = _font.get_ascent(draw_sz)
+		var cursor: float = -total_adv * 0.5
+
+		for i: int in range(full_txt.length()):
+			var ch: String = full_txt[i]
+			var cw: float = char_ws[i]
+			var mid_x: float = cursor + cw * 0.5
+			cursor += cw + tracking
+			if ch == " ":
+				continue
+			# Concave smile-arc wrapping around the bottom rim of the floating island
+			var ang: float = -mid_x / r
+			var px: float = cx + r * sin(mid_x / r)
+			var py: float = cy - r * (1.0 - cos(ang))
+			var fill_col: Color = UiTheme.GAME_TEXT_FILL if i < mode_len else Color("#FFFBEB")
+
+			draw_set_transform(Vector2(px, py), ang, Vector2.ONE)
+			var org := Vector2(-cw * 0.5, ascent * 0.35)
+			_font.draw_string_outline(get_canvas_item(), org + Vector2(0.0, 4.0), ch, HORIZONTAL_ALIGNMENT_LEFT, -1.0, draw_sz, out_sz + 3, UiTheme.GAME_TEXT_EXTRUDE)
+			_font.draw_string_outline(get_canvas_item(), org, ch, HORIZONTAL_ALIGNMENT_LEFT, -1.0, draw_sz, out_sz, UiTheme.GAME_TEXT_OUTLINE)
+			_font.draw_string(get_canvas_item(), org, ch, HORIZONTAL_ALIGNMENT_LEFT, -1.0, draw_sz, fill_col)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
 func _ready() -> void:
 	AdManager.show_banner()
 	EventBus.banner_height_changed.connect(_adjust_for_banner)
@@ -223,45 +298,12 @@ func _build_mode_islands() -> void:
 		spark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		holder.add_child(spark)
 
-		# Compact glossy floating pill badge at the foot of the island (mode name + minimal stat only)
-		var pill := PanelContainer.new()
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = d["pill_bg"] as Color
-		sb.border_color = d["pill_border"] as Color
-		sb.set_border_width_all(3)
-		sb.border_width_bottom = 6
-		sb.set_corner_radius_all(24)
-		sb.content_margin_left = 18
-		sb.content_margin_right = 18
-		sb.content_margin_top = 6
-		sb.content_margin_bottom = 8
-		sb.shadow_color = Color(0.0, 0.0, 0.0, 0.42)
-		sb.shadow_size = 8
-		sb.shadow_offset = Vector2(0, 4)
-		pill.add_theme_stylebox_override("panel", sb)
-		pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		pill.custom_minimum_size = Vector2(188.0, 50.0)
-		pill.position = Vector2((sz - 188.0) * 0.5, sz - 24.0)
-		holder.add_child(pill)
-
-		var row := HBoxContainer.new()
-		row.alignment = BoxContainer.ALIGNMENT_CENTER
-		row.add_theme_constant_override("separation", 10)
-		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		pill.add_child(row)
-
-		var name_lbl := Label.new()
-		name_lbl.text = str(d["title"])
-		name_lbl.add_theme_font_size_override("font_size", 26)
-		UiTheme.style_game_text(name_lbl, UiTheme.GAME_TEXT_FILL, UiTheme.GAME_TEXT_OUTLINE, 6, UiTheme.GAME_TEXT_EXTRUDE, Vector2i(0, 3))
-		name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.add_child(name_lbl)
-
-		var stat_lbl := Label.new()
-		stat_lbl.add_theme_font_size_override("font_size", 24)
-		UiTheme.style_game_text(stat_lbl, Color("#FFFBEB"), UiTheme.GAME_TEXT_OUTLINE, 6, UiTheme.GAME_TEXT_EXTRUDE, Vector2i(0, 3))
-		stat_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.add_child(stat_lbl)
+		# Large curved 3D mode title wrapping directly around the front rim of the floating island
+		var arc_lbl := CurvedIslandLabel.new()
+		arc_lbl.size = Vector2(sz * 1.24, 130.0)
+		arc_lbl.position = Vector2(-sz * 0.12, sz * 0.49)
+		arc_lbl.setup_arc(str(d["title"]), "", 52 if sz >= 340.0 else 48, sz * 0.76)
+		holder.add_child(arc_lbl)
 
 		# Entrance pop-in animation
 		holder.scale = Vector2(0.01, 0.01)
@@ -273,8 +315,7 @@ func _build_mode_islands() -> void:
 			"holder": holder,
 			"aura": aura,
 			"spark": spark,
-			"name_lbl": name_lbl,
-			"stat_lbl": stat_lbl,
+			"arc_lbl": arc_lbl,
 			"size": sz,
 			"phase": float(d["phase"]),
 			"base_pos": Vector2.ZERO,
@@ -481,18 +522,16 @@ func _refresh_ui() -> void:
 	var sf_lv: int = int(SaveManager.data.get("skyfall_best_stage", 1))
 
 	for item: Dictionary in _island_items:
-		var lbl: Label = item["stat_lbl"] as Label
-		var n_lbl: Label = item["name_lbl"] as Label
+		var arc_lbl: CurvedIslandLabel = item["arc_lbl"] as CurvedIslandLabel
 		match str(item["id"]):
 			"CLASSIC":
-				lbl.text = "%d" % lv
+				arc_lbl.set_values("CLASSIC", "")
 			"TIMED":
-				lbl.text = "#%d" % t_lv
+				arc_lbl.set_values("TIME", "")
 			"BOSS":
-				lbl.text = "#%d" % b_lv
+				arc_lbl.set_values("BOSS", "")
 			"SKY_FALL":
-				n_lbl.text = tr("UI_SKYFALL_TITLE")
-				lbl.text = "#%d" % sf_lv
+				arc_lbl.set_values(tr("UI_SKYFALL_TITLE"), "")
 
 func _on_bgm_pressed() -> void:
 	SaveManager.toggle_bgm()
