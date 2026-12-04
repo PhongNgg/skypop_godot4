@@ -4,11 +4,11 @@ extends Node
 ## Tích hợp bộ quy tắc chống làm phiền: ân hạn 3 màn đầu, giãn cách 2-3 màn & >= 120s,
 ## bỏ qua Interstitial nếu người chơi vừa xem Rewarded Ad, và chế độ giả lập trên PC Editor.
 
-# ID thử nghiệm chính thức của Google AdMob (THAY BẰNG ID THẬT TRƯỚC KHI XUẤT BẢN PRODUCTION)
-const ANDROID_APP_TEST_ID: String = "ca-app-pub-3940256099942544~3347511713"
-const ANDROID_BANNER_TEST_ID: String = "ca-app-pub-3940256099942544/9214589741"
-const ANDROID_INTERSTITIAL_TEST_ID: String = "ca-app-pub-3940256099942544/1033173712"
-const ANDROID_REWARDED_TEST_ID: String = "ca-app-pub-3940256099942544/5224354917"
+# ID Google AdMob Production chính thức cho SkyPop: Cloud Islands (Android)
+const ANDROID_APP_ID: String = "ca-app-pub-5728924803347821~1491904316"
+const ANDROID_BANNER_ID: String = "ca-app-pub-5728924803347821/6253276400"
+const ANDROID_INTERSTITIAL_ID: String = "ca-app-pub-5728924803347821/4712129875"
+const ANDROID_REWARDED_ID: String = "ca-app-pub-5728924803347821/1939073983"
 
 const MIN_LEVEL_FOR_INTERSTITIAL: int = 4
 const INTERSTITIAL_EVERY_N_LEVELS: int = 3
@@ -46,7 +46,7 @@ var _pending_reward_cb: Callable = Callable()
 func _ready() -> void:
 	_is_android_runtime = (OS.get_name() == "Android") and Engine.has_singleton("PoingGodotAdMob")
 	if not _is_android_runtime:
-		print("[AdManager] Running in mock/editor mode (Android AdMob Test IDs ready).")
+		print("[AdManager] Running in mock/editor mode (Android AdMob Production IDs ready).")
 		return
 
 	_setup_callbacks()
@@ -123,7 +123,7 @@ func _setup_callbacks() -> void:
 
 func _on_mobile_ads_initialized(_status: InitializationStatus) -> void:
 	_is_initialized = true
-	print("[AdManager] MobileAds initialized with Test App ID: ", ANDROID_APP_TEST_ID)
+	print("[AdManager] MobileAds initialized with App ID: ", ANDROID_APP_ID)
 	_load_interstitial()
 	_load_rewarded()
 	if _banner_visible and not is_ads_removed():
@@ -135,7 +135,7 @@ func _ensure_and_show_banner() -> void:
 		return
 	if _ad_view == null:
 		var ad_size := AdSize.get_current_orientation_anchored_adaptive_banner_ad_size(AdSize.FULL_WIDTH)
-		_ad_view = AdView.new(ANDROID_BANNER_TEST_ID, ad_size, AdPosition.BOTTOM)
+		_ad_view = AdView.new(ANDROID_BANNER_ID, ad_size, AdPosition.BOTTOM)
 		_ad_view.ad_listener = _banner_listener
 		_ad_view.load_ad(AdRequest.new())
 	else:
@@ -148,7 +148,7 @@ func _load_interstitial() -> void:
 	if _interstitial_ad != null or _interstitial_loading:
 		return
 	_interstitial_loading = true
-	InterstitialAdLoader.new().load(ANDROID_INTERSTITIAL_TEST_ID, AdRequest.new(), _interstitial_load_cb)
+	InterstitialAdLoader.new().load(ANDROID_INTERSTITIAL_ID, AdRequest.new(), _interstitial_load_cb)
 
 
 func _destroy_interstitial() -> void:
@@ -170,7 +170,7 @@ func _load_rewarded() -> void:
 	if _rewarded_ad != null or _rewarded_loading:
 		return
 	_rewarded_loading = true
-	RewardedAdLoader.new().load(ANDROID_REWARDED_TEST_ID, AdRequest.new(), _rewarded_load_cb)
+	RewardedAdLoader.new().load(ANDROID_REWARDED_ID, AdRequest.new(), _rewarded_load_cb)
 
 
 func _destroy_rewarded() -> void:
@@ -259,7 +259,7 @@ func show_rewarded(placement: String, on_rewarded: Callable) -> void:
 		if _rewarded_ad != null:
 			_earned_reward_flag = false
 			_pending_reward_cb = on_rewarded
-			print("[AdManager] Showing Android Rewarded test ad at placement: ", placement)
+			print("[AdManager] Showing Android Rewarded ad at placement: ", placement)
 			_rewarded_ad.show(_reward_listener)
 			return
 		_load_rewarded()
