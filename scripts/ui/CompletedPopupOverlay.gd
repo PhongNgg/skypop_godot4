@@ -679,6 +679,11 @@ func _ready() -> void:
 	_apply_safe_layout()
 	_play_enter_animation()
 
+func _exit_tree() -> void:
+	var vp: Viewport = get_viewport()
+	if vp != null and vp.size_changed.is_connected(_apply_safe_layout):
+		vp.size_changed.disconnect(_apply_safe_layout)
+
 func _apply_safe_layout() -> void:
 	if _safe_margin == null or _content_vb == null:
 		return

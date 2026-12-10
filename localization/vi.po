@@ -357,3 +357,6 @@ msgstr "TIA NGẮM 3 BẬT"
 
 msgid "GUIDE_AIM_DESC"
 msgstr "Hiển thị đường ngắm bật tường 3 lần cho cả màn chơi."
+
+msgid "SPLASH_LOADING"
+msgstr "ĐANG TẢI..."

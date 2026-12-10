@@ -357,3 +357,6 @@ msgstr "3-BOUNCE AIM"
 
 msgid "GUIDE_AIM_DESC"
 msgstr "Reveals a precision 3-bounce aim trajectory for the whole level."
+
+msgid "SPLASH_LOADING"
+msgstr "LOADING..."

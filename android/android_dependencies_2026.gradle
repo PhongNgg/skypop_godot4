@@ -20,6 +20,9 @@ android {
     defaultConfig {
         minSdk 24
         targetSdk 37
+        ndk {
+            debugSymbolLevel 'FULL'
+        }
     }
     compileOptions {
         // Required for Java 8+ APIs in modern AdMob / Firebase SDKs when minSdk < 26

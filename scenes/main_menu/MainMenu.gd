@@ -79,9 +79,16 @@ func _ready() -> void:
 	tw_play.tween_property(btn_play, "scale", Vector2.ONE, 0.75).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 	_refresh_ui()
-	call_deferred("_scroll_to_current_level")
+	if not get_tree().process_frame.is_connected(_scroll_to_current_level):
+		get_tree().process_frame.connect(_scroll_to_current_level, CONNECT_ONE_SHOT)
 
 func _exit_tree() -> void:
+	var tree: SceneTree = get_tree()
+	if tree != null and tree.process_frame.is_connected(_scroll_to_current_level):
+		tree.process_frame.disconnect(_scroll_to_current_level)
+	var vp: Viewport = get_viewport()
+	if vp != null and vp.size_changed.is_connected(_apply_adaptive_layout):
+		vp.size_changed.disconnect(_apply_adaptive_layout)
 	if EventBus.banner_height_changed.is_connected(_adjust_play_button):
 		EventBus.banner_height_changed.disconnect(_adjust_play_button)
 	if EventBus.coins_updated.is_connected(_on_coins_updated):
@@ -278,7 +285,8 @@ func _clamp_scroll_bounds() -> void:
 	scroll.scroll_vertical = int(roundf(_scroll_y_float))
 
 func _scroll_to_current_level() -> void:
-	await get_tree().process_frame
+	if not is_inside_tree() or scroll == null or stage_map == null:
+		return
 	var vp_h: float = scroll.size.y if scroll.size.y > 100.0 else get_viewport_rect().size.y
 	var max_scroll: float = _get_max_scroll()
 	var target_y: float = clampf(stage_map.get_current_level_y() - vp_h * 0.55, 0.0, max_scroll)

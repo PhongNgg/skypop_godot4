@@ -168,6 +168,9 @@ func _ready() -> void:
 	_refresh_hud()
 
 func _exit_tree() -> void:
+	var vp: Viewport = get_viewport()
+	if vp != null and vp.size_changed.is_connected(_apply_adaptive_layout):
+		vp.size_changed.disconnect(_apply_adaptive_layout)
 	if EventBus.banner_height_changed.is_connected(_adjust_for_banner):
 		EventBus.banner_height_changed.disconnect(_adjust_for_banner)
 	if EventBus.settings_changed.is_connected(_refresh_audio_buttons):
@@ -375,9 +378,9 @@ func _apply_adaptive_layout() -> void:
 	var hud_w: float = maxf(320.0, layout.viewport_size.x - top_margin_l - top_margin_r)
 	var hud_s: float = clampf(hud_w / 1024.0, 0.56, 1.12)
 	var back_sz: float = clampf(floorf(116.0 * hud_s), 72.0, 122.0)
-	var aud_sz: float = clampf(floorf(68.0 * hud_s), 48.0, 74.0)
+	var aud_sz: float = clampf(floorf(78.0 * hud_s), 60.0, 84.0)
 	var top_sep: int = maxi(6, int(roundf(10.0 * hud_s)))
-	var aud_sep: int = maxi(4, int(roundf(6.0 * hud_s)))
+	var aud_sep: int = maxi(6, int(roundf(8.0 * hud_s)))
 	var top_h: float = maxf(back_sz, aud_sz * 2.0 + float(aud_sep)) + 4.0
 
 	btn_back.custom_minimum_size = Vector2(back_sz, back_sz)

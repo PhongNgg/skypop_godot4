@@ -105,12 +105,12 @@ theme_override_constants/separation = 6
 alignment = 1
 
 [node name="BtnBgm" type="Button" parent="HudLayer/TopBar/AudioColumn"]
-custom_minimum_size = Vector2(68, 68)
+custom_minimum_size = Vector2(78, 78)
 size_flags_horizontal = 8
 text = ""
 
 [node name="BtnSound" type="Button" parent="HudLayer/TopBar/AudioColumn"]
-custom_minimum_size = Vector2(68, 68)
+custom_minimum_size = Vector2(78, 78)
 size_flags_horizontal = 8
 text = ""
 

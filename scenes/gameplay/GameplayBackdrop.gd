@@ -133,6 +133,9 @@ func _ready() -> void:
 	EventBus.fx_combo_fever.connect(_on_combo_fever)
 
 func _exit_tree() -> void:
+	var vp: Viewport = get_viewport()
+	if vp != null and vp.size_changed.is_connected(_on_viewport_resized):
+		vp.size_changed.disconnect(_on_viewport_resized)
 	if _shock_tween != null and _shock_tween.is_valid():
 		_shock_tween.kill()
 	if EventBus.fx_shockwave.is_connected(_on_shockwave):

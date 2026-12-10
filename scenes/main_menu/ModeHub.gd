@@ -154,6 +154,9 @@ func _ready() -> void:
 	_refresh_ui()
 
 func _exit_tree() -> void:
+	var vp: Viewport = get_viewport()
+	if vp != null and vp.size_changed.is_connected(_apply_adaptive_layout):
+		vp.size_changed.disconnect(_apply_adaptive_layout)
 	if EventBus.banner_height_changed.is_connected(_adjust_for_banner):
 		EventBus.banner_height_changed.disconnect(_adjust_for_banner)
 	if EventBus.coins_updated.is_connected(_on_coins_updated):

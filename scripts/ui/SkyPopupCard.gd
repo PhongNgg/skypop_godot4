@@ -253,6 +253,11 @@ func _ready() -> void:
 	_apply_safe_layout()
 	_play_enter_animation()
 
+func _exit_tree() -> void:
+	var vp: Viewport = get_viewport()
+	if vp != null and vp.size_changed.is_connected(_apply_safe_layout):
+		vp.size_changed.disconnect(_apply_safe_layout)
+
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and _allow_back_close and not _is_closing:
 		EventBus.sfx_requested.emit("ui_click", 1.0)

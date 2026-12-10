@@ -86,7 +86,7 @@ static func _get_booster_meta(booster_id: String) -> Dictionary:
 func setup_booster(booster_id: String, layout: ViewportAdapter, anchor_bottom_y: float) -> void:
 	_booster_id = booster_id.to_lower()
 	_is_dismissing = false
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	position = Vector2.ZERO
 	if layout != null:
 		size = layout.viewport_size
@@ -201,7 +201,7 @@ func setup_booster(booster_id: String, layout: ViewportAdapter, anchor_bottom_y:
 func update_layout(layout: ViewportAdapter, anchor_bottom_y: float) -> void:
 	if _card == null or layout == null:
 		return
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	position = Vector2.ZERO
 	size = layout.viewport_size
 
