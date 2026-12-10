@@ -170,13 +170,13 @@ msgid "LOSE_AD_EXTRA"
 msgstr "Xem Ads nhận +5 bóng"
 
 msgid "LOSE_COIN_SHOTS"
-msgstr "Tiếp tục +5 bóng (%d)"
+msgstr "Tiếp tục +5 bóng • %d Xu"
 
 msgid "LOSE_COIN_TIME"
-msgstr "Tiếp tục +15 giây (%d)"
+msgstr "Tiếp tục +15 giây • %d Xu"
 
 msgid "LOSE_COIN_SKYFALL"
-msgstr "Xóa 2 hàng (%d)"
+msgstr "Xóa 2 hàng • %d Xu"
 
 msgid "LOSE_RETRY"
 msgstr "Chơi lại màn này"

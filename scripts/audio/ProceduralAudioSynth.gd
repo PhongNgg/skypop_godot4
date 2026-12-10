@@ -5,24 +5,44 @@ extends RefCounted
 ## Không sử dụng bất kỳ tệp âm thanh hay bản ghi nào của bên thứ ba (0% rủi ro bản quyền).
 
 const SAMPLE_RATE: int = 22050
+const LOOP_HEAD_PAD_SAMPLES: int = 4
+const TAIL_PAD_SAMPLES: int = 64
 
 static func _make_wav(samples: PackedFloat32Array, loop: bool = false) -> AudioStreamWAV:
-	var data := PackedByteArray()
-	data.resize(samples.size() * 2)
-	for i in range(samples.size()):
-		var clamped: float = clampf(samples[i], -1.0, 1.0)
-		var pcm: int = int(roundf(clamped * 32767.0))
-		data[i * 2] = pcm & 0xFF
-		data[i * 2 + 1] = (pcm >> 8) & 0xFF
-	var wav := AudioStreamWAV.new()
+	var sample_count: int = samples.size()
+	var wav: AudioStreamWAV = AudioStreamWAV.new()
 	wav.format = AudioStreamWAV.FORMAT_16_BITS
 	wav.mix_rate = SAMPLE_RATE
 	wav.stereo = false
+	if sample_count <= 0:
+		wav.loop_mode = AudioStreamWAV.LOOP_DISABLED
+		return wav
+
+	var head_pad: int = LOOP_HEAD_PAD_SAMPLES if loop else 0
+	var total_samples: int = head_pad + sample_count + TAIL_PAD_SAMPLES
+	var data: PackedByteArray = PackedByteArray()
+	data.resize(total_samples * 2)
+	for i: int in range(head_pad):
+		data.encode_s16(i * 2, 0)
+	for i: int in range(sample_count):
+		var raw: float = samples[i]
+		if is_nan(raw) or is_inf(raw):
+			raw = 0.0
+		var clamped: float = clampf(raw, -1.0, 1.0)
+		var pcm: int = clampi(int(roundf(clamped * 32767.0)), -32768, 32767)
+		data.encode_s16((head_pad + i) * 2, pcm)
+	for i: int in range(head_pad + sample_count, total_samples):
+		data.encode_s16(i * 2, 0)
+
 	wav.data = data
-	if loop:
+	if loop and sample_count >= 2:
 		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		wav.loop_begin = head_pad
+		wav.loop_end = head_pad + sample_count - 1
+	else:
+		wav.loop_mode = AudioStreamWAV.LOOP_DISABLED
 		wav.loop_begin = 0
-		wav.loop_end = samples.size()
+		wav.loop_end = 0
 	return wav
 
 static func _envelope(t: float, dur: float, attack: float = 0.008) -> float:
@@ -30,7 +50,7 @@ static func _envelope(t: float, dur: float, attack: float = 0.008) -> float:
 		return t / maxf(attack, 0.0001)
 	return clampf(1.0 - (t - attack) / maxf(dur - attack, 0.0001), 0.0, 1.0)
 
-static func generate_sfx_bank() -> Dictionary:
+static func generate_sfx_bank() -> Dictionary[String, AudioStreamWAV]:
 	return {
 		"shoot": _gen_sweep(310.0, 650.0, 0.085, 0.55, false),
 		"bounce": _gen_sweep(540.0, 360.0, 0.055, 0.45, true),
@@ -39,12 +59,12 @@ static func generate_sfx_bank() -> Dictionary:
 		"bomb": _gen_bomb(),
 		"lightning": _gen_lightning(),
 		"fire": _gen_fire(),
-		"rainbow": _gen_arpeggio([523.25, 659.25, 783.99, 1046.5], 0.06, 0.48),
-		"coin": _gen_arpeggio([783.99, 1046.5], 0.065, 0.45),
+		"rainbow": _gen_arpeggio(PackedFloat32Array([523.25, 659.25, 783.99, 1046.5]), 0.06, 0.48),
+		"coin": _gen_arpeggio(PackedFloat32Array([783.99, 1046.5]), 0.065, 0.45),
 		"swap": _gen_sweep(420.0, 580.0, 0.045, 0.35, false),
 		"ui_click": _gen_sweep(680.0, 820.0, 0.035, 0.3, false),
-		"win": _gen_arpeggio([523.25, 659.25, 783.99, 1046.5, 1318.5], 0.09, 0.5),
-		"lose": _gen_arpeggio([440.0, 392.0, 329.63], 0.14, 0.45),
+		"win": _gen_arpeggio(PackedFloat32Array([523.25, 659.25, 783.99, 1046.5, 1318.5]), 0.09, 0.5),
+		"lose": _gen_arpeggio(PackedFloat32Array([440.0, 392.0, 329.63]), 0.14, 0.45),
 	}
 
 static func _gen_sweep(f0: float, f1: float, dur: float, amp: float, triangle: bool) -> AudioStreamWAV:
@@ -131,17 +151,17 @@ static func _gen_fire() -> AudioStreamWAV:
 		buf[i] = lp * 0.85 * env
 	return _make_wav(buf)
 
-static func _gen_arpeggio(freqs: Array, note_dur: float, amp: float) -> AudioStreamWAV:
+static func _gen_arpeggio(freqs: PackedFloat32Array, note_dur: float, amp: float) -> AudioStreamWAV:
 	var total_dur: float = float(freqs.size()) * note_dur + 0.08
-	var count := int(total_dur * SAMPLE_RATE)
-	var buf := PackedFloat32Array()
+	var count: int = int(total_dur * SAMPLE_RATE)
+	var buf: PackedFloat32Array = PackedFloat32Array()
 	buf.resize(count)
-	for n in range(freqs.size()):
-		var start_idx := int(float(n) * note_dur * SAMPLE_RATE)
-		var len_idx := int((note_dur + 0.07) * SAMPLE_RATE)
-		var f: float = float(freqs[n])
-		for j in range(len_idx):
-			var idx := start_idx + j
+	for n: int in range(freqs.size()):
+		var start_idx: int = int(float(n) * note_dur * SAMPLE_RATE)
+		var len_idx: int = int((note_dur + 0.07) * SAMPLE_RATE)
+		var f: float = freqs[n]
+		for j: int in range(len_idx):
+			var idx: int = start_idx + j
 			if idx >= count:
 				break
 			var t: float = float(j) / float(SAMPLE_RATE)
@@ -169,11 +189,11 @@ static func generate_bgm_loop() -> AudioStreamWAV:
 	# Bass ấm 4 hợp âm (C3 - G2 - A2 - F2)
 	var bass: Array[float] = [130.81, 98.00, 110.00, 87.31]
 
-	for s_idx in range(steps):
-		var start_i := int(float(s_idx) * step_dur * SAMPLE_RATE)
-		var step_len := int(step_dur * SAMPLE_RATE)
+	for s_idx: int in range(steps):
+		var start_i: int = int(float(s_idx) * step_dur * SAMPLE_RATE)
+		var step_len: int = int(step_dur * SAMPLE_RATE)
 		var m_freq: float = melody[s_idx]
-		var b_freq: float = bass[(s_idx / 8) % bass.size()]
+		var b_freq: float = bass[(s_idx >> 3) % bass.size()]
 
 		for j in range(step_len):
 			var idx := start_i + j

@@ -141,7 +141,7 @@ func _notification(what: int) -> void:
 func _ready() -> void:
 	AdManager.show_banner()
 	EventBus.banner_height_changed.connect(_adjust_for_banner)
-	EventBus.coins_updated.connect(func(_c: int) -> void: _refresh_ui())
+	EventBus.coins_updated.connect(_on_coins_updated)
 	EventBus.settings_changed.connect(_refresh_ui)
 	get_viewport().size_changed.connect(_apply_adaptive_layout)
 
@@ -151,6 +151,17 @@ func _ready() -> void:
 	_build_mode_islands()
 	_apply_theme()
 	_apply_adaptive_layout()
+	_refresh_ui()
+
+func _exit_tree() -> void:
+	if EventBus.banner_height_changed.is_connected(_adjust_for_banner):
+		EventBus.banner_height_changed.disconnect(_adjust_for_banner)
+	if EventBus.coins_updated.is_connected(_on_coins_updated):
+		EventBus.coins_updated.disconnect(_on_coins_updated)
+	if EventBus.settings_changed.is_connected(_refresh_ui):
+		EventBus.settings_changed.disconnect(_refresh_ui)
+
+func _on_coins_updated(_c: int) -> void:
 	_refresh_ui()
 
 func _init_ambient_sky() -> void:

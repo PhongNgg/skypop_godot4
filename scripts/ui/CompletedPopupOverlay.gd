@@ -609,13 +609,14 @@ func build(cfg: Dictionary) -> void:
 
 		var btn_coin_cont := Button.new()
 		btn_coin_cont.custom_minimum_size = Vector2(cta_w, cta_h)
-		btn_coin_cont.add_theme_font_size_override("font_size", int(roundf(36.0 * s)))
-		btn_coin_cont.add_theme_constant_override("icon_max_width", int(roundf(50.0 * s)))
+		var coin_icon_w: int = int(roundf(50.0 * s))
+		btn_coin_cont.add_theme_constant_override("icon_max_width", coin_icon_w)
 		btn_coin_cont.text = coin_continue_text
 		btn_coin_cont.icon = COIN_TEX
 		btn_coin_cont.expand_icon = true
 		btn_coin_cont.disabled = not coin_continue_enabled
 		UiTheme.style_glossy_cta(btn_coin_cont, Color("#D97706"), Color("#FDE047"), Color(0.96, 0.68, 0.16, 0.44), cta_rad)
+		_fit_cta_button_font(btn_coin_cont, cta_w, int(roundf(36.0 * s)), float(coin_icon_w))
 		UiTheme.attach_press_bounce(btn_coin_cont)
 		btn_coin_cont.pressed.connect(func() -> void:
 			EventBus.sfx_requested.emit("ui_click", 1.0)
@@ -631,8 +632,8 @@ func build(cfg: Dictionary) -> void:
 
 		var btn_ad := Button.new()
 		btn_ad.custom_minimum_size = Vector2(cta_w, cta_h)
-		btn_ad.add_theme_font_size_override("font_size", int(roundf(36.0 * s)))
-		btn_ad.add_theme_constant_override("icon_max_width", int(roundf(50.0 * s)))
+		var ad_icon_w: int = int(roundf(50.0 * s))
+		btn_ad.add_theme_constant_override("icon_max_width", ad_icon_w)
 		btn_ad.text = ad_text
 		if _won:
 			btn_ad.icon = COIN_TEX
@@ -640,6 +641,7 @@ func build(cfg: Dictionary) -> void:
 			UiTheme.style_glossy_cta(btn_ad, Color("#D97706"), Color("#FDE047"), Color(0.96, 0.68, 0.16, 0.42), cta_rad)
 		else:
 			UiTheme.style_glossy_cta(btn_ad, Color("#DB2777"), Color("#FBCFE8"), Color(0.94, 0.28, 0.62, 0.48), cta_rad)
+		_fit_cta_button_font(btn_ad, cta_w, int(roundf(36.0 * s)), float(ad_icon_w) if btn_ad.icon != null else 0.0)
 		UiTheme.attach_press_bounce(btn_ad)
 		btn_ad.pressed.connect(func() -> void:
 			EventBus.sfx_requested.emit("ui_click", 1.0)
@@ -720,9 +722,28 @@ func _apply_safe_layout() -> void:
 
 	var cta_w: float = minf(660.0 * s, inner_w - 16.0)
 	var cta_h: float = 100.0 * s
+	var cta_base_font: int = int(roundf(36.0 * s))
+	var cta_icon_w: int = int(roundf(46.0 * s))
 	for btn_cta: Button in _cta_buttons:
 		if is_instance_valid(btn_cta):
 			btn_cta.custom_minimum_size = Vector2(cta_w, cta_h)
+			btn_cta.add_theme_constant_override("icon_max_width", cta_icon_w)
+			_fit_cta_button_font(btn_cta, cta_w, cta_base_font, float(cta_icon_w) if btn_cta.icon != null else 0.0)
+
+func _fit_cta_button_font(btn: Button, btn_w: float, base_font_size: int, icon_w: float) -> void:
+	var fnt: Font = btn.get_theme_font("font")
+	if fnt == null:
+		fnt = UiTheme.get_cartoon_font()
+	var fit_size: int = maxi(18, base_font_size)
+	if fnt != null and not btn.text.is_empty():
+		var horiz_pad: float = 64.0 + (icon_w + 18.0 if icon_w > 0.0 else 0.0)
+		var max_text_w: float = maxf(140.0, btn_w - horiz_pad)
+		var measured_w: float = fnt.get_string_size(btn.text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, fit_size).x
+		if measured_w > max_text_w:
+			fit_size = maxi(18, int(floorf(float(fit_size) * (max_text_w / maxf(1.0, measured_w)))))
+			while fit_size > 18 and fnt.get_string_size(btn.text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, fit_size).x > max_text_w:
+				fit_size -= 1
+	btn.add_theme_font_size_override("font_size", fit_size)
 
 func _draw_dialog_stripes() -> void:
 	if _dialog_panel == null:

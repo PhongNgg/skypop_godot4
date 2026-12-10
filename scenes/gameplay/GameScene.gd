@@ -167,6 +167,14 @@ func _ready() -> void:
 	_apply_adaptive_layout()
 	_refresh_hud()
 
+func _exit_tree() -> void:
+	if EventBus.banner_height_changed.is_connected(_adjust_for_banner):
+		EventBus.banner_height_changed.disconnect(_adjust_for_banner)
+	if EventBus.settings_changed.is_connected(_refresh_audio_buttons):
+		EventBus.settings_changed.disconnect(_refresh_audio_buttons)
+	if EventBus.inventory_updated.is_connected(_refresh_powerup_buttons):
+		EventBus.inventory_updated.disconnect(_refresh_powerup_buttons)
+
 func _build_star_meter_hud() -> void:
 	_star_meter_panel = PanelContainer.new()
 	UiTheme.style_hud_bar_panel(_star_meter_panel)
@@ -1444,13 +1452,19 @@ func _clear_skyfall_bottom_rows(rows_to_clear: int) -> void:
 	skyfall_timer = skyfall_interval
 	board_pivot.position = Vector2.ZERO
 
+static var _shared_lightning_mat: ShaderMaterial = null
+
+static func _get_shared_lightning_material() -> ShaderMaterial:
+	if _shared_lightning_mat == null:
+		_shared_lightning_mat = ShaderMaterial.new()
+		_shared_lightning_mat.shader = LIGHTNING_SHADER
+	return _shared_lightning_mat
+
 func _spawn_lightning_beam(y_pos: float) -> void:
 	var line := Line2D.new()
 	line.width = 28.0
 	line.default_color = Color("#FEF08A")
-	var mat := ShaderMaterial.new()
-	mat.shader = LIGHTNING_SHADER
-	line.material = mat
+	line.material = _get_shared_lightning_material()
 	for i: int in range(15):
 		line.add_point(Vector2(40.0 + float(i) * 72.0, y_pos + randf_range(-24.0, 24.0)))
 	fx_layer.add_child(line)

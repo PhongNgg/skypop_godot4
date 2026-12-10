@@ -1,64 +1,130 @@
 extends Node
 
-var _sfx_bank: Dictionary = {}
+const SFX_POOL_SIZE: int = 8
+const MIN_PITCH_SCALE: float = 0.5
+const MAX_PITCH_SCALE: float = 2.0
+
+var _sfx_bank: Dictionary[String, AudioStreamWAV] = {}
 var _sfx_players: Array[AudioStreamPlayer] = []
-var _bgm_player: AudioStreamPlayer
+var _sfx_steal_index: int = 0
+var _bgm_stream: AudioStreamWAV = null
+var _bgm_player: AudioStreamPlayer = null
+var _app_paused: bool = false
+var _ad_paused: bool = false
 
 func _ready() -> void:
 	_sfx_bank = ProceduralAudioSynth.generate_sfx_bank()
-	for i in range(8):
-		var p := AudioStreamPlayer.new()
+	for _i: int in range(SFX_POOL_SIZE):
+		var p: AudioStreamPlayer = AudioStreamPlayer.new()
 		p.bus = &"SFX"
 		add_child(p)
 		_sfx_players.append(p)
 
+	_bgm_stream = ProceduralAudioSynth.generate_bgm_loop()
 	_bgm_player = AudioStreamPlayer.new()
 	_bgm_player.bus = &"BGM"
-	_bgm_player.stream = ProceduralAudioSynth.generate_bgm_loop()
+	_bgm_player.stream = _bgm_stream
 	add_child(_bgm_player)
 	EventBus.settings_changed.connect(apply_settings)
 	EventBus.sfx_requested.connect(play_sfx)
 	EventBus.vibrate_requested.connect(vibrate)
-	apply_settings()
 	_bgm_player.play()
+	apply_settings()
+
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT:
+			_app_paused = true
+			if _bgm_player != null:
+				_bgm_player.stream_paused = true
+			_stop_all_sfx()
+		NOTIFICATION_APPLICATION_RESUMED, NOTIFICATION_APPLICATION_FOCUS_IN:
+			_app_paused = false
+			apply_settings()
+		NOTIFICATION_WM_CLOSE_REQUEST:
+			_stop_all_audio()
+
+func _exit_tree() -> void:
+	_stop_all_audio()
+
+func set_ad_audio_paused(paused: bool) -> void:
+	if _ad_paused == paused:
+		return
+	_ad_paused = paused
+	if _ad_paused:
+		if _bgm_player != null:
+			_bgm_player.stream_paused = true
+		_stop_all_sfx()
+	else:
+		apply_settings()
+
+func _stop_all_sfx() -> void:
+	for p: AudioStreamPlayer in _sfx_players:
+		if p != null and p.playing:
+			p.stop()
+
+func _stop_all_audio() -> void:
+	_stop_all_sfx()
+	if _bgm_player != null and _bgm_player.playing:
+		_bgm_player.stop()
 
 func apply_settings() -> void:
-	var s: Dictionary = SaveManager.data["settings"]
-	var master_idx := AudioServer.get_bus_index(&"Master")
-	var bgm_idx := AudioServer.get_bus_index(&"BGM")
-	var sfx_idx := AudioServer.get_bus_index(&"SFX")
+	var s: Dictionary = SaveManager.data.get("settings", {}) as Dictionary
+	var master_idx: int = AudioServer.get_bus_index(&"Master")
+	var bgm_idx: int = AudioServer.get_bus_index(&"BGM")
+	var sfx_idx: int = AudioServer.get_bus_index(&"SFX")
 	var sound_on: bool = bool(s.get("sound_enabled", true))
 	var bgm_on: bool = bool(s.get("bgm_enabled", true))
+	var v_bgm: float = float(s.get("bgm_volume", 0.75))
+	var v_sfx: float = float(s.get("sfx_volume", 1.0))
 	if master_idx >= 0:
 		AudioServer.set_bus_mute(master_idx, not sound_on)
 	if bgm_idx >= 0:
-		var v_bgm: float = float(s.get("bgm_volume", 0.75))
 		AudioServer.set_bus_mute(bgm_idx, (not sound_on) or (not bgm_on) or v_bgm <= 0.01)
 		AudioServer.set_bus_volume_db(bgm_idx, linear_to_db(maxf(v_bgm, 0.01)))
 	if sfx_idx >= 0:
-		var v_sfx: float = float(s.get("sfx_volume", 1.0))
 		AudioServer.set_bus_mute(sfx_idx, (not sound_on) or v_sfx <= 0.01)
 		AudioServer.set_bus_volume_db(sfx_idx, linear_to_db(maxf(v_sfx, 0.01)))
+	if not sound_on:
+		_stop_all_sfx()
+	if _bgm_player != null:
+		var bgm_active: bool = sound_on and bgm_on and v_bgm > 0.01 and (not _app_paused) and (not _ad_paused)
+		_bgm_player.stream_paused = not bgm_active
+		if bgm_active and not _bgm_player.playing:
+			_bgm_player.play()
 
-func play_sfx(name: String, pitch_scale: float = 1.0) -> void:
-	if not SaveManager.is_sound_enabled():
+func play_sfx(sfx_name: String, pitch_scale: float = 1.0) -> void:
+	if _app_paused or _ad_paused or not SaveManager.is_sound_enabled():
 		return
-	if not _sfx_bank.has(name):
+	if _sfx_players.is_empty():
 		return
-	for p in _sfx_players:
+	var wav: AudioStreamWAV = _sfx_bank.get(sfx_name, null) as AudioStreamWAV
+	if wav == null:
+		return
+	var safe_pitch: float = 1.0
+	if not is_nan(pitch_scale) and not is_inf(pitch_scale):
+		safe_pitch = clampf(pitch_scale, MIN_PITCH_SCALE, MAX_PITCH_SCALE)
+
+	var target: AudioStreamPlayer = null
+	for p: AudioStreamPlayer in _sfx_players:
 		if not p.playing:
-			p.stream = _sfx_bank[name]
-			p.pitch_scale = pitch_scale
-			p.play()
-			return
-	_sfx_players[0].stream = _sfx_bank[name]
-	_sfx_players[0].pitch_scale = pitch_scale
-	_sfx_players[0].play()
+			target = p
+			break
+	if target == null:
+		target = _sfx_players[_sfx_steal_index]
+		_sfx_steal_index = (_sfx_steal_index + 1) % _sfx_players.size()
+		target.stop()
+
+	if target.stream != wav:
+		target.stream = wav
+	target.pitch_scale = safe_pitch
+	target.play()
 
 func play_pop_combo(combo: int) -> void:
 	var semitones: int = clampi(combo, 0, 12)
 	play_sfx("pop", pow(2.0, float(semitones) / 12.0))
 
 func vibrate(duration_ms: int = 40) -> void:
-	if bool(SaveManager.data["settings"].get("vibration_enabled", true)):
-		Input.vibrate_handheld(duration_ms)
+	var s: Dictionary = SaveManager.data.get("settings", {}) as Dictionary
+	if bool(s.get("vibration_enabled", true)):
+		Input.vibrate_handheld(maxi(1, duration_ms))

@@ -46,8 +46,11 @@ func _mount(scene_path: String) -> Node:
 
 func _save_shot(filename: String) -> void:
 	await RenderingServer.frame_post_draw
-	var img := get_viewport().get_texture().get_image()
-	if img != null:
+	var vp_tex := get_viewport().get_texture()
+	if vp_tex == null:
+		return
+	var img := vp_tex.get_image()
+	if img != null and not img.is_empty():
 		var path := ProjectSettings.globalize_path(OUT_SCREENSHOT_DIR + "/" + filename)
 		img.save_png(path)
 		print("[StoreCapture] Saved screenshot: ", filename, " (", img.get_width(), "x", img.get_height(), ")")

@@ -55,6 +55,11 @@ func _ready() -> void:
 	MobileAds.initialize(_init_listener)
 
 
+func _exit_tree() -> void:
+	if has_node("/root/AudioManager"):
+		AudioManager.set_ad_audio_paused(false)
+
+
 func _setup_callbacks() -> void:
 	_banner_listener = AdListener.new()
 	_banner_listener.on_ad_loaded = func() -> void:
@@ -78,11 +83,13 @@ func _setup_callbacks() -> void:
 
 	_interstitial_content_cb = FullScreenContentCallback.new()
 	_interstitial_content_cb.on_ad_dismissed_full_screen_content = func() -> void:
+		AudioManager.set_ad_audio_paused(false)
 		_destroy_interstitial()
 		_load_interstitial()
 		_flush_interstitial_callback()
 	_interstitial_content_cb.on_ad_failed_to_show_full_screen_content = func(err: AdError) -> void:
 		print("[AdManager] Interstitial failed to show: ", err.message)
+		AudioManager.set_ad_audio_paused(false)
 		_destroy_interstitial()
 		_load_interstitial()
 		_flush_interstitial_callback()
@@ -108,6 +115,7 @@ func _setup_callbacks() -> void:
 	_rewarded_content_cb = FullScreenContentCallback.new()
 	_rewarded_content_cb.on_ad_dismissed_full_screen_content = func() -> void:
 		print("[AdManager] Rewarded ad dismissed (earned=%s)." % str(_earned_reward_flag))
+		AudioManager.set_ad_audio_paused(false)
 		if _earned_reward_flag:
 			_grant_pending_reward()
 		var old_ad: RewardedAd = _rewarded_ad
@@ -125,6 +133,7 @@ func _setup_callbacks() -> void:
 		)
 	_rewarded_content_cb.on_ad_failed_to_show_full_screen_content = func(err: AdError) -> void:
 		print("[AdManager] Rewarded failed to show: ", err.message)
+		AudioManager.set_ad_audio_paused(false)
 		_earned_reward_flag = false
 		_destroy_rewarded()
 		_load_rewarded()
@@ -266,6 +275,7 @@ func try_show_interstitial(current_level: int, on_closed: Callable) -> void:
 		_last_interstitial_time_sec = now_sec
 		if _is_android_runtime and _interstitial_ad != null:
 			_pending_interstitial_cb = on_closed
+			AudioManager.set_ad_audio_paused(true)
 			_interstitial_ad.show()
 			return
 		_load_interstitial()
@@ -291,6 +301,7 @@ func show_rewarded(placement: String, on_rewarded: Callable) -> void:
 			_earned_reward_flag = false
 			_pending_reward_cb = on_rewarded
 			print("[AdManager] Showing Android Rewarded ad at placement: ", placement)
+			AudioManager.set_ad_audio_paused(true)
 			_rewarded_ad.show(_reward_listener)
 			return
 		_load_rewarded()

@@ -44,7 +44,7 @@ func _ready() -> void:
 	if stage_map.has_signal("level_selected"):
 		stage_map.connect("level_selected", _on_level_selected)
 	EventBus.banner_height_changed.connect(_adjust_play_button)
-	EventBus.coins_updated.connect(func(_c: int) -> void: _refresh_ui())
+	EventBus.coins_updated.connect(_on_coins_updated)
 	EventBus.settings_changed.connect(_refresh_ui)
 	get_viewport().size_changed.connect(_apply_adaptive_layout)
 	_apply_adaptive_layout()
@@ -80,6 +80,17 @@ func _ready() -> void:
 
 	_refresh_ui()
 	call_deferred("_scroll_to_current_level")
+
+func _exit_tree() -> void:
+	if EventBus.banner_height_changed.is_connected(_adjust_play_button):
+		EventBus.banner_height_changed.disconnect(_adjust_play_button)
+	if EventBus.coins_updated.is_connected(_on_coins_updated):
+		EventBus.coins_updated.disconnect(_on_coins_updated)
+	if EventBus.settings_changed.is_connected(_refresh_ui):
+		EventBus.settings_changed.disconnect(_refresh_ui)
+
+func _on_coins_updated(_c: int) -> void:
+	_refresh_ui()
 
 func _process(delta: float) -> void:
 	_time += delta

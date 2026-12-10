@@ -130,7 +130,20 @@ func _ready() -> void:
 
 	EventBus.fx_shockwave.connect(_on_shockwave)
 	EventBus.fx_lightning_flash.connect(_on_lightning_flash)
-	EventBus.fx_combo_fever.connect(func(active: bool) -> void: _combo_fever = 1.0 if active else 0.0)
+	EventBus.fx_combo_fever.connect(_on_combo_fever)
+
+func _exit_tree() -> void:
+	if _shock_tween != null and _shock_tween.is_valid():
+		_shock_tween.kill()
+	if EventBus.fx_shockwave.is_connected(_on_shockwave):
+		EventBus.fx_shockwave.disconnect(_on_shockwave)
+	if EventBus.fx_lightning_flash.is_connected(_on_lightning_flash):
+		EventBus.fx_lightning_flash.disconnect(_on_lightning_flash)
+	if EventBus.fx_combo_fever.is_connected(_on_combo_fever):
+		EventBus.fx_combo_fever.disconnect(_on_combo_fever)
+
+func _on_combo_fever(active: bool) -> void:
+	_combo_fever = 1.0 if active else 0.0
 
 func _on_viewport_resized() -> void:
 	_vp = get_viewport_rect().size

@@ -182,7 +182,8 @@ static func _get_play_orb_texture(muted: bool) -> ImageTexture:
 static func _build_play_orb_texture(muted: bool) -> ImageTexture:
 	# Glossy rounded-square (squircle) button framed in bright sky-blue rim (matching UI kit reference)
 	const SZ: int = 96
-	var img := Image.create(SZ, SZ, false, Image.FORMAT_RGBA8)
+	var bytes: PackedByteArray = PackedByteArray()
+	bytes.resize(SZ * SZ * 4)
 	var half: float = SZ * 0.5
 	var out_half: float = 43.0
 	var out_rad: float = 16.0
@@ -252,8 +253,13 @@ static func _build_play_orb_texture(muted: bool) -> ImageTexture:
 						out_a
 					)
 
-			img.set_pixel(x, y, out_col)
+			var off: int = (y * SZ + x) * 4
+			bytes[off] = clampi(int(roundf(out_col.r * 255.0)), 0, 255)
+			bytes[off + 1] = clampi(int(roundf(out_col.g * 255.0)), 0, 255)
+			bytes[off + 2] = clampi(int(roundf(out_col.b * 255.0)), 0, 255)
+			bytes[off + 3] = clampi(int(roundf(out_col.a * 255.0)), 0, 255)
 
+	var img: Image = Image.create_from_data(SZ, SZ, false, Image.FORMAT_RGBA8, bytes)
 	return ImageTexture.create_from_image(img)
 
 static func make_play_orb_style(muted: bool = false, pad: int = 19, tint: Color = Color.WHITE, press_shift: int = 0) -> StyleBoxTexture:
@@ -287,7 +293,8 @@ static func _get_glossy_pill_texture(bg_col: Color) -> ImageTexture:
 		return _glossy_pill_cache[key] as ImageTexture
 	const W: int = 256
 	const H: int = 96
-	var img := Image.create(W, H, false, Image.FORMAT_RGBA8)
+	var bytes: PackedByteArray = PackedByteArray()
+	bytes.resize(W * H * 4)
 	var cx: float = W * 0.5
 	var cy: float = H * 0.5 - 2.0
 	var out_hx: float = W * 0.5 - 4.0
@@ -370,8 +377,13 @@ static func _get_glossy_pill_texture(bg_col: Color) -> ImageTexture:
 						(col.b * cov + out_col.b * out_col.a * (1.0 - cov)) * inv_a,
 						out_a
 					)
-			img.set_pixel(x, y, out_col)
+			var off: int = (y * W + x) * 4
+			bytes[off] = clampi(int(roundf(out_col.r * 255.0)), 0, 255)
+			bytes[off + 1] = clampi(int(roundf(out_col.g * 255.0)), 0, 255)
+			bytes[off + 2] = clampi(int(roundf(out_col.b * 255.0)), 0, 255)
+			bytes[off + 3] = clampi(int(roundf(out_col.a * 255.0)), 0, 255)
 
+	var img: Image = Image.create_from_data(W, H, false, Image.FORMAT_RGBA8, bytes)
 	var tex := ImageTexture.create_from_image(img)
 	_glossy_pill_cache[key] = tex
 	return tex
@@ -427,7 +439,8 @@ static func _get_striped_bar_texture(fill_col: Color) -> ImageTexture:
 		return _striped_bar_cache[key] as ImageTexture
 	const W: int = 128
 	const H: int = 36
-	var img := Image.create(W, H, false, Image.FORMAT_RGBA8)
+	var bytes: PackedByteArray = PackedByteArray()
+	bytes.resize(W * H * 4)
 	var hi_col: Color = fill_col.lightened(0.24)
 	var lo_col: Color = fill_col.darkened(0.16)
 	var rad: float = H * 0.5
@@ -453,7 +466,12 @@ static func _get_striped_bar_texture(fill_col: Color) -> ImageTexture:
 				var dy2: float = (float(y) + 0.5) - rad
 				var dist2: float = sqrt(dx2 * dx2 + dy2 * dy2)
 				alpha = clampf(rad - dist2 + 0.5, 0.0, 1.0)
-			img.set_pixel(x, y, Color(base.r, base.g, base.b, alpha))
+			var off: int = (y * W + x) * 4
+			bytes[off] = clampi(int(roundf(base.r * 255.0)), 0, 255)
+			bytes[off + 1] = clampi(int(roundf(base.g * 255.0)), 0, 255)
+			bytes[off + 2] = clampi(int(roundf(base.b * 255.0)), 0, 255)
+			bytes[off + 3] = clampi(int(roundf(alpha * 255.0)), 0, 255)
+	var img: Image = Image.create_from_data(W, H, false, Image.FORMAT_RGBA8, bytes)
 	var tex := ImageTexture.create_from_image(img)
 	_striped_bar_cache[key] = tex
 	return tex

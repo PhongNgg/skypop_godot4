@@ -170,13 +170,13 @@ msgid "LOSE_AD_EXTRA"
 msgstr "Watch Ad (+5 Shots)"
 
 msgid "LOSE_COIN_SHOTS"
-msgstr "Continue +5 Shots (%d)"
+msgstr "Continue +5 Shots • %d Coins"
 
 msgid "LOSE_COIN_TIME"
-msgstr "Continue +15s (%d)"
+msgstr "Continue +15s • %d Coins"
 
 msgid "LOSE_COIN_SKYFALL"
-msgstr "Clear 2 Rows (%d)"
+msgstr "Clear 2 Rows • %d Coins"
 
 msgid "LOSE_RETRY"
 msgstr "Retry Level"
