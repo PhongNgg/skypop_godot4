@@ -55,7 +55,7 @@ var _burst_particles: Array[Dictionary] = []
 var _loot_cards: Array[Control] = []
 
 func _ready() -> void:
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	position = Vector2.ZERO
 	size = get_viewport_rect().size
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -76,10 +76,6 @@ func _roll_weighted_loot() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
 
-	var coins: int = rng.randi_range(4, 12) * 10
-	_loot_items.append({"type": "coins", "id": "coins", "amount": coins})
-
-	var booster_count: int = 2 if rng.randf() < 0.45 else 1
 	var weights: Array = [
 		["aim_line", 26],
 		["bomb", 24],
@@ -87,19 +83,15 @@ func _roll_weighted_loot() -> void:
 		["rainbow", 16],
 		["lightning", 14],
 	]
-	var rolled_boosters: Dictionary = {}
-	for _i: int in range(booster_count):
-		var roll: int = rng.randi_range(0, 99)
-		var accum: int = 0
-		var picked: String = "aim_line"
-		for entry: Array in weights:
-			accum += int(entry[1])
-			if roll < accum:
-				picked = str(entry[0])
-				break
-		rolled_boosters[picked] = int(rolled_boosters.get(picked, 0)) + 1
-	for item_id: String in rolled_boosters.keys():
-		_loot_items.append({"type": "item", "id": item_id, "amount": int(rolled_boosters[item_id])})
+	var roll: int = rng.randi_range(0, 99)
+	var accum: int = 0
+	var picked: String = "aim_line"
+	for entry: Array in weights:
+		accum += int(entry[1])
+		if roll < accum:
+			picked = str(entry[0])
+			break
+	_loot_items.append({"type": "item", "id": picked, "amount": 1})
 
 func _get_loot_texture(item_id: String) -> Texture2D:
 	match item_id:
@@ -289,7 +281,7 @@ func _apply_safe_layout() -> void:
 	if _safe_margin == null:
 		return
 	var vp: Vector2 = get_viewport_rect().size
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	position = Vector2.ZERO
 	size = vp
 	var layout := ViewportAdapter.compute(
@@ -586,7 +578,6 @@ func _trigger_loot_reveal() -> void:
 	_phase = 3
 	_grant_loot_immediately()
 	EventBus.sfx_requested.emit("win", 1.0)
-	EventBus.sfx_requested.emit("coin", 1.0)
 	_spawn_radial_sparkles()
 
 	# Golden flash burst

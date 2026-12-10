@@ -1522,10 +1522,10 @@ func _check_end_state() -> void:
 			is_reward_stage = (cleared_lv % 5 == 0)
 		elif game_mode == "TIMED":
 			cleared_lv = GameManager.timed_stage_id
-			is_reward_stage = (cleared_lv % 5 == 0)
+			is_reward_stage = false
 		elif game_mode == "BOSS":
 			cleared_lv = GameManager.boss_stage_id
-			is_reward_stage = (cleared_lv % 5 == 0)
+			is_reward_stage = false
 		if is_reward_stage:
 			_aim_touch_index = -1
 			_is_aiming = false
@@ -1603,7 +1603,7 @@ func _show_end_popup(won: bool, stars: int, reward_coins: int) -> void:
 
 	var chest_ic: Texture2D = null
 	var chest_txt: String = ""
-	if won and level_cfg != null and not level_cfg.chest_reward.is_empty():
+	if won and game_mode != "TIMED" and game_mode != "BOSS" and level_cfg != null and not level_cfg.chest_reward.is_empty():
 		chest_ic = _get_booster_icon(level_cfg.chest_reward)
 		chest_txt = tr("UI_HARD_CHEST").replace("\n", " ")
 
