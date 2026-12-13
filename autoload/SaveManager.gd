@@ -126,6 +126,11 @@ func _clamp_save_values() -> void:
 		var inv: Dictionary = data["inventory"]
 		for item_key in inv.keys():
 			inv[item_key] = maxi(0, int(inv[item_key]))
+	for star_map_key: String in ["level_stars", "skyfall_stars"]:
+		if data.get(star_map_key, null) is Dictionary:
+			var star_map: Dictionary = data[star_map_key]
+			for lv_key in star_map.keys():
+				star_map[lv_key] = clampi(int(star_map[lv_key]), 0, 3)
 
 func _merge_parsed_save(parsed_dict: Dictionary) -> void:
 	# Merge scalar keys and fixed-schema nested dictionaries with type validation

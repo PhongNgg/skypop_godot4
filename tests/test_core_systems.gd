@@ -18,6 +18,7 @@ func run_all() -> void:
 	_test_save_manager_recovery_corrupt_and_quest_guards()
 	_test_combo_system_rewards_and_caps()
 	_test_procedural_audio_synth()
+	_test_audio_manager_lifecycle()
 
 	# Clean up isolated test files & restore SaveManager without ever touching real user://save_data.json
 	for p: String in [TEST_SAVE_PATH, TEST_SAVE_TMP_PATH, TEST_SAVE_BAD_PATH]:
@@ -210,6 +211,16 @@ func _test_save_manager_recovery_corrupt_and_quest_guards() -> void:
 			"bomb": -3,
 			"rainbow": 2,
 		},
+		"level_stars": {
+			"1": -2,
+			"2": 5,
+			"3": 2,
+		},
+		"skyfall_stars": {
+			"1": -1,
+			"2": 9,
+			"3": 3,
+		},
 	}
 	var f_bounds := FileAccess.open(TEST_SAVE_PATH, FileAccess.WRITE)
 	assert_true(f_bounds != null, "Should create isolated bounds test fixture")
@@ -229,6 +240,12 @@ func _test_save_manager_recovery_corrupt_and_quest_guards() -> void:
 	assert_true(absf(float(SaveManager.data["settings"]["sfx_volume"]) - 0.0) < 0.001, "load_save must clamp sfx_volume < 0.0 to 0.0")
 	assert_eq(int(SaveManager.data["inventory"]["bomb"]), 0, "load_save must clamp negative inventory.bomb to 0")
 	assert_eq(int(SaveManager.data["inventory"]["rainbow"]), 2, "load_save must preserve valid positive inventory count")
+	assert_eq(int(SaveManager.data["level_stars"]["1"]), 0, "load_save must clamp negative level_stars to 0")
+	assert_eq(int(SaveManager.data["level_stars"]["2"]), 3, "load_save must clamp level_stars > 3 to 3")
+	assert_eq(int(SaveManager.data["level_stars"]["3"]), 2, "load_save must preserve valid level_stars")
+	assert_eq(int(SaveManager.data["skyfall_stars"]["1"]), 0, "load_save must clamp negative skyfall_stars to 0")
+	assert_eq(int(SaveManager.data["skyfall_stars"]["2"]), 3, "load_save must clamp skyfall_stars > 3 to 3")
+	assert_eq(int(SaveManager.data["skyfall_stars"]["3"]), 3, "load_save must preserve valid skyfall_stars")
 
 func _test_combo_system_rewards_and_caps() -> void:
 	var c := ComboSystem.new()
@@ -270,6 +287,10 @@ func _test_combo_system_rewards_and_caps() -> void:
 func _test_procedural_audio_synth() -> void:
 	var bank: Dictionary[String, AudioStreamWAV] = ProceduralAudioSynth.generate_sfx_bank()
 	assert_true(bank.size() >= 8, "SFX bank must contain synthesized sound effects")
+	for sfx_key: String in bank.keys():
+		var any_wav: AudioStreamWAV = bank[sfx_key]
+		assert_true(any_wav != null, "SFX '%s' stream must not be null" % sfx_key)
+		assert_true(any_wav.data.size() > 0, "SFX '%s' PCM buffer must be non-empty" % sfx_key)
 	for req_key: String in ["shoot", "bounce", "pop", "drop", "bomb", "lightning", "win", "lose"]:
 		assert_true(bank.has(req_key), "SFX bank must include '%s'" % req_key)
 		var wav: AudioStreamWAV = bank[req_key]
@@ -285,4 +306,47 @@ func _test_procedural_audio_synth() -> void:
 	assert_eq(bgm.mix_rate, ProceduralAudioSynth.SAMPLE_RATE, "BGM must match SAMPLE_RATE")
 	assert_true(bgm.data.size() > 0, "BGM PCM buffer must be non-empty")
 	assert_eq(bgm.loop_mode, AudioStreamWAV.LOOP_FORWARD, "BGM must use LOOP_FORWARD")
-	assert_true(bgm.loop_begin >= 0 and bgm.loop_end > bgm.loop_begin, "BGM loop bounds must be valid")
+	assert_true(bgm.loop_begin >= ProceduralAudioSynth.LOOP_HEAD_PAD_SAMPLES, "BGM loop_begin must include head pad (>= 4)")
+	assert_true(bgm.loop_end > bgm.loop_begin, "BGM loop_end must be greater than loop_begin")
+	assert_true(bgm.loop_end + ProceduralAudioSynth.TAIL_PAD_SAMPLES <= (bgm.data.size() / 2), "BGM loop_end + 64 tail pad must fit in PCM buffer")
+
+	# Verify phase/amplitude continuity at chord transitions (4.0s, 8.0s, 12.0s)
+	for transition_sec: float in [4.0, 8.0, 12.0]:
+		var sample_idx: int = bgm.loop_begin + int(roundf(transition_sec * float(ProceduralAudioSynth.SAMPLE_RATE)))
+		var prev_s: int = bgm.data.decode_s16((sample_idx - 1) * 2)
+		var curr_s: int = bgm.data.decode_s16(sample_idx * 2)
+		var delta_norm: float = absf(float(curr_s - prev_s)) / 32767.0
+		assert_true(delta_norm < 0.08, "BGM chord transition at %.1fs must be continuous (delta=%.4f)" % [transition_sec, delta_norm])
+
+func _test_audio_manager_lifecycle() -> void:
+	var orig_paused: bool = AudioManager._app_paused
+	var orig_unfocused: bool = AudioManager._app_unfocused
+	var orig_ad_paused: bool = AudioManager._ad_paused
+
+	AudioManager._app_paused = false
+	AudioManager._app_unfocused = false
+	AudioManager._ad_paused = false
+
+	AudioManager.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	AudioManager.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	assert_true(AudioManager._app_paused, "PAUSED notification must set _app_paused = true")
+	assert_true(AudioManager._app_unfocused, "FOCUS_OUT notification must set _app_unfocused = true")
+
+	AudioManager.notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
+	assert_true(not AudioManager._app_unfocused, "FOCUS_IN must clear _app_unfocused")
+	assert_true(AudioManager._app_paused, "FOCUS_IN alone must NOT clear _app_paused while app is still paused")
+
+	AudioManager.notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+	assert_true(not AudioManager._app_paused, "RESUMED must clear _app_paused so playback can resume")
+	assert_true(not AudioManager._app_unfocused, "_app_unfocused must remain false after RESUMED")
+
+	AudioManager.ensure_bgm_ready()
+	var bgm_first: AudioStreamWAV = AudioManager._bgm_stream
+	assert_true(bgm_first != null, "ensure_bgm_ready() must synthesize non-null _bgm_stream")
+	AudioManager.ensure_bgm_ready()
+	assert_true(AudioManager._bgm_stream == bgm_first, "ensure_bgm_ready() must be idempotent and keep the same _bgm_stream instance")
+
+	AudioManager._app_paused = orig_paused
+	AudioManager._app_unfocused = orig_unfocused
+	AudioManager._ad_paused = orig_ad_paused
+	AudioManager.apply_settings()

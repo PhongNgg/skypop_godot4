@@ -35,6 +35,7 @@ var _flash_rect: ColorRect = null
 var _safe_margin: MarginContainer = null
 var _dialog_panel: PanelContainer = null
 var _dialog_fx: Control = null
+var _ribbon_layer: Control = null
 var _content_vb: VBoxContainer = null
 var _header_lbl: CompletedPopupOverlay.CartoonHeadline = null
 var _ribbon_arc_radius: float = 1320.0
@@ -144,6 +145,10 @@ func _build_ui() -> void:
 	sb_dlg.content_margin_bottom = 48
 	_dialog_panel.add_theme_stylebox_override("panel", sb_dlg)
 	_dialog_panel.draw.connect(_draw_dialog_chrome)
+	_dialog_panel.resized.connect(func() -> void:
+		if _ribbon_layer != null:
+			_ribbon_layer.queue_redraw()
+	)
 	center.add_child(_dialog_panel)
 
 	_dialog_fx = Control.new()
@@ -151,6 +156,12 @@ func _build_ui() -> void:
 	_dialog_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_dialog_fx.draw.connect(_draw_dialog_fx)
 	_dialog_panel.add_child(_dialog_fx)
+
+	_ribbon_layer = Control.new()
+	_ribbon_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_ribbon_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ribbon_layer.draw.connect(_draw_ribbon_layer)
+	_dialog_panel.add_child(_ribbon_layer)
 
 	_content_vb = VBoxContainer.new()
 	_content_vb.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -339,6 +350,8 @@ func _apply_safe_layout() -> void:
 		_btn_continue.add_theme_font_size_override("font_size", int(roundf(36.0 * s)))
 	if _loot_stage != null:
 		_loot_stage.custom_minimum_size.x = inner_w
+	if _ribbon_layer != null:
+		_ribbon_layer.queue_redraw()
 
 func _draw_dialog_chrome() -> void:
 	if _dialog_panel == null:
@@ -351,12 +364,19 @@ func _draw_dialog_chrome() -> void:
 	UiTheme.draw_sky_dialog_frame(_dialog_panel, Vector2(sz.x, maxf(80.0, sz.y - 32.0)), false)
 	_dialog_panel.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-	# 2. Arched 3D golden ribbon header on top of dialog frame
+func _draw_ribbon_layer() -> void:
+	if _ribbon_layer == null or _dialog_panel == null:
+		return
+	var sz: Vector2 = _dialog_panel.size
+	if sz.x < 40.0 or sz.y < 40.0:
+		return
+	# 2. Arched 3D golden ribbon header drawn above _dialog_fx and below _content_vb
+	var origin_offset: Vector2 = -_ribbon_layer.position
 	var rib_w: float = sz.x + 24.0
 	var hw: float = rib_w * 0.5
 	var r_arc: float = maxf(_ribbon_arc_radius, hw + 60.0)
 	var sagitta: float = r_arc - sqrt(maxf(1.0, r_arc * r_arc - hw * hw))
-	UiTheme.draw_dialog_ribbon_header(_dialog_panel, sz.x * 0.5, -10.0 + sagitta * 0.85, rib_w, 134.0, false, r_arc)
+	UiTheme.draw_dialog_ribbon_header(_ribbon_layer, origin_offset.x + sz.x * 0.5, origin_offset.y - 10.0 + sagitta * 0.85, rib_w, 134.0, false, r_arc)
 
 func _draw_dialog_fx() -> void:
 	if _dialog_fx == null:

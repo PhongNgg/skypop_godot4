@@ -33,6 +33,7 @@ var _scroll_y_float: float = 0.0
 var _scroll_velocity: float = 0.0
 var _tw_play: Tween = null
 var _is_launching: bool = false
+var _cached_audio_key: String = ""
 
 func _ready() -> void:
 	AdManager.show_banner()
@@ -251,6 +252,7 @@ func _apply_adaptive_layout() -> void:
 	if bal_spacer != null:
 		bal_spacer.custom_minimum_size = Vector2(btn_sz, 0.0)
 	UiTheme.style_play_orb(btn_back, true, pad_ic)
+	_cached_audio_key = ""
 	UiTheme.style_play_orb(btn_bgm, SaveManager.is_bgm_enabled(), pad_ic)
 	UiTheme.style_play_orb(btn_sound, SaveManager.is_sound_enabled(), pad_ic)
 
@@ -310,8 +312,11 @@ func _refresh_ui() -> void:
 	btn_sound.icon = IC_SND_ON if snd_on else IC_SND_OFF
 	var pad_bgm: int = maxi(12, int(roundf(btn_bgm.custom_minimum_size.x * 0.20)))
 	var pad_snd: int = maxi(12, int(roundf(btn_sound.custom_minimum_size.x * 0.20)))
-	UiTheme.style_play_orb(btn_bgm, bgm_on, pad_bgm)
-	UiTheme.style_play_orb(btn_sound, snd_on, pad_snd)
+	var audio_key: String = "%s_%s_%d_%d" % [str(bgm_on), str(snd_on), pad_bgm, pad_snd]
+	if audio_key != _cached_audio_key:
+		_cached_audio_key = audio_key
+		UiTheme.style_play_orb(btn_bgm, bgm_on, pad_bgm)
+		UiTheme.style_play_orb(btn_sound, snd_on, pad_snd)
 	btn_play.text = ""
 
 func _notification(what: int) -> void:
@@ -319,6 +324,8 @@ func _notification(what: int) -> void:
 		_on_back_pressed()
 
 func _on_back_pressed() -> void:
+	if _is_launching:
+		return
 	EventBus.sfx_requested.emit("ui_click", 1.0)
 	GameManager.go_to_mode_hub()
 

@@ -188,6 +188,7 @@ static func generate_bgm_loop() -> AudioStreamWAV:
 	]
 	# Bass ấm 4 hợp âm (C3 - G2 - A2 - F2)
 	var bass: Array[float] = [130.81, 98.00, 110.00, 87.31]
+	var bass_phase: float = 0.0
 
 	for s_idx: int in range(steps):
 		var start_i: int = int(float(s_idx) * step_dur * SAMPLE_RATE)
@@ -203,9 +204,12 @@ static func generate_bgm_loop() -> AudioStreamWAV:
 			var t_global: float = float(idx) / float(SAMPLE_RATE)
 			var sample: float = 0.0
 
-			# Lớp bass nền êm (đánh ở mỗi đầu nhịp 4 bước)
+			# Lớp bass nền êm (tích lũy pha liên tục tránh bước nhảy pha khi chuyển hợp âm)
 			var bass_env: float = 0.55 + 0.45 * cos(TAU * t_global * 0.5)
-			sample += sin(TAU * b_freq * t_global) * 0.16 * bass_env
+			sample += sin(bass_phase) * 0.16 * bass_env
+			bass_phase += TAU * b_freq / float(SAMPLE_RATE)
+			if bass_phase >= TAU:
+				bass_phase -= TAU
 
 			# Lớp giai điệu marimba
 			if m_freq > 0.0:

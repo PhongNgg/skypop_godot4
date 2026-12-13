@@ -81,23 +81,27 @@ func _process(delta: float) -> void:
 		UiTheme._get_play_orb_texture(false)
 		UiTheme._get_play_orb_texture(true)
 		_stage = 1
-		_stage_progress = 0.30
-	elif _stage == 1 and _elapsed >= 0.22:
+		_stage_progress = 0.25
+	elif _stage == 1 and _elapsed >= 0.18:
 		UiTheme._get_glossy_pill_texture(Color("#10B981"))
 		UiTheme._get_glossy_pill_texture(Color("#F59E0B"))
 		_stage = 2
-		_stage_progress = 0.58
-	elif _stage == 2 and _elapsed >= 0.38:
-		_loaded_scene = ResourceLoader.load(TARGET_SCENE) as PackedScene
+		_stage_progress = 0.45
+	elif _stage == 2 and _elapsed >= 0.28:
+		AudioManager.ensure_bgm_ready()
 		_stage = 3
+		_stage_progress = 0.70
+	elif _stage == 3 and _elapsed >= 0.42:
+		_loaded_scene = ResourceLoader.load(TARGET_SCENE) as PackedScene
+		_stage = 4
 		_stage_progress = 1.0
 
 	var time_ratio: float = clampf(_elapsed / MIN_SPLASH_DURATION, 0.0, 1.0)
-	var target_ratio: float = minf(maxf(_stage_progress, time_ratio * 0.28), time_ratio if _stage < 3 else 1.0)
+	var target_ratio: float = minf(maxf(_stage_progress, time_ratio * 0.28), time_ratio if _stage < 4 else 1.0)
 	_display_progress = move_toward(_display_progress, target_ratio, delta * 2.0)
 	_update_progress_ui(_display_progress)
 
-	if _stage >= 3 and _display_progress >= 0.995 and _elapsed >= MIN_SPLASH_DURATION:
+	if _stage >= 4 and _display_progress >= 0.995 and _elapsed >= MIN_SPLASH_DURATION:
 		_transition_to_main()
 
 

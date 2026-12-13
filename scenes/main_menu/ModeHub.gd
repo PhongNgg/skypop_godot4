@@ -946,6 +946,7 @@ func _open_daily_quests_popup() -> void:
 		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		btn.mouse_filter = Control.MOUSE_FILTER_PASS
 		btn.add_theme_font_size_override("font_size", int(roundf(34.0 * s)))
+		row.add_child(btn)
 		if is_claimed:
 			btn.text = tr("QUEST_CLAIMED")
 			btn.disabled = true
@@ -953,20 +954,45 @@ func _open_daily_quests_popup() -> void:
 		elif is_ready:
 			btn.text = tr("QUEST_CLAIM") % rw_coins
 			UiTheme.style_glossy_cta(btn, Color("#10B981"), Color("#A7F3D0"), Color(0.16, 0.85, 0.58, 0.48), int(roundf(24.0 * s)))
-			var tw_pulse: Tween = btn.create_tween().set_loops()
-			tw_pulse.tween_property(btn, "scale", Vector2(1.05, 1.05), 0.55).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-			tw_pulse.tween_property(btn, "scale", Vector2.ONE, 0.55).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+			var btn_pulse_holder: Dictionary = {"tw": null}
+			var start_btn_pulse := func() -> void:
+				var prev_tw: Tween = btn_pulse_holder["tw"] as Tween
+				if prev_tw != null and prev_tw.is_valid():
+					prev_tw.kill()
+				if not is_instance_valid(btn) or not btn.is_inside_tree() or btn.disabled or btn.is_pressed():
+					return
+				btn.scale = Vector2.ONE
+				var tw_p: Tween = btn.create_tween().set_loops()
+				tw_p.tween_property(btn, "scale", Vector2(1.05, 1.05), 0.55).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+				tw_p.tween_property(btn, "scale", Vector2.ONE, 0.55).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+				btn_pulse_holder["tw"] = tw_p
+			start_btn_pulse.call()
 			btn.button_down.connect(func() -> void:
-				if tw_pulse != null and tw_pulse.is_valid():
-					tw_pulse.kill()
+				var cur_tw: Tween = btn_pulse_holder["tw"] as Tween
+				if cur_tw != null and cur_tw.is_valid():
+					cur_tw.kill()
+			)
+			btn.button_up.connect(func() -> void:
+				var resume_pulse := func() -> void:
+					if not is_instance_valid(btn) or not btn.is_inside_tree() or btn.disabled or btn.is_pressed():
+						return
+					var prev_tw: Tween = btn_pulse_holder["tw"] as Tween
+					if prev_tw != null and prev_tw.is_valid():
+						prev_tw.kill()
+					var delay_tw: Tween = btn.create_tween()
+					delay_tw.tween_interval(0.12)
+					delay_tw.tween_callback(start_btn_pulse)
+					btn_pulse_holder["tw"] = delay_tw
+				resume_pulse.call_deferred()
 			)
 			UiTheme.attach_press_bounce(btn)
 			btn.pressed.connect(func() -> void:
 				if popup.is_scroll_dragging():
 					return
 				if SaveManager.claim_quest(qid):
-					if tw_pulse != null and tw_pulse.is_valid():
-						tw_pulse.kill()
+					var cur_tw: Tween = btn_pulse_holder["tw"] as Tween
+					if cur_tw != null and cur_tw.is_valid():
+						cur_tw.kill()
 					btn.scale = Vector2.ONE
 					EventBus.sfx_requested.emit("coin", 1.0)
 					btn.text = tr("QUEST_CLAIMED")
@@ -983,7 +1009,6 @@ func _open_daily_quests_popup() -> void:
 			btn.text = tr("QUEST_IN_PROGRESS")
 			btn.disabled = true
 			UiTheme.style_glossy_cta(btn, Color("#334155"), Color("#64748B"), Color(0, 0, 0, 0.20), int(roundf(24.0 * s)))
-		row.add_child(btn)
 
 	# Daily Bonus Chest (3/3) Milestone Row
 	var chest_card := PanelContainer.new()
@@ -1054,10 +1079,34 @@ func _open_daily_quests_popup() -> void:
 	chest_btn.mouse_filter = Control.MOUSE_FILTER_PASS
 	chest_btn.add_theme_font_size_override("font_size", int(roundf(34.0 * s)))
 	var chest_pulse_holder: Dictionary = {"tw": null}
+	var start_chest_pulse := func() -> void:
+		var prev_tw: Tween = chest_pulse_holder["tw"] as Tween
+		if prev_tw != null and prev_tw.is_valid():
+			prev_tw.kill()
+		if not is_instance_valid(chest_btn) or not chest_btn.is_inside_tree() or chest_btn.disabled or chest_btn.is_pressed() or not SaveManager.can_claim_daily_chest():
+			return
+		chest_btn.scale = Vector2.ONE
+		var tw_cp: Tween = chest_btn.create_tween().set_loops()
+		tw_cp.tween_property(chest_btn, "scale", Vector2(1.05, 1.05), 0.55).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		tw_cp.tween_property(chest_btn, "scale", Vector2.ONE, 0.55).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		chest_pulse_holder["tw"] = tw_cp
 	chest_btn.button_down.connect(func() -> void:
 		var cur_tw: Tween = chest_pulse_holder["tw"] as Tween
 		if cur_tw != null and cur_tw.is_valid():
 			cur_tw.kill()
+	)
+	chest_btn.button_up.connect(func() -> void:
+		var resume_chest_pulse := func() -> void:
+			if not is_instance_valid(chest_btn) or not chest_btn.is_inside_tree() or chest_btn.disabled or chest_btn.is_pressed() or not SaveManager.can_claim_daily_chest():
+				return
+			var prev_tw: Tween = chest_pulse_holder["tw"] as Tween
+			if prev_tw != null and prev_tw.is_valid():
+				prev_tw.kill()
+			var delay_tw: Tween = chest_btn.create_tween()
+			delay_tw.tween_interval(0.12)
+			delay_tw.tween_callback(start_chest_pulse)
+			chest_pulse_holder["tw"] = delay_tw
+		resume_chest_pulse.call_deferred()
 	)
 	UiTheme.attach_press_bounce(chest_btn)
 	chest_row.add_child(chest_btn)
@@ -1082,10 +1131,7 @@ func _open_daily_quests_popup() -> void:
 			chest_btn.disabled = false
 			UiTheme.style_glossy_cta(chest_btn, Color("#D97706"), Color("#FEF08A"), Color(0.98, 0.72, 0.18, 0.50), int(roundf(24.0 * s)))
 			_style_quest_card_panel(chest_card, Color(0.28, 0.15, 0.04, 0.94), Color("#FDE047"), s)
-			var tw_cp: Tween = chest_btn.create_tween().set_loops()
-			tw_cp.tween_property(chest_btn, "scale", Vector2(1.05, 1.05), 0.55).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-			tw_cp.tween_property(chest_btn, "scale", Vector2.ONE, 0.55).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-			chest_pulse_holder["tw"] = tw_cp
+			start_chest_pulse.call()
 		else:
 			chest_btn.text = "%d / %d" % [done_cnt, quests.size()]
 			chest_btn.disabled = true
