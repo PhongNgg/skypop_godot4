@@ -28,6 +28,9 @@ var _bbc: BackBufferCopy
 var _shock_rect: ColorRect
 var _shock_tween: Tween = null
 var _god_rays_rect: ColorRect
+var _ambient_fx_layer: Node2D
+var _screen_fx_layer: Node2D
+var _screen_fx_was_active: bool = false
 
 func _ready() -> void:
 	if GameManager.current_level_config != null:
@@ -101,7 +104,11 @@ func _ready() -> void:
 	_god_rays_rect.material = mat_rays
 	add_child(_god_rays_rect)
 
-	# Layer 4: Ambient particles (falling arctic mist crystals in SKY_FALL, rising stardust otherwise)
+	# Layer 4: Ambient particles & distant storm lightning above backdrop/god-rays
+	_ambient_fx_layer = Node2D.new()
+	_ambient_fx_layer.draw.connect(_draw_ambient_fx)
+	add_child(_ambient_fx_layer)
+
 	var is_skyfall: bool = (_mode == "SKY_FALL" or _biome_id == "sky_fall")
 	for i: int in range(28):
 		_sparkles.append({
@@ -117,16 +124,24 @@ func _ready() -> void:
 	# Layer 5: Shockwave BackBufferCopy (enabled only during active shockwaves)
 	_bbc = BackBufferCopy.new()
 	_bbc.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT
+	_bbc.z_index = 5
 	_bbc.visible = false
 	add_child(_bbc)
 	_shock_rect = ColorRect.new()
 	_shock_rect.size = _vp
 	_shock_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shock_rect.z_index = 5
 	_shock_rect.visible = false
 	var mat_sw := ShaderMaterial.new()
 	mat_sw.shader = SHOCKWAVE_SHADER
 	_shock_rect.material = mat_sw
 	add_child(_shock_rect)
+
+	# Layer 6: Combo Fever screen border & Lightning flash above gameplay board
+	_screen_fx_layer = Node2D.new()
+	_screen_fx_layer.z_index = 5
+	_screen_fx_layer.draw.connect(_draw_screen_fx)
+	add_child(_screen_fx_layer)
 
 	EventBus.fx_shockwave.connect(_on_shockwave)
 	EventBus.fx_lightning_flash.connect(_on_lightning_flash)
@@ -158,7 +173,10 @@ func _on_viewport_resized() -> void:
 		_god_rays_rect.size = _vp
 	if _shock_rect != null:
 		_shock_rect.size = _vp
-	queue_redraw()
+	if _ambient_fx_layer != null:
+		_ambient_fx_layer.queue_redraw()
+	if _screen_fx_layer != null:
+		_screen_fx_layer.queue_redraw()
 
 func _on_shockwave(screen_uv: Vector2) -> void:
 	if _shock_tween != null and _shock_tween.is_valid():
@@ -230,9 +248,15 @@ func _process(delta: float) -> void:
 
 	if _flash_alpha > 0.0:
 		_flash_alpha = maxf(0.0, _flash_alpha - delta * 2.8)
-	queue_redraw()
+	if _ambient_fx_layer != null:
+		_ambient_fx_layer.queue_redraw()
+	var screen_fx_active: bool = (_fever_smooth > 0.02) or (_flash_alpha > 0.01)
+	if screen_fx_active or _screen_fx_was_active:
+		if _screen_fx_layer != null:
+			_screen_fx_layer.queue_redraw()
+		_screen_fx_was_active = screen_fx_active
 
-func _draw() -> void:
+func _draw_ambient_fx() -> void:
 	var is_boss: bool = (_mode == "BOSS" or _biome_id == "boss_storm")
 	# Two texture-batched passes (all SPARKLE_TEX then all GLOW_TEX) -> 2 draw calls instead of 28
 	for pass_star: bool in [true, false]:
@@ -253,20 +277,21 @@ func _draw() -> void:
 				col = Color(1.0, 0.96, 0.78, twinkle * 0.80)
 			else:
 				col = Color(0.76, 0.96, 1.0, twinkle * 0.82)
-			draw_texture_rect(tex, Rect2(pos - Vector2(sz, sz) * 0.5, Vector2(sz, sz)), false, col)
+			_ambient_fx_layer.draw_texture_rect(tex, Rect2(pos - Vector2(sz, sz) * 0.5, Vector2(sz, sz)), false, col)
 
 	# Distant procedural storm lightning bolt in BOSS mode (crisp bolt without full-screen purple veil)
 	if _storm_flash_alpha > 0.01 and _storm_bolt_pts.size() >= 2:
-		draw_polyline(_storm_bolt_pts, Color(0.76, 0.58, 1.0, _storm_flash_alpha * 0.85), 8.0, true)
-		draw_polyline(_storm_bolt_pts, Color(0.98, 0.95, 1.0, minf(1.0, _storm_flash_alpha * 2.2)), 2.5, true)
+		_ambient_fx_layer.draw_polyline(_storm_bolt_pts, Color(0.76, 0.58, 1.0, _storm_flash_alpha * 0.85), 8.0, true)
+		_ambient_fx_layer.draw_polyline(_storm_bolt_pts, Color(0.98, 0.95, 1.0, minf(1.0, _storm_flash_alpha * 2.2)), 2.5, true)
 
+func _draw_screen_fx() -> void:
 	# Combo Fever screen border glow
 	if _fever_smooth > 0.02:
 		var pulse: float = 0.22 + 0.14 * sin(_time * 6.5)
 		var a: float = _fever_smooth * pulse
-		draw_rect(Rect2(8.0, 8.0, _vp.x - 16.0, _vp.y - 16.0), Color(1.0, 0.78, 0.24, a), false, 18.0)
-		draw_rect(Rect2(20.0, 20.0, _vp.x - 40.0, _vp.y - 40.0), Color(1.0, 0.95, 0.65, a * 0.55), false, 6.0)
+		_screen_fx_layer.draw_rect(Rect2(8.0, 8.0, _vp.x - 16.0, _vp.y - 16.0), Color(1.0, 0.78, 0.24, a), false, 18.0)
+		_screen_fx_layer.draw_rect(Rect2(20.0, 20.0, _vp.x - 40.0, _vp.y - 40.0), Color(1.0, 0.95, 0.65, a * 0.55), false, 6.0)
 
 	# Lightning power-up flash
 	if _flash_alpha > 0.01:
-		draw_rect(Rect2(0.0, 0.0, _vp.x, _vp.y), Color(0.82, 0.96, 1.0, _flash_alpha))
+		_screen_fx_layer.draw_rect(Rect2(0.0, 0.0, _vp.x, _vp.y), Color(0.82, 0.96, 1.0, _flash_alpha))

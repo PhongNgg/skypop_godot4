@@ -248,7 +248,7 @@ msgid "SKYFALL_GAUGE_LABEL"
 msgstr "❄ RƠI HÀNG: %ds"
 
 msgid "SKYFALL_FREEZE_BONUS"
-msgstr "+3s ĐÓNG BĂNG"
+msgstr "+2s ĐÓNG BĂNG"
 
 msgid "LOSE_SKYFALL_TITLE"
 msgstr "CHẠM VẠCH ĐỎ!"
@@ -360,3 +360,6 @@ msgstr "Hiển thị đường ngắm bật tường 3 lần cho cả màn chơi
 
 msgid "SPLASH_LOADING"
 msgstr "ĐANG TẢI..."
+
+msgid "FX_FINAL_CLEAR"
+msgstr "CHỐT MÀN!"

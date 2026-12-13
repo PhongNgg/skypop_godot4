@@ -7,6 +7,8 @@ func run_all() -> void:
 	_test_orphan_drop_top_and_core()
 	_test_time_stage6_cross_edge_snap_and_ice_pop()
 	_test_skyfall_row_parity_shift()
+	_test_find_nearest_empty_cell_full_board()
+	_test_boss_core_anchor_radius_blocks_ring1()
 
 func _test_neighbors_and_cube_distance() -> void:
 	var n_even: Array[Vector2i] = HexGrid.get_neighbors(Vector2i(5, 4))
@@ -128,3 +130,63 @@ func _test_skyfall_row_parity_shift() -> void:
 	assert_eq(g.local_to_cell(g.cell_to_local(Vector2i(10, 1))), Vector2i(10, 1), "local_to_cell must round-trip with parity=1")
 	assert_eq(g.get_color_cluster(Vector2i(10, 1), "RED").size(), 2, "Adjacent RED cluster must remain connected after parity shift")
 	assert_eq(g.get_floating_cells().size(), 0, "Shifted rows anchored to new row 0 must have 0 floating orphans")
+
+func _test_find_nearest_empty_cell_full_board() -> void:
+	var g := HexGrid.new()
+	g.anchor_mode = "TOP"
+	g.row_parity_offset = 0
+	for r: int in range(HexGrid.MAX_TOP_ROWS):
+		for c: int in range(HexGrid.max_cols(r, 0)):
+			g.cells[Vector2i(c, r)] = MockBubble.new("RED")
+
+	# Completely full board must never return an occupied cell; must return (-999, -999)
+	var center_pos: Vector2 = g.cell_to_local(Vector2i(5, 5))
+	var res_full: Vector2i = g.find_nearest_empty_cell(center_pos, Vector2i(5, 5), "RED")
+	assert_eq(res_full, Vector2i(-999, -999), "Full board find_nearest_empty_cell must return (-999, -999)")
+	assert_true(not g.cells.has(res_full), "Full board fallback must never return an occupied cell")
+
+	# Freeing a single distant cell must be found by expanded fallback and not collide with occupied cells
+	var distant_empty := Vector2i(9, HexGrid.MAX_TOP_ROWS - 1)
+	g.cells.erase(distant_empty)
+	var res_one: Vector2i = g.find_nearest_empty_cell(g.cell_to_local(Vector2i(0, 0)), Vector2i(0, 0), "BLUE")
+	assert_eq(res_one, distant_empty, "Expanded fallback must locate the only remaining empty cell")
+	assert_true(not g.cells.has(res_one), "Returned fallback cell must be unoccupied")
+
+func _test_boss_core_anchor_radius_blocks_ring1() -> void:
+	var g := HexGrid.new()
+	g.anchor_mode = "CORE"
+	g.core_cell = Vector2i(5, 4)
+	g.core_anchor_radius = 2
+	g.row_parity_offset = 1 # Verify CORE mode uses parity=0 regardless of row_parity_offset
+	g.local_origin = -g.cell_to_local(g.core_cell)
+	g.cells[g.core_cell] = MockBubble.new("RED", "CORE")
+
+	# All dist==1 cells around core_cell must be disallowed
+	var ring1: Array[Vector2i] = HexGrid.get_neighbors(g.core_cell, 0)
+	for n1: Vector2i in ring1:
+		assert_eq(HexGrid.hex_distance(n1, g.core_cell, 0), 1, "Ring 1 cell must have hex_distance == 1")
+		assert_true(not g.is_cell_allowed(n1), "BOSS CORE with core_anchor_radius=2 must disallow dist==1 cell %s" % str(n1))
+
+	# Place armor bubbles on ring dist==2
+	var armor_cells: Array[Vector2i] = []
+	for r: int in range(g.core_cell.y - 3, g.core_cell.y + 4):
+		for c: int in range(g.core_cell.x - 3, g.core_cell.x + 4):
+			var cand := Vector2i(c, r)
+			if HexGrid.hex_distance(cand, g.core_cell, 0) == 2:
+				g.cells[cand] = MockBubble.new("BLUE")
+				armor_cells.append(cand)
+	assert_true(armor_cells.size() > 0, "Ring 2 armor cells must exist around core")
+
+	# Approach every ring-1 position directly and via adjacent ring-2 hit_cell: must never snap to dist==1
+	for n1: Vector2i in ring1:
+		var pos_ring1: Vector2 = g.cell_to_local(n1)
+		var snapped_direct: Vector2i = g.find_nearest_empty_cell(pos_ring1, Vector2i(-999, -999), "BLUE")
+		assert_true(snapped_direct.x != -999, "BOSS board with free outer cells must find a valid snap cell")
+		assert_true(HexGrid.hex_distance(snapped_direct, g.core_cell, 0) != 1, "BOSS snap must never land on dist==1 cell %s" % str(snapped_direct))
+		assert_true(HexGrid.hex_distance(snapped_direct, g.core_cell, 0) >= 2, "BOSS snap must be at dist>=2, got %d" % HexGrid.hex_distance(snapped_direct, g.core_cell, 0))
+
+	var sample_armor: Vector2i = armor_cells[0]
+	var towards_core: Vector2 = g.cell_to_local(sample_armor).lerp(g.cell_to_local(g.core_cell), 0.55)
+	var snapped_from_armor: Vector2i = g.find_nearest_empty_cell(towards_core, sample_armor, "BLUE")
+	assert_true(snapped_from_armor.x != -999, "BOSS snap from ring-2 hit must find a valid outer cell")
+	assert_true(HexGrid.hex_distance(snapped_from_armor, g.core_cell, 0) != 1, "BOSS snap from ring-2 hit must never return dist==1")

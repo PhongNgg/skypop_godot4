@@ -1,0 +1,203 @@
+class_name TestCoreSystems
+extends TestSuiteBase
+
+const TEST_SAVE_PATH: String = "user://_unit_test_save.json"
+const TEST_SAVE_TMP_PATH: String = "user://_unit_test_save.json.tmp"
+const TEST_SAVE_BAD_PATH: String = "user://_unit_test_save.json.bad"
+
+func run_all() -> void:
+	var orig_save_path: String = SaveManager.save_path
+	var orig_save_tmp_path: String = SaveManager.save_tmp_path
+	var orig_data: Dictionary = SaveManager.data.duplicate(true)
+	var orig_dirty: bool = SaveManager._dirty
+
+	SaveManager.save_path = TEST_SAVE_PATH
+	SaveManager.save_tmp_path = TEST_SAVE_TMP_PATH
+
+	_test_save_manager_deep_merge_atomic_and_daily_reset()
+	_test_save_manager_recovery_corrupt_and_quest_guards()
+	_test_combo_system_rewards_and_caps()
+	_test_procedural_audio_synth()
+
+	# Clean up isolated test files & restore SaveManager without ever touching real user://save_data.json
+	for p: String in [TEST_SAVE_PATH, TEST_SAVE_TMP_PATH, TEST_SAVE_BAD_PATH]:
+		if FileAccess.file_exists(p):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
+	SaveManager.save_path = orig_save_path
+	SaveManager.save_tmp_path = orig_save_tmp_path
+	SaveManager.data = orig_data
+	SaveManager._dirty = orig_dirty
+
+func _test_save_manager_deep_merge_atomic_and_daily_reset() -> void:
+	# 1. Deep-merge & type validation on partial/corrupt JSON
+	var corrupt_payload: Dictionary = {
+		"coins": "not_an_int",
+		"unlocked_level": 7,
+		"settings": {
+			"bgm_enabled": "invalid_bool",
+			"bgm_volume": 0.42,
+		},
+		"inventory": {
+			"bomb": 9,
+		},
+		"level_stars": {
+			"1": 3,
+			"bad": "oops",
+		},
+		"skyfall_stars": {
+			"5": 2,
+		},
+	}
+	var f := FileAccess.open(TEST_SAVE_PATH, FileAccess.WRITE)
+	assert_true(f != null, "Should open isolated test save path for fixture")
+	if f != null:
+		f.store_string(JSON.stringify(corrupt_payload))
+		f.flush()
+		f.close()
+
+	SaveManager.data["coins"] = 100
+	SaveManager.data["settings"]["bgm_enabled"] = true
+	SaveManager.data["settings"]["sound_enabled"] = true
+	SaveManager.data["inventory"]["rainbow"] = 3
+	SaveManager.load_save()
+
+	assert_eq(int(SaveManager.data["unlocked_level"]), 7, "Valid scalar unlocked_level should load")
+	assert_eq(int(SaveManager.data["coins"]), 100, "Corrupt string coins must not overwrite default int")
+	assert_eq(typeof(SaveManager.data["settings"]["bgm_enabled"]), TYPE_BOOL, "Corrupt bgm_enabled must remain bool")
+	assert_true(SaveManager.data["settings"].has("sound_enabled"), "Deep-merge must preserve unspecified settings keys")
+	assert_true(absf(float(SaveManager.data["settings"]["bgm_volume"]) - 0.42) < 0.001, "Valid nested float should merge")
+	assert_eq(int(SaveManager.data["inventory"]["bomb"]), 9, "Valid nested inventory value should merge")
+	assert_true(SaveManager.data["inventory"].has("rainbow"), "Deep-merge must preserve unspecified inventory keys")
+	assert_eq(int(SaveManager.data["level_stars"].get("1", 0)), 3, "Valid level_stars entry should load")
+	assert_true(not SaveManager.data["level_stars"].has("bad"), "Non-numeric level_stars entry must be ignored")
+	assert_true(SaveManager.is_skyfall_cleared(5), "is_skyfall_cleared must return true for recorded skyfall stage")
+	assert_true(not SaveManager.is_skyfall_cleared(99), "is_skyfall_cleared must return false for unplayed stage")
+
+	# 2. Dirty flag in add_quest_progress + atomic flush_if_dirty
+	SaveManager.refresh_daily_quests_if_needed()
+	SaveManager._dirty = false
+	SaveManager.add_quest_progress("pop_300", 12)
+	assert_true(SaveManager._dirty, "add_quest_progress must mark SaveManager dirty instead of immediate write")
+	SaveManager.flush_if_dirty()
+	assert_true(not SaveManager._dirty, "flush_if_dirty must clear dirty flag")
+	assert_true(not FileAccess.file_exists(TEST_SAVE_TMP_PATH), "Atomic save must not leave .tmp file behind")
+	assert_true(FileAccess.file_exists(TEST_SAVE_PATH), "Atomic save must produce valid isolated save file")
+
+	# 3. Daily quest reset when date rolls over
+	SaveManager.data["daily_quests"]["last_reset_date"] = "2000-01-01"
+	SaveManager.data["daily_quests"]["daily_chest_claimed"] = true
+	var qs_before: Array = SaveManager.data["daily_quests"]["quests"]
+	if not qs_before.is_empty():
+		qs_before[0]["progress"] = 150
+		qs_before[0]["claimed"] = true
+	SaveManager.refresh_daily_quests_if_needed()
+	var today: String = Time.get_date_string_from_system()
+	assert_eq(str(SaveManager.data["daily_quests"]["last_reset_date"]), today, "Daily quests date must reset to today")
+	assert_true(not bool(SaveManager.data["daily_quests"]["daily_chest_claimed"]), "Daily chest claimed flag must reset")
+	var qs_after: Array = SaveManager.data["daily_quests"]["quests"]
+	assert_eq(qs_after.size(), 3, "Daily quests must contain 3 quests after reset")
+	assert_eq(int(qs_after[0]["progress"]), 0, "Quest progress must reset to 0 on new day")
+
+func _test_save_manager_recovery_corrupt_and_quest_guards() -> void:
+	# (a) Recover save from .tmp when main save file is missing
+	for p: String in [TEST_SAVE_PATH, TEST_SAVE_TMP_PATH, TEST_SAVE_BAD_PATH]:
+		if FileAccess.file_exists(p):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
+	var f_tmp := FileAccess.open(TEST_SAVE_TMP_PATH, FileAccess.WRITE)
+	assert_true(f_tmp != null, "Should create isolated .tmp fixture")
+	if f_tmp != null:
+		f_tmp.store_string(JSON.stringify({"coins": 777, "unlocked_level": 12}))
+		f_tmp.flush()
+		f_tmp.close()
+	SaveManager.data["coins"] = 0
+	SaveManager.data["unlocked_level"] = 1
+	SaveManager.load_save()
+	assert_eq(int(SaveManager.data["coins"]), 777, "load_save must recover coins from .tmp file")
+	assert_eq(int(SaveManager.data["unlocked_level"]), 12, "load_save must recover unlocked_level from .tmp file")
+	assert_true(FileAccess.file_exists(TEST_SAVE_PATH), "Recovery from .tmp must restore main save file")
+	assert_true(not FileAccess.file_exists(TEST_SAVE_TMP_PATH), "Recovery from .tmp must clean up .tmp file")
+
+	# (b) Rename corrupt JSON save file to .bad and keep defaults intact
+	var f_bad := FileAccess.open(TEST_SAVE_PATH, FileAccess.WRITE)
+	assert_true(f_bad != null, "Should create corrupt JSON fixture")
+	if f_bad != null:
+		f_bad.store_string("{not_valid_json:::")
+		f_bad.flush()
+		f_bad.close()
+	SaveManager.data["coins"] = 250
+	SaveManager.load_save()
+	assert_eq(int(SaveManager.data["coins"]), 250, "Corrupt JSON must preserve existing/default data")
+	assert_true(FileAccess.file_exists(TEST_SAVE_BAD_PATH), "Corrupt JSON save must be backed up as .bad")
+	assert_true(not FileAccess.file_exists(TEST_SAVE_PATH), "Corrupt JSON save must be moved out of save_path")
+
+	# (c) Non-Dictionary entries in daily_quests.quests must be safely skipped without crashing
+	SaveManager.refresh_daily_quests_if_needed()
+	SaveManager.data["daily_quests"]["daily_chest_claimed"] = false
+	SaveManager.data["daily_quests"]["quests"] = [
+		{"id": "pop_300", "title_key": "QUEST_POP_300", "target": 10, "progress": 0, "reward_coins": 40, "reward_item": "", "claimed": false},
+		"invalid_string_entry",
+		12345,
+		null,
+	]
+	SaveManager.add_quest_progress("pop_300", 10)
+	assert_true(SaveManager.has_claimable_quest(), "has_claimable_quest must ignore non-Dict entries and find valid claimable quest")
+	assert_true(not SaveManager.can_claim_daily_chest(), "can_claim_daily_chest must return false while valid quest is unclaimed")
+	assert_true(SaveManager.claim_quest("pop_300"), "claim_quest must ignore non-Dict entries and claim valid quest")
+	assert_true(SaveManager.can_claim_daily_chest(), "can_claim_daily_chest must ignore non-Dict entries when all valid quests are claimed")
+
+func _test_combo_system_rewards_and_caps() -> void:
+	var c := ComboSystem.new()
+	c.reset()
+
+	var valid_items: Array[String] = ["aim_line", "bomb", "fire", "rainbow", "lightning"]
+	var inv_before: int = 0
+	for k: String in valid_items:
+		inv_before += SaveManager.get_item_count(k)
+
+	# Pops 1..4 grant nothing
+	for i: int in range(4):
+		var r: String = c.register_pop(true)
+		assert_eq(r, "", "Streak %d must not grant booster yet" % (i + 1))
+
+	# Pop 5 grants 1 random booster in Classic/Sky Fall
+	var earned: String = c.register_pop(true)
+	assert_true(valid_items.has(earned), "Streak 5 must grant a valid booster")
+	assert_true(c.reward_granted_this_level, "reward_granted_this_level must become true")
+
+	var inv_after: int = 0
+	for k: String in valid_items:
+		inv_after += SaveManager.get_item_count(k)
+	assert_eq(inv_after, inv_before + 1, "Inventory total must increase by exactly 1")
+
+	# Subsequent streak pops & re-streaks in same level must not grant a second item
+	assert_eq(c.register_pop(true), "", "Streak 6 must not grant a second booster")
+	c.register_miss()
+	assert_eq(c.streak, 0, "register_miss must reset streak to 0")
+	for _j: int in range(6):
+		assert_eq(c.register_pop(true), "", "Second streak in same level must stay capped at 1 item")
+
+	# Timed / Boss mode (allow_booster_reward = false) never grants booster
+	c.reset()
+	for _k: int in range(7):
+		assert_eq(c.register_pop(false), "", "Timed/Boss mode must never grant combo booster")
+	assert_true(not c.reward_granted_this_level, "reward_granted_this_level must remain false when disabled")
+
+func _test_procedural_audio_synth() -> void:
+	var bank: Dictionary[String, AudioStreamWAV] = ProceduralAudioSynth.generate_sfx_bank()
+	assert_true(bank.size() >= 8, "SFX bank must contain synthesized sound effects")
+	for req_key: String in ["shoot", "bounce", "pop", "drop", "bomb", "lightning", "win", "lose"]:
+		assert_true(bank.has(req_key), "SFX bank must include '%s'" % req_key)
+		var wav: AudioStreamWAV = bank[req_key]
+		assert_true(wav != null, "SFX '%s' stream must not be null" % req_key)
+		assert_eq(wav.format, AudioStreamWAV.FORMAT_16_BITS, "SFX '%s' must be 16-bit PCM" % req_key)
+		assert_eq(wav.mix_rate, ProceduralAudioSynth.SAMPLE_RATE, "SFX '%s' must match SAMPLE_RATE" % req_key)
+		assert_true(wav.data.size() > 0, "SFX '%s' PCM buffer must be non-empty" % req_key)
+		assert_eq(wav.loop_mode, AudioStreamWAV.LOOP_DISABLED, "SFX '%s' must not loop" % req_key)
+
+	var bgm: AudioStreamWAV = ProceduralAudioSynth.generate_bgm_loop()
+	assert_true(bgm != null, "BGM stream must not be null")
+	assert_eq(bgm.format, AudioStreamWAV.FORMAT_16_BITS, "BGM must be 16-bit PCM")
+	assert_eq(bgm.mix_rate, ProceduralAudioSynth.SAMPLE_RATE, "BGM must match SAMPLE_RATE")
+	assert_true(bgm.data.size() > 0, "BGM PCM buffer must be non-empty")
+	assert_eq(bgm.loop_mode, AudioStreamWAV.LOOP_FORWARD, "BGM must use LOOP_FORWARD")
+	assert_true(bgm.loop_begin >= 0 and bgm.loop_end > bgm.loop_begin, "BGM loop bounds must be valid")

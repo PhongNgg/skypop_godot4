@@ -4,11 +4,18 @@ extends Node
 ## Tích hợp bộ quy tắc chống làm phiền: ân hạn 3 màn đầu, giãn cách 2-3 màn & >= 120s,
 ## bỏ qua Interstitial nếu người chơi vừa xem Rewarded Ad, và chế độ giả lập trên PC Editor.
 
+signal rewarded_unavailable(placement: String)
+
 # ID Google AdMob Production chính thức cho SkyPop: Cloud Islands (Android)
 const ANDROID_APP_ID: String = "ca-app-pub-5728924803347821~1491904316"
 const ANDROID_BANNER_ID: String = "ca-app-pub-5728924803347821/6253276400"
 const ANDROID_INTERSTITIAL_ID: String = "ca-app-pub-5728924803347821/4712129875"
 const ANDROID_REWARDED_ID: String = "ca-app-pub-5728924803347821/1939073983"
+
+# Google AdMob Official Android Test IDs (used automatically in debug builds)
+const TEST_ANDROID_BANNER_ID: String = "ca-app-pub-3940256099942544/6300978111"
+const TEST_ANDROID_INTERSTITIAL_ID: String = "ca-app-pub-3940256099942544/1033173712"
+const TEST_ANDROID_REWARDED_ID: String = "ca-app-pub-3940256099942544/5224354917"
 
 const MIN_LEVEL_FOR_INTERSTITIAL: int = 4
 const INTERSTITIAL_EVERY_N_LEVELS: int = 3
@@ -41,6 +48,17 @@ var _reward_listener: OnUserEarnedRewardListener = null
 var _rewarded_loading: bool = false
 var _earned_reward_flag: bool = false
 var _pending_reward_cb: Callable = Callable()
+var _pending_reward_unavailable_cb: Callable = Callable()
+var _pending_reward_placement: String = ""
+
+func _get_banner_unit_id() -> String:
+	return TEST_ANDROID_BANNER_ID if OS.is_debug_build() else ANDROID_BANNER_ID
+
+func _get_interstitial_unit_id() -> String:
+	return TEST_ANDROID_INTERSTITIAL_ID if OS.is_debug_build() else ANDROID_INTERSTITIAL_ID
+
+func _get_rewarded_unit_id() -> String:
+	return TEST_ANDROID_REWARDED_ID if OS.is_debug_build() else ANDROID_REWARDED_ID
 
 
 func _ready() -> void:
@@ -58,6 +76,11 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if has_node("/root/AudioManager"):
 		AudioManager.set_ad_audio_paused(false)
+	_destroy_interstitial()
+	_destroy_rewarded()
+	if _ad_view != null:
+		_ad_view.destroy()
+		_ad_view = null
 
 
 func _setup_callbacks() -> void:
@@ -129,6 +152,8 @@ func _setup_callbacks() -> void:
 				old_ad.destroy()
 			if cb_snapshot.is_valid() and _pending_reward_cb == cb_snapshot:
 				_pending_reward_cb = Callable()
+				_pending_reward_unavailable_cb = Callable()
+				_pending_reward_placement = ""
 				_earned_reward_flag = false
 		)
 	_rewarded_content_cb.on_ad_failed_to_show_full_screen_content = func(err: AdError) -> void:
@@ -138,6 +163,13 @@ func _setup_callbacks() -> void:
 		_destroy_rewarded()
 		_load_rewarded()
 		_pending_reward_cb = Callable()
+		var unavail_cb := _pending_reward_unavailable_cb
+		var place := _pending_reward_placement
+		_pending_reward_unavailable_cb = Callable()
+		_pending_reward_placement = ""
+		rewarded_unavailable.emit(place)
+		if unavail_cb.is_valid():
+			unavail_cb.call()
 
 
 func _on_mobile_ads_initialized(_status: InitializationStatus) -> void:
@@ -154,7 +186,7 @@ func _ensure_and_show_banner() -> void:
 		return
 	if _ad_view == null:
 		var ad_size := AdSize.get_current_orientation_anchored_adaptive_banner_ad_size(AdSize.FULL_WIDTH)
-		_ad_view = AdView.new(ANDROID_BANNER_ID, ad_size, AdPosition.BOTTOM)
+		_ad_view = AdView.new(_get_banner_unit_id(), ad_size, AdPosition.BOTTOM)
 		_ad_view.ad_listener = _banner_listener
 		_ad_view.load_ad(AdRequest.new())
 	else:
@@ -167,7 +199,7 @@ func _load_interstitial() -> void:
 	if _interstitial_ad != null or _interstitial_loading:
 		return
 	_interstitial_loading = true
-	InterstitialAdLoader.new().load(ANDROID_INTERSTITIAL_ID, AdRequest.new(), _interstitial_load_cb)
+	InterstitialAdLoader.new().load(_get_interstitial_unit_id(), AdRequest.new(), _interstitial_load_cb)
 
 
 func _destroy_interstitial() -> void:
@@ -189,7 +221,7 @@ func _load_rewarded() -> void:
 	if _rewarded_ad != null or _rewarded_loading:
 		return
 	_rewarded_loading = true
-	RewardedAdLoader.new().load(ANDROID_REWARDED_ID, AdRequest.new(), _rewarded_load_cb)
+	RewardedAdLoader.new().load(_get_rewarded_unit_id(), AdRequest.new(), _rewarded_load_cb)
 
 
 func _destroy_rewarded() -> void:
@@ -205,6 +237,8 @@ func _grant_pending_reward() -> void:
 	reset_interstitial_timer()
 	var cb := _pending_reward_cb
 	_pending_reward_cb = Callable()
+	_pending_reward_unavailable_cb = Callable()
+	_pending_reward_placement = ""
 	_earned_reward_flag = false
 	print("[AdManager] Granting rewarded callback.")
 	cb.call()
@@ -271,9 +305,9 @@ func try_show_interstitial(current_level: int, on_closed: Callable) -> void:
 	var now_sec: float = Time.get_ticks_msec() / 1000.0
 	var cooldown_ok: bool = (now_sec - _last_interstitial_time_sec) >= INTERSTITIAL_COOLDOWN_SEC
 	if _levels_since_interstitial >= INTERSTITIAL_EVERY_N_LEVELS and cooldown_ok:
-		_levels_since_interstitial = 0
-		_last_interstitial_time_sec = now_sec
 		if _is_android_runtime and _interstitial_ad != null:
+			_levels_since_interstitial = 0
+			_last_interstitial_time_sec = now_sec
 			_pending_interstitial_cb = on_closed
 			AudioManager.set_ad_audio_paused(true)
 			_interstitial_ad.show()
@@ -295,17 +329,23 @@ func is_rewarded_ready() -> bool:
 	return true
 
 
-func show_rewarded(placement: String, on_rewarded: Callable) -> void:
+func show_rewarded(placement: String, on_rewarded: Callable, on_unavailable: Callable = Callable()) -> void:
 	if _is_android_runtime:
 		if _rewarded_ad != null:
 			_earned_reward_flag = false
 			_pending_reward_cb = on_rewarded
+			_pending_reward_unavailable_cb = on_unavailable
+			_pending_reward_placement = placement
 			print("[AdManager] Showing Android Rewarded ad at placement: ", placement)
 			AudioManager.set_ad_audio_paused(true)
 			_rewarded_ad.show(_reward_listener)
 			return
 		_load_rewarded()
 		print("[AdManager] Rewarded ad not ready yet at placement: ", placement)
+		EventBus.sfx_requested.emit("ui_click", 0.75)
+		rewarded_unavailable.emit(placement)
+		if on_unavailable.is_valid():
+			on_unavailable.call()
 		return
 
 	_watched_rewarded_this_level = true

@@ -20,6 +20,22 @@ static func compute_trajectory(
 	var pos: Vector2 = origin
 	var vel: Vector2 = dir.normalized()
 	var bounces: int = 0
+
+	var cell_positions: Array[Vector2] = []
+	var cell_radii_sq: PackedFloat32Array = PackedFloat32Array()
+	if not ignore_bubbles:
+		var scale_x: float = board_pivot.scale.x
+		var eff_r: float = HIT_RADIUS * scale_x
+		var eff_r2: float = eff_r * eff_r
+		var boss_r: float = 104.0 * scale_x
+		var boss_r2: float = boss_r * boss_r
+		var is_boss_core_grid: bool = grid.core_anchor_radius > 1
+		for cell: Vector2i in grid.cells.keys():
+			var b_ref = grid.cells[cell]
+			cell_positions.append(board_pivot.to_global(grid.cell_to_local(cell)))
+			cell_radii_sq.append(boss_r2 if (b_ref.obstacle_type == "CORE" and is_boss_core_grid) else eff_r2)
+
+	var cell_count: int = cell_positions.size()
 	for _step: int in range(280):
 		pos += vel * STEP_SIZE
 		if pos.x <= left_wall:
@@ -41,13 +57,8 @@ static func compute_trajectory(
 			break
 		if not ignore_bubbles:
 			var hit: bool = false
-			var eff_r: float = HIT_RADIUS * board_pivot.scale.x
-			var eff_r2: float = eff_r * eff_r
-			for cell: Vector2i in grid.cells.keys():
-				var b_ref = grid.cells[cell]
-				var cw: Vector2 = board_pivot.to_global(grid.cell_to_local(cell))
-				var check_r2: float = (104.0 * 104.0) if (b_ref.obstacle_type == "CORE" and grid.core_anchor_radius > 1) else eff_r2
-				if pos.distance_squared_to(cw) <= check_r2:
+			for ci: int in range(cell_count):
+				if pos.distance_squared_to(cell_positions[ci]) <= cell_radii_sq[ci]:
 					hit = true
 					break
 			if hit:

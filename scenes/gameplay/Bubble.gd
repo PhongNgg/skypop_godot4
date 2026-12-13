@@ -64,6 +64,7 @@ static var _shared_special_mat: ShaderMaterial = null
 var _sprite: Sprite2D = null
 var _aura_sprite: Sprite2D = null
 var _sparkle_sprite: Sprite2D = null
+var _overlay: Node2D = null
 var _flash_mat: ShaderMaterial = null
 var _anim_time: float = 0.0
 var _is_glowing_special: bool = false
@@ -114,6 +115,13 @@ func _ensure_visuals() -> void:
 		_sparkle_sprite.visible = false
 		_sparkle_sprite.z_index = 2
 		add_child(_sparkle_sprite)
+
+	if _overlay == null:
+		_overlay = Node2D.new()
+		_overlay.z_index = 3
+		_overlay.visible = false
+		_overlay.draw.connect(_draw_obstacle_overlay)
+		add_child(_overlay)
 
 func get_fx_color() -> Color:
 	var key: String = special_type if not special_type.is_empty() else color_id
@@ -179,7 +187,11 @@ func setup(p_color: String, p_obstacle: String = "", p_special: String = "") -> 
 		_sparkle_sprite.visible = false
 		set_process(false)
 
-	queue_redraw()
+	var has_overlay: bool = obstacle_type in ["ICE", "LOCKED", "CORE"]
+	if _overlay != null:
+		_overlay.visible = has_overlay
+		if has_overlay:
+			_overlay.queue_redraw()
 
 func reset_for_pool() -> void:
 	if _active_tween != null and _active_tween.is_valid():
@@ -205,13 +217,15 @@ func reset_for_pool() -> void:
 		_aura_sprite.visible = false
 	if _sparkle_sprite != null:
 		_sparkle_sprite.visible = false
+	if _overlay != null:
+		_overlay.visible = false
 
 func _process(delta: float) -> void:
 	if is_dropping:
 		drop_vel.y += 1850.0 * delta
 		position += drop_vel * delta
 		rotation += 4.6 * delta
-		if position.y > 2600.0:
+		if position.y > get_viewport_rect().size.y + 180.0:
 			is_dropping = false
 			set_process(false)
 			finished_lifecycle.emit(self)
@@ -232,8 +246,8 @@ func _process(delta: float) -> void:
 			_sprite.rotation += delta * 1.65
 		elif special_type == "FIRE":
 			_sprite.rotation = sin(_anim_time * 6.0) * 0.14
-		if is_boss_core:
-			queue_redraw()
+		if is_boss_core and _overlay != null:
+			_overlay.queue_redraw()
 
 func start_drop() -> void:
 	is_dropping = true
@@ -241,13 +255,20 @@ func start_drop() -> void:
 	set_process(true)
 	drop_vel = Vector2(randf_range(-190.0, 190.0), randf_range(-340.0, -140.0))
 
-func play_snap_bounce() -> void:
+func play_spawn_pop_in(delay: float, dur: float = 0.24) -> void:
+	if _active_tween != null and _active_tween.is_valid():
+		_active_tween.kill()
+	scale = Vector2(0.01, 0.01)
+	_active_tween = create_tween()
+	_active_tween.tween_property(self, "scale", Vector2.ONE, dur).set_delay(delay).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+func play_snap_bounce(base_scale: Vector2 = Vector2.ONE) -> void:
 	if _active_tween != null and _active_tween.is_valid():
 		_active_tween.kill()
 	_active_tween = create_tween()
-	_active_tween.tween_property(self, "scale", Vector2(1.20, 0.84), 0.055).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	_active_tween.tween_property(self, "scale", Vector2(0.95, 1.06), 0.06).set_trans(Tween.TRANS_SINE)
-	_active_tween.tween_property(self, "scale", Vector2.ONE, 0.10).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	_active_tween.tween_property(self, "scale", Vector2(base_scale.x * 1.20, base_scale.y * 0.84), 0.055).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_active_tween.tween_property(self, "scale", Vector2(base_scale.x * 0.95, base_scale.y * 1.06), 0.06).set_trans(Tween.TRANS_SINE)
+	_active_tween.tween_property(self, "scale", base_scale, 0.10).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 
 func play_ripple(push_dir: Vector2, strength: float = 8.0) -> void:
 	if _sprite == null:
@@ -289,44 +310,65 @@ func play_pop_and_recycle() -> void:
 	_active_tween.tween_property(self, "modulate:a", 0.0, 0.13)
 	_active_tween.chain().tween_callback(func() -> void: finished_lifecycle.emit(self))
 
-func _draw() -> void:
+func _draw_obstacle_overlay() -> void:
+	if _overlay == null:
+		return
 	if obstacle_type == "ICE":
-		# Translucent frost hexagon casing with icy specular shine
+		# Crisp frosted hexagon ice casing drawn ABOVE the bubble sprite
 		var hex_pts := PackedVector2Array()
 		for i: int in range(6):
 			var a: float = float(i) * (TAU / 6.0) - PI * 0.5
-			hex_pts.append(Vector2(cos(a), sin(a)) * 48.0)
-		draw_colored_polygon(hex_pts, Color(0.74, 0.94, 1.0, 0.30))
+			hex_pts.append(Vector2(cos(a), sin(a)) * 52.0)
+		_overlay.draw_colored_polygon(hex_pts, Color(0.76, 0.95, 1.0, 0.42))
+		# Glossy upper frost facet
+		var facet := PackedVector2Array([
+			hex_pts[5], hex_pts[0], hex_pts[1], Vector2(18.0, -4.0), Vector2(-24.0, 6.0)
+		])
+		_overlay.draw_colored_polygon(facet, Color(1.0, 1.0, 1.0, 0.28))
+		# Diagonal frost sheen & crack lines so ICE stands out on every bubble color
+		_overlay.draw_line(Vector2(-26.0, -14.0), Vector2(10.0, -34.0), Color(1.0, 1.0, 1.0, 0.78), 4.5, true)
+		_overlay.draw_line(Vector2(-16.0, 24.0), Vector2(26.0, -6.0), Color(0.88, 0.98, 1.0, 0.65), 3.2, true)
+		_overlay.draw_line(Vector2(4.0, 10.0), Vector2(24.0, 22.0), Color(0.88, 0.98, 1.0, 0.58), 2.6, true)
+		# Dark ice-blue contrast rim + bright frost edge
 		hex_pts.append(hex_pts[0])
-		draw_polyline(hex_pts, Color(0.88, 0.98, 1.0, 0.94), 5.0, true)
+		_overlay.draw_polyline(hex_pts, Color(0.03, 0.45, 0.72, 0.85), 9.0, true)
+		_overlay.draw_polyline(hex_pts, Color(0.92, 0.99, 1.0, 0.98), 4.6, true)
 	elif obstacle_type == "LOCKED":
-		draw_arc(Vector2.ZERO, 42.0, 0.0, TAU, 24, Color("#CBD5E1"), 4.5)
-		draw_line(Vector2(-26, -26), Vector2(26, 26), Color("#F1F5F9"), 6.0)
-		draw_line(Vector2(26, -26), Vector2(-26, 26), Color("#F1F5F9"), 6.0)
-		draw_circle(Vector2.ZERO, 11.0, Color("#475569"))
-		draw_arc(Vector2.ZERO, 11.0, 0.0, TAU, 16, Color("#F8FAFC"), 3.0)
+		# High-contrast steel chains + central padlock drawn ABOVE the bubble sprite
+		_overlay.draw_arc(Vector2.ZERO, 45.0, 0.0, TAU, 28, Color("#0F172A"), 10.0, true)
+		_overlay.draw_arc(Vector2.ZERO, 45.0, 0.0, TAU, 28, Color("#CBD5E1"), 5.2, true)
+		# Diagonal chains with dark outline
+		_overlay.draw_line(Vector2(-30.0, -30.0), Vector2(30.0, 30.0), Color("#0F172A"), 11.0, true)
+		_overlay.draw_line(Vector2(30.0, -30.0), Vector2(-30.0, 30.0), Color("#0F172A"), 11.0, true)
+		_overlay.draw_line(Vector2(-30.0, -30.0), Vector2(30.0, 30.0), Color("#E2E8F0"), 5.5, true)
+		_overlay.draw_line(Vector2(30.0, -30.0), Vector2(-30.0, 30.0), Color("#E2E8F0"), 5.5, true)
+		# Center padlock shackle + body + keyhole
+		_overlay.draw_arc(Vector2(0.0, -10.0), 10.0, PI, TAU, 16, Color("#0F172A"), 7.5, true)
+		_overlay.draw_arc(Vector2(0.0, -10.0), 10.0, PI, TAU, 16, Color("#F8FAFC"), 3.8, true)
+		var lock_body := Rect2(Vector2(-15.0, -8.0), Vector2(30.0, 24.0))
+		_overlay.draw_rect(lock_body.grow(2.5), Color("#0F172A"), true)
+		_overlay.draw_rect(lock_body, Color("#F59E0B"), true)
+		_overlay.draw_rect(Rect2(Vector2(-12.0, -5.0), Vector2(24.0, 6.0)), Color("#FEF08A"), true)
+		_overlay.draw_circle(Vector2(0.0, 3.0), 4.0, Color("#1E293B"))
+		_overlay.draw_line(Vector2(0.0, 4.0), Vector2(0.0, 11.0), Color("#1E293B"), 3.2, true)
 	elif obstacle_type == "CORE":
 		if is_boss_core:
-			# Giant Boss Core: matching vibrant color orb + luminous inner emblem + red countdown ring
+			# Giant Boss Core: luminous inner emblem + matching halo + red countdown ring ABOVE sprite
 			var cc: Color = COLOR_PALETTE.get(color_id, Color("#38BDF8"))
-			# Inner glowing Boss emblem rings over the colored orb
-			draw_arc(Vector2.ZERO, 48.0, 0.0, TAU, 36, Color(1.0, 0.99, 0.92, 0.72), 5.5, true)
-			draw_circle(Vector2.ZERO, 20.0, Color(1.0, 0.99, 0.92, 0.85))
-			draw_circle(Vector2.ZERO, 11.0, cc.lightened(0.45))
-			# Matching outer color halo ring
-			draw_arc(Vector2.ZERO, 96.0, 0.0, TAU, 48, Color(cc.r, cc.g, cc.b, 0.45), 14.0, true)
-			draw_arc(Vector2.ZERO, 92.0, 0.0, TAU, 48, cc.lightened(0.28), 6.0, true)
-			# Dark track for countdown ring
-			draw_arc(Vector2.ZERO, 112.0, 0.0, TAU, 48, Color(0.18, 0.04, 0.08, 0.70), 12.0, true)
-			# Glowing red countdown arc draining clockwise
+			_overlay.draw_arc(Vector2.ZERO, 48.0, 0.0, TAU, 36, Color(1.0, 0.99, 0.92, 0.72), 5.5, true)
+			_overlay.draw_circle(Vector2.ZERO, 20.0, Color(1.0, 0.99, 0.92, 0.85))
+			_overlay.draw_circle(Vector2.ZERO, 11.0, cc.lightened(0.45))
+			_overlay.draw_arc(Vector2.ZERO, 96.0, 0.0, TAU, 48, Color(cc.r, cc.g, cc.b, 0.45), 14.0, true)
+			_overlay.draw_arc(Vector2.ZERO, 92.0, 0.0, TAU, 48, cc.lightened(0.28), 6.0, true)
+			_overlay.draw_arc(Vector2.ZERO, 112.0, 0.0, TAU, 48, Color(0.18, 0.04, 0.08, 0.70), 12.0, true)
 			var ratio: float = clampf(boss_countdown_ratio, 0.0, 1.0)
 			if ratio > 0.01:
 				var warn_pulse: float = (0.65 + 0.35 * sin(_anim_time * 16.0)) if ratio < 0.28 else 1.0
 				var red_glow := Color(1.0, 0.18, 0.24, 0.45 * warn_pulse)
 				var red_core := Color(1.0, 0.32, 0.28, 0.98 * warn_pulse)
-				draw_arc(Vector2.ZERO, 112.0, -PI * 0.5, -PI * 0.5 + TAU * ratio, 48, red_glow, 18.0, true)
-				draw_arc(Vector2.ZERO, 112.0, -PI * 0.5, -PI * 0.5 + TAU * ratio, 48, red_core, 9.0, true)
+				_overlay.draw_arc(Vector2.ZERO, 112.0, -PI * 0.5, -PI * 0.5 + TAU * ratio, 48, red_glow, 18.0, true)
+				_overlay.draw_arc(Vector2.ZERO, 112.0, -PI * 0.5, -PI * 0.5 + TAU * ratio, 48, red_core, 9.0, true)
 		elif COLOR_PALETTE.has(color_id):
 			var cc: Color = COLOR_PALETTE[color_id]
-			draw_arc(Vector2.ZERO, 51.0, 0.0, TAU, 32, Color(cc.r, cc.g, cc.b, 0.45), 9.0)
-			draw_arc(Vector2.ZERO, 48.0, 0.0, TAU, 32, cc.lightened(0.25), 4.5)
+			_overlay.draw_arc(Vector2.ZERO, 51.0, 0.0, TAU, 32, Color(cc.r, cc.g, cc.b, 0.45), 9.0)
+			_overlay.draw_arc(Vector2.ZERO, 48.0, 0.0, TAU, 32, cc.lightened(0.25), 4.5)

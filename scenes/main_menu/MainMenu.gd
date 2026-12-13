@@ -31,6 +31,8 @@ var _last_drag_y: float = 0.0
 var _last_drag_us: int = 0
 var _scroll_y_float: float = 0.0
 var _scroll_velocity: float = 0.0
+var _tw_play: Tween = null
+var _is_launching: bool = false
 
 func _ready() -> void:
 	AdManager.show_banner()
@@ -74,9 +76,9 @@ func _ready() -> void:
 	play_aura.texture = GLOW_TEX
 	play_aura.modulate = Color(1.0, 0.84, 0.35, 0.78)
 
-	var tw_play: Tween = create_tween().set_loops()
-	tw_play.tween_property(btn_play, "scale", Vector2(1.06, 1.06), 0.75).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	tw_play.tween_property(btn_play, "scale", Vector2.ONE, 0.75).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_tw_play = create_tween().set_loops()
+	_tw_play.tween_property(btn_play, "scale", Vector2(1.06, 1.06), 0.75).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_tw_play.tween_property(btn_play, "scale", Vector2.ONE, 0.75).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 	_refresh_ui()
 	if not get_tree().process_frame.is_connected(_scroll_to_current_level):
@@ -216,8 +218,9 @@ func _input(event: InputEvent) -> void:
 			_move_map_drag((event as InputEventMouseMotion).position)
 
 func _on_level_selected(lv: int) -> void:
-	if _is_dragging_map:
+	if _is_dragging_map or _is_launching:
 		return
+	_is_launching = true
 	EventBus.sfx_requested.emit("ui_click", 1.0)
 	if GameManager.level_map_mode == "SKY_FALL":
 		GameManager.start_skyfall_mode(lv)
@@ -328,6 +331,11 @@ func _on_sound_pressed() -> void:
 	EventBus.sfx_requested.emit("ui_click", 1.0)
 
 func _on_play_pressed() -> void:
+	if _is_launching:
+		return
+	_is_launching = true
+	if _tw_play != null and _tw_play.is_valid():
+		_tw_play.kill()
 	EventBus.sfx_requested.emit("ui_click", 1.0)
 	var tw: Tween = create_tween()
 	tw.tween_property(btn_play, "scale", Vector2(0.88, 0.88), 0.06)

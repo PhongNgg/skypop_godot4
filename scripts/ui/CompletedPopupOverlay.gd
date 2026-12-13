@@ -42,6 +42,7 @@ var _star_stage: Control = null
 var _btn_row: HBoxContainer = null
 var _anim_time: float = 0.0
 var _is_closing: bool = false
+var _action_locked: bool = false
 var _ribbon_arc_radius: float = 1320.0
 
 ## Internal custom glossy squircle icon button (Home / Grid / Replay / Next)
@@ -562,24 +563,33 @@ func build(cfg: Dictionary) -> void:
 	var btn_home := SquircleActionButton.new()
 	btn_home.setup_squircle("home", Color("#7C3AED"), Color("#DDD6FE"), Color(0.55, 0.30, 0.96, 0.45), sq_side)
 	btn_home.pressed.connect(func() -> void:
+		if _action_locked:
+			return
+		_action_locked = true
 		EventBus.sfx_requested.emit("ui_click", 1.0)
 		if on_home.is_valid():
 			on_home.call()
 	)
 	_btn_row.add_child(btn_home)
 
-	var btn_grid := SquircleActionButton.new()
-	btn_grid.setup_squircle("grid", Color("#0EA5E9"), Color("#BAE6FD"), Color(0.14, 0.68, 0.98, 0.45), sq_side)
-	btn_grid.pressed.connect(func() -> void:
-		EventBus.sfx_requested.emit("ui_click", 1.0)
-		if on_map.is_valid():
+	if on_map.is_valid():
+		var btn_grid := SquircleActionButton.new()
+		btn_grid.setup_squircle("grid", Color("#0EA5E9"), Color("#BAE6FD"), Color(0.14, 0.68, 0.98, 0.45), sq_side)
+		btn_grid.pressed.connect(func() -> void:
+			if _action_locked:
+				return
+			_action_locked = true
+			EventBus.sfx_requested.emit("ui_click", 1.0)
 			on_map.call()
-	)
-	_btn_row.add_child(btn_grid)
+		)
+		_btn_row.add_child(btn_grid)
 
 	var btn_replay := SquircleActionButton.new()
 	btn_replay.setup_squircle("replay", Color("#EC4899"), Color("#FBCFE8"), Color(0.94, 0.28, 0.62, 0.45), sq_side)
 	btn_replay.pressed.connect(func() -> void:
+		if _action_locked:
+			return
+		_action_locked = true
 		EventBus.sfx_requested.emit("ui_click", 1.0)
 		if on_replay.is_valid():
 			on_replay.call()
@@ -590,6 +600,9 @@ func build(cfg: Dictionary) -> void:
 		var btn_next := SquircleActionButton.new()
 		btn_next.setup_squircle("next", Color("#F59E0B"), Color("#FEF08A"), Color(0.98, 0.68, 0.14, 0.55), sq_next_side)
 		btn_next.pressed.connect(func() -> void:
+			if _action_locked:
+				return
+			_action_locked = true
 			EventBus.sfx_requested.emit("ui_click", 1.0)
 			if on_next.is_valid():
 				on_next.call()
@@ -619,8 +632,16 @@ func build(cfg: Dictionary) -> void:
 		_fit_cta_button_font(btn_coin_cont, cta_w, int(roundf(36.0 * s)), float(coin_icon_w))
 		UiTheme.attach_press_bounce(btn_coin_cont)
 		btn_coin_cont.pressed.connect(func() -> void:
+			if _action_locked or btn_coin_cont.disabled:
+				return
 			EventBus.sfx_requested.emit("ui_click", 1.0)
-			on_coin_continue.call()
+			var ok: Variant = on_coin_continue.call()
+			if typeof(ok) == TYPE_BOOL and ok:
+				_action_locked = true
+			elif typeof(ok) == TYPE_BOOL and not ok:
+				btn_coin_cont.disabled = true
+			else:
+				_action_locked = true
 		)
 		coin_cont_wrap.add_child(btn_coin_cont)
 		_cta_buttons.append(btn_coin_cont)
@@ -644,6 +665,9 @@ func build(cfg: Dictionary) -> void:
 		_fit_cta_button_font(btn_ad, cta_w, int(roundf(36.0 * s)), float(ad_icon_w) if btn_ad.icon != null else 0.0)
 		UiTheme.attach_press_bounce(btn_ad)
 		btn_ad.pressed.connect(func() -> void:
+			if _action_locked or btn_ad.disabled:
+				return
+			btn_ad.disabled = true
 			EventBus.sfx_requested.emit("ui_click", 1.0)
 			on_ad.call(btn_ad, coin_val_lbl, ad_claimed_text)
 		)

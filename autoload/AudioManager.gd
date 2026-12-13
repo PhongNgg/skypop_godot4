@@ -11,8 +11,10 @@ var _bgm_stream: AudioStreamWAV = null
 var _bgm_player: AudioStreamPlayer = null
 var _app_paused: bool = false
 var _ad_paused: bool = false
+var _is_dummy_audio: bool = false
 
 func _ready() -> void:
+	_is_dummy_audio = (AudioServer.get_driver_name() == "Dummy")
 	_sfx_bank = ProceduralAudioSynth.generate_sfx_bank()
 	for _i: int in range(SFX_POOL_SIZE):
 		var p: AudioStreamPlayer = AudioStreamPlayer.new()
@@ -28,7 +30,8 @@ func _ready() -> void:
 	EventBus.settings_changed.connect(apply_settings)
 	EventBus.sfx_requested.connect(play_sfx)
 	EventBus.vibrate_requested.connect(vibrate)
-	_bgm_player.play()
+	if not _is_dummy_audio:
+		_bgm_player.play()
 	apply_settings()
 
 func _notification(what: int) -> void:
@@ -46,6 +49,17 @@ func _notification(what: int) -> void:
 
 func _exit_tree() -> void:
 	_stop_all_audio()
+	if _bgm_player != null:
+		_bgm_player.stream_paused = false
+		_bgm_player.stop()
+		_bgm_player.stream = null
+	for p: AudioStreamPlayer in _sfx_players:
+		if p != null:
+			p.stream_paused = false
+			p.stop()
+			p.stream = null
+	_bgm_stream = null
+	_sfx_bank.clear()
 
 func set_ad_audio_paused(paused: bool) -> void:
 	if _ad_paused == paused:
@@ -60,12 +74,14 @@ func set_ad_audio_paused(paused: bool) -> void:
 
 func _stop_all_sfx() -> void:
 	for p: AudioStreamPlayer in _sfx_players:
-		if p != null and p.playing:
+		if p != null:
+			p.stream_paused = false
 			p.stop()
 
 func _stop_all_audio() -> void:
 	_stop_all_sfx()
-	if _bgm_player != null and _bgm_player.playing:
+	if _bgm_player != null:
+		_bgm_player.stream_paused = false
 		_bgm_player.stop()
 
 func apply_settings() -> void:
@@ -88,13 +104,13 @@ func apply_settings() -> void:
 	if not sound_on:
 		_stop_all_sfx()
 	if _bgm_player != null:
-		var bgm_active: bool = sound_on and bgm_on and v_bgm > 0.01 and (not _app_paused) and (not _ad_paused)
+		var bgm_active: bool = (not _is_dummy_audio) and sound_on and bgm_on and v_bgm > 0.01 and (not _app_paused) and (not _ad_paused)
 		_bgm_player.stream_paused = not bgm_active
 		if bgm_active and not _bgm_player.playing:
 			_bgm_player.play()
 
 func play_sfx(sfx_name: String, pitch_scale: float = 1.0) -> void:
-	if _app_paused or _ad_paused or not SaveManager.is_sound_enabled():
+	if _is_dummy_audio or _app_paused or _ad_paused or not SaveManager.is_sound_enabled():
 		return
 	if _sfx_players.is_empty():
 		return

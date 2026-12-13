@@ -29,7 +29,10 @@ static func is_valid_cell(cell: Vector2i, parity_offset: int = 0) -> bool:
 
 func is_cell_allowed(cell: Vector2i) -> bool:
 	if anchor_mode == "CORE":
-		return hex_distance(cell, core_cell, row_parity_offset) <= CORE_MAX_RADIUS
+		var d: int = hex_distance(cell, core_cell, 0)
+		if core_anchor_radius > 1 and d > 0 and d < core_anchor_radius:
+			return false
+		return d <= CORE_MAX_RADIUS
 	return is_valid_cell(cell, row_parity_offset)
 
 func cell_to_local(cell: Vector2i) -> Vector2:
@@ -160,18 +163,21 @@ func find_nearest_empty_cell(local_pos: Vector2, hit_cell: Vector2i = Vector2i(-
 		if best_cell.x != -999:
 			return best_cell
 
-	# Fallback search if grid is completely empty
-	var fallback := base
+	# Fallback search: never return an already-occupied cell
+	var fallback := Vector2i(-999, -999)
 	var fallback_d2: float = INF
-	for r: int in range(base.y - 3, base.y + 4):
-		for c: int in range(base.x - 3, base.x + 4):
-			var cand := Vector2i(c, r)
-			if is_cell_allowed(cand) and not cells.has(cand):
-				var d2: float = local_pos.distance_squared_to(cell_to_local(cand))
-				if d2 < fallback_d2:
-					fallback_d2 = d2
-					fallback = cand
-	return fallback
+	for radius: int in [3, 8, MAX_TOP_ROWS]:
+		for r: int in range(base.y - radius, base.y + radius + 1):
+			for c: int in range(base.x - radius, base.x + radius + 1):
+				var cand := Vector2i(c, r)
+				if is_cell_allowed(cand) and not cells.has(cand):
+					var d2: float = local_pos.distance_squared_to(cell_to_local(cand))
+					if d2 < fallback_d2:
+						fallback_d2 = d2
+						fallback = cand
+		if fallback.x != -999:
+			return fallback
+	return Vector2i(-999, -999)
 
 func get_color_cluster(start_cell: Vector2i, target_color: String) -> Array[Vector2i]:
 	var visited: Dictionary = {}

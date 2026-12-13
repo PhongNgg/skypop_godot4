@@ -3,7 +3,7 @@ extends RefCounted
 
 ## Pure blast/drop prediction & best-target auto-hint solver with zero scene-tree coupling.
 
-const FIRE_PIERCE_RADIUS: float = 64.0
+const FIRE_PIERCE_RADIUS: float = 85.0
 
 static func compute_preview(
 	special_type: String,
@@ -20,7 +20,8 @@ static func compute_preview(
 
 	if special_type == "FIRE":
 		if aim_points.size() >= 2:
-			var r2: float = FIRE_PIERCE_RADIUS * FIRE_PIERCE_RADIUS
+			var eff_fire_r: float = FIRE_PIERCE_RADIUS * board_pivot.scale.x
+			var r2: float = eff_fire_r * eff_fire_r
 			for cell: Vector2i in grid.cells.keys():
 				var b_ref: Object = grid.cells[cell]
 				if b_ref.obstacle_type == "CORE":
@@ -147,8 +148,9 @@ static func find_best_hint_shot(
 			var hit_cell: Vector2i = _find_closest_hit_cell(end_world, grid, board_pivot, 91.0)
 			if hit_cell.x != -999 or (grid.anchor_mode == "TOP" and end_world.y <= layout.top_wall + 8.0):
 				impact_cell = grid.find_nearest_empty_cell(board_pivot.to_local(end_world), hit_cell, "")
-				target_world = board_pivot.to_global(grid.cell_to_local(impact_cell))
-				has_impact = true
+				if impact_cell.x != -999:
+					target_world = board_pivot.to_global(grid.cell_to_local(impact_cell))
+					has_impact = true
 
 		if not has_impact:
 			continue

@@ -24,10 +24,10 @@ static func make_button_style(bg: Color, border: Color, radius: int = 24, bottom
 	sb.shadow_offset = Vector2(0, 4)
 	return sb
 
-static func make_booster_orb_style(bg: Color, _border: Color, glow_col: Color, radius: int = 26) -> StyleBoxFlat:
+static func make_booster_orb_style(bg: Color, border: Color, glow_col: Color, radius: int = 26) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
-	sb.border_color = SKY_FRAME_BORDER
+	sb.border_color = border
 	sb.set_border_width_all(5)
 	sb.border_width_bottom = 8
 	sb.set_corner_radius_all(radius)

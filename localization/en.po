@@ -248,7 +248,7 @@ msgid "SKYFALL_GAUGE_LABEL"
 msgstr "❄ NEXT DROP: %ds"
 
 msgid "SKYFALL_FREEZE_BONUS"
-msgstr "+3s FREEZE"
+msgstr "+2s FREEZE"
 
 msgid "LOSE_SKYFALL_TITLE"
 msgstr "DANGER LINE!"
@@ -360,3 +360,6 @@ msgstr "Reveals a precision 3-bounce aim trajectory for the whole level."
 
 msgid "SPLASH_LOADING"
 msgstr "LOADING..."
+
+msgid "FX_FINAL_CLEAR"
+msgstr "FINAL CLEAR!"

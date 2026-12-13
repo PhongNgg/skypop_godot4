@@ -72,6 +72,7 @@ func _rebuild_stage_map() -> void:
 		_current_btn_tween.kill()
 	_current_btn_tween = null
 	for ch: Node in get_children():
+		remove_child(ch)
 		ch.queue_free()
 	_current_aura = null
 	var unlocked: int = _get_unlocked_stage()

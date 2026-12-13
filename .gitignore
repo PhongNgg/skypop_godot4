@@ -30,4 +30,5 @@ build/
 *.aab
 *.keystore
 *.jks
+android/google-services.json
 

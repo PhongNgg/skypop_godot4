@@ -67,12 +67,12 @@ static func generate_shape_cells(shape_name: String, colors: Array[String], stag
 					col = colors[(wedge + (dist / 3) + stage_idx) % colors.size()]
 
 				var obs: String = ""
-				if stage_idx >= 12 and dist == 4 and (absi(p.x) == 4 and p.y == 0):
+				if stage_idx >= 10 and dist == 4 and (absi(p.x) == 4 and p.y == 0):
 					# Place STONE only on outer rim so players can always drop it by popping inner clusters
 					obs = "STONE"
-				elif stage_idx >= 7 and dist == 3 and (p.x == 0 and absi(p.y) == 3):
+				elif stage_idx >= 6 and dist == 3 and ((p.x == 0 and absi(p.y) == 3) or (p.y == 0 and absi(p.x) == 3)):
 					obs = "LOCKED"
-				elif stage_idx >= 4 and dist == 4 and (rng.randf() < 0.14):
+				elif stage_idx >= 3 and dist == 4 and (rng.randf() < 0.16):
 					obs = "ICE"
 
 				out.append({"cell": cell, "color": col, "obstacle": obs})
@@ -99,15 +99,17 @@ static func generate_shape_cells(shape_name: String, colors: Array[String], stag
 
 	return _eliminate_singletons(out)
 
-## Double-sized Boss Core armor shell (empty dist==1 ring around the giant core, armor shell at dist 2..4)
+## Double-sized Boss Core armor shell (empty dist==1 ring around the giant core, sealed armor shell at dist 2..4)
 static func generate_boss_shape_cells(shape_name: String, colors: Array[String], stage_idx: int) -> Array[Dictionary]:
 	var base_items: Array[Dictionary] = generate_shape_cells(shape_name, colors, stage_idx)
 	var c_cube := HexGrid.oddr_to_cube(CENTER_CELL)
 	var out: Array[Dictionary] = []
+	var occupied: Dictionary = {}
 	for it: Dictionary in base_items:
 		var cell: Vector2i = it["cell"] as Vector2i
 		if cell == CENTER_CELL:
 			out.append(it)
+			occupied[cell] = true
 			continue
 		var p := HexGrid.oddr_to_cube(cell) - c_cube
 		var dist := maxi(absi(p.x), maxi(absi(p.y), absi(p.z)))
@@ -117,8 +119,32 @@ static func generate_boss_shape_cells(shape_name: String, colors: Array[String],
 			if str(it["obstacle"]) == "STONE":
 				it["obstacle"] = ""
 			out.append(it)
+			occupied[cell] = true
+	# Guarantee a sealed 12-cell inner armor shell on dist==2 so no shape (e.g. CROSS) exposes the Boss Core at second 0
+	for r: int in range(0, 10):
+		for c: int in range(HexGrid.max_cols(r)):
+			var cell := Vector2i(c, r)
+			if occupied.has(cell):
+				continue
+			if HexGrid.hex_distance(cell, CENTER_CELL) == 2:
+				var fill_col: String = colors[(c + r + stage_idx) % colors.size()]
+				out.append({"cell": cell, "color": fill_col, "obstacle": ""})
+				occupied[cell] = true
 	out = _keep_connected_to_core(out, 2)
 	return _eliminate_singletons(out)
+
+static func count_shape_metrics(shape_name: String, colors: Array[String], stage_idx: int, is_boss: bool = false) -> Dictionary:
+	var items: Array[Dictionary] = generate_boss_shape_cells(shape_name, colors, stage_idx) if is_boss else generate_shape_cells(shape_name, colors, stage_idx)
+	var total: int = 0
+	var shields: int = 0
+	for it: Dictionary in items:
+		var obs: String = str(it["obstacle"])
+		if obs == "CORE":
+			continue
+		total += 1
+		if obs == "ICE" or obs == "LOCKED":
+			shields += 1
+	return {"total": total, "shields": shields}
 
 static func _keep_connected_to_core(items: Array[Dictionary], anchor_radius: int) -> Array[Dictionary]:
 	var by_cell: Dictionary = {}

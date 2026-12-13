@@ -8,35 +8,41 @@ var _color: Color = Color("#38BDF8")
 var _t: float = 0.0
 var _dur: float = 0.42
 var _big: bool = false
-var _droplets: Array[Dictionary] = []
-var _sparks: Array[Dictionary] = []
+var _drop_dirs: PackedVector2Array = PackedVector2Array()
+var _drop_spds: PackedFloat32Array = PackedFloat32Array()
+var _drop_rads: PackedFloat32Array = PackedFloat32Array()
+var _drop_gravs: PackedFloat32Array = PackedFloat32Array()
+var _spark_dirs: PackedVector2Array = PackedVector2Array()
+var _spark_spds: PackedFloat32Array = PackedFloat32Array()
+var _spark_sizes: PackedFloat32Array = PackedFloat32Array()
 
 func start(p_color: Color, p_big: bool = false) -> void:
 	_color = p_color
 	_big = p_big
 	_t = 0.0
 	_dur = 0.52 if p_big else 0.40
-	_droplets.clear()
-	_sparks.clear()
 
 	var count: int = 16 if p_big else 11
+	_drop_dirs.resize(count)
+	_drop_spds.resize(count)
+	_drop_rads.resize(count)
+	_drop_gravs.resize(count)
 	for i: int in range(count):
 		var ang: float = (TAU / float(count)) * float(i) + randf_range(-0.24, 0.24)
-		_droplets.append({
-			"dir": Vector2(cos(ang), sin(ang)),
-			"spd": randf_range(190.0, 420.0 if p_big else 320.0),
-			"r": randf_range(5.5, 12.5 if p_big else 9.5),
-			"grav": randf_range(260.0, 440.0),
-		})
+		_drop_dirs[i] = Vector2(cos(ang), sin(ang))
+		_drop_spds[i] = randf_range(190.0, 420.0 if p_big else 320.0)
+		_drop_rads[i] = randf_range(5.5, 12.5 if p_big else 9.5)
+		_drop_gravs[i] = randf_range(260.0, 440.0)
 
 	var sp_count: int = 8 if p_big else 5
+	_spark_dirs.resize(sp_count)
+	_spark_spds.resize(sp_count)
+	_spark_sizes.resize(sp_count)
 	for i: int in range(sp_count):
 		var ang: float = randf_range(0.0, TAU)
-		_sparks.append({
-			"dir": Vector2(cos(ang), sin(ang)),
-			"spd": randf_range(110.0, 290.0),
-			"size": randf_range(18.0, 38.0 if p_big else 26.0),
-		})
+		_spark_dirs[i] = Vector2(cos(ang), sin(ang))
+		_spark_spds[i] = randf_range(110.0, 290.0)
+		_spark_sizes[i] = randf_range(18.0, 38.0 if p_big else 26.0)
 
 func _process(delta: float) -> void:
 	_t += delta
@@ -81,21 +87,25 @@ func _draw() -> void:
 		)
 
 	# Glossy flying jelly droplets with subtle gravity arc
-	for d: Dictionary in _droplets:
-		var dir: Vector2 = d["dir"] as Vector2
-		var pos: Vector2 = dir * float(d["spd"]) * _t + Vector2(0.0, 0.5 * float(d["grav"]) * _t * _t)
-		var rad: float = float(d["r"]) * (0.35 + 0.65 * inv)
-		draw_circle(pos, rad, Color(_color.r, _color.g, _color.b, inv))
-		draw_circle(pos - Vector2(rad * 0.3, rad * 0.3), rad * 0.42, Color(1.0, 1.0, 1.0, inv * 0.88))
+	var half_t2: float = 0.5 * _t * _t
+	var drop_col := Color(_color.r, _color.g, _color.b, inv)
+	var hi_col := Color(1.0, 1.0, 1.0, inv * 0.88)
+	var rad_mul: float = 0.35 + 0.65 * inv
+	for i: int in range(_drop_dirs.size()):
+		var pos: Vector2 = _drop_dirs[i] * (_drop_spds[i] * _t) + Vector2(0.0, _drop_gravs[i] * half_t2)
+		var rad: float = _drop_rads[i] * rad_mul
+		draw_circle(pos, rad, drop_col)
+		draw_circle(pos - Vector2(rad * 0.3, rad * 0.3), rad * 0.42, hi_col)
 
 	# Twinkling sparkle stars radiating outward
-	for s: Dictionary in _sparks:
-		var dir: Vector2 = s["dir"] as Vector2
-		var pos: Vector2 = dir * float(s["spd"]) * ease_out * 0.55
-		var sz: float = float(s["size"]) * inv
+	var spark_col := Color(1.0, 0.98, 0.84, inv * 0.95)
+	var spark_travel: float = ease_out * 0.55
+	for i: int in range(_spark_dirs.size()):
+		var pos: Vector2 = _spark_dirs[i] * (_spark_spds[i] * spark_travel)
+		var sz: float = _spark_sizes[i] * inv
 		draw_texture_rect(
 			SPARKLE_TEX,
 			Rect2(pos - Vector2(sz, sz) * 0.5, Vector2(sz, sz)),
 			false,
-			Color(1.0, 0.98, 0.84, inv * 0.95)
+			spark_col
 		)

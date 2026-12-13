@@ -123,6 +123,8 @@ class CurvedIslandLabel extends Control:
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 var _last_back_press_ms: int = 0
+var _is_launching: bool = false
+var _island_intro_played: bool = false
 
 func _notification(what: int) -> void:
 	if what != NOTIFICATION_WM_GO_BACK_REQUEST:
@@ -335,10 +337,8 @@ func _build_mode_islands() -> void:
 		arc_lbl.setup_arc(str(d["title"]), "", 52 if sz >= 340.0 else 48, sz * 0.76)
 		holder.add_child(arc_lbl)
 
-		# Entrance pop-in animation
+		# Entrance pop-in animation is triggered in _apply_adaptive_layout() with target Vector2(isl_s, isl_s)
 		holder.scale = Vector2(0.01, 0.01)
-		var tw: Tween = create_tween()
-		tw.tween_property(holder, "scale", Vector2.ONE, 0.36).set_delay(0.08 + float(idx) * 0.09).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 		_island_items.append({
 			"id": str(d["id"]),
@@ -349,12 +349,17 @@ func _build_mode_islands() -> void:
 			"size": sz,
 			"phase": float(d["phase"]),
 			"base_pos": Vector2.ZERO,
+			"intro_tw": null,
 		})
 
 func _bounce_and_launch(holder: Control, cb: Callable) -> void:
+	if _is_launching:
+		return
+	_is_launching = true
+	var base_s: Vector2 = holder.scale
 	var tw: Tween = create_tween()
-	tw.tween_property(holder, "scale", Vector2(0.90, 0.90), 0.06)
-	tw.tween_property(holder, "scale", Vector2(1.07, 1.07), 0.09).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(holder, "scale", base_s * 0.90, 0.06)
+	tw.tween_property(holder, "scale", base_s * 1.07, 0.09).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.tween_callback(cb)
 
 func _apply_theme() -> void:
@@ -487,8 +492,19 @@ func _apply_adaptive_layout() -> void:
 			item["base_pos"] = base_pos
 			var holder: Control = item["holder"] as Control
 			holder.pivot_offset = Vector2(sz * 0.5, sz * 0.5)
-			holder.scale = Vector2(isl_s, isl_s)
 			holder.position = base_pos
+			var target_s := Vector2(isl_s, isl_s)
+			var prev_tw: Tween = item.get("intro_tw", null) as Tween
+			if prev_tw != null and prev_tw.is_valid():
+				prev_tw.kill()
+			if not _island_intro_played:
+				holder.scale = Vector2(0.01, 0.01)
+				var tw_in: Tween = create_tween()
+				tw_in.tween_property(holder, "scale", target_s, 0.36).set_delay(0.08 + float(i) * 0.09).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+				item["intro_tw"] = tw_in
+			else:
+				holder.scale = target_s
+	_island_intro_played = true
 
 	sky_canvas.queue_redraw()
 
@@ -557,17 +573,22 @@ func _draw_sky_and_path() -> void:
 		var spacing: float = 34.0
 		var march: float = fmod(_time * 42.0, spacing)
 		var d: float = march
+		var stardust_pts := PackedVector2Array()
+		var stardust_shimmers := PackedFloat32Array()
 		while d < total_len:
-			var p: Vector2 = _path_curve.sample_baked(d)
-			var shimmer: float = 0.55 + 0.45 * sin(_time * 3.5 + d * 0.04)
+			stardust_pts.append(_path_curve.sample_baked(d))
+			stardust_shimmers.append(0.55 + 0.45 * sin(_time * 3.5 + d * 0.04))
+			d += spacing
+		for idx: int in range(stardust_pts.size()):
+			var p: Vector2 = stardust_pts[idx]
 			sky_canvas.draw_texture_rect(
 				GLOW_TEX,
 				Rect2(p - Vector2(20.0, 20.0), Vector2(40.0, 40.0)),
 				false,
-				Color(1.0, 0.94, 0.72, 0.48 * shimmer)
+				Color(1.0, 0.94, 0.72, 0.48 * stardust_shimmers[idx])
 			)
-			sky_canvas.draw_circle(p, 5.5, Color(1.0, 0.99, 0.92, 0.88 * shimmer))
-			d += spacing
+		for idx: int in range(stardust_pts.size()):
+			sky_canvas.draw_circle(stardust_pts[idx], 5.5, Color(1.0, 0.99, 0.92, 0.88 * stardust_shimmers[idx]))
 
 	# 3. Ambient golden & cyan sparkles floating across the sky
 	for s: Dictionary in _sparkles:
@@ -590,11 +611,6 @@ func _refresh_ui() -> void:
 	var pad_snd: int = maxi(12, int(roundf(btn_sound.custom_minimum_size.x * 0.20)))
 	UiTheme.style_play_orb(btn_bgm, bgm_on, pad_bgm)
 	UiTheme.style_play_orb(btn_sound, snd_on, pad_snd)
-
-	var lv: int = int(SaveManager.data.get("unlocked_level", 1))
-	var t_lv: int = int(SaveManager.data.get("timed_best_stage", 1))
-	var b_lv: int = int(SaveManager.data.get("boss_best_stage", 1))
-	var sf_lv: int = int(SaveManager.data.get("skyfall_best_stage", 1))
 
 	for item: Dictionary in _island_items:
 		var arc_lbl: CurvedIslandLabel = item["arc_lbl"] as CurvedIslandLabel
@@ -706,6 +722,7 @@ func _open_quest_popup() -> void:
 func _open_daily_quests_popup() -> void:
 	if popup_host.get_child_count() > 0:
 		return
+	SaveManager.refresh_daily_quests_if_needed()
 	AdManager.hide_banner()
 
 	var layout := ViewportAdapter.compute(
@@ -765,15 +782,17 @@ func _open_daily_quests_popup() -> void:
 	UiTheme.style_cartoon_title(claimed_cnt_lbl, Color("#E9D5FF"), Color("#3B0764"), 7)
 	prog_row.add_child(claimed_cnt_lbl)
 
-	var refresh_chest_row: Callable = func() -> void: pass
+	var chest_refresher: Dictionary = {"fn": Callable()}
 	var update_summary := func() -> void:
 		var done_n: int = 0
 		for q_it in quests:
-			if bool(q_it.get("claimed", false)):
+			if q_it is Dictionary and bool(q_it.get("claimed", false)):
 				done_n += 1
 		claimed_cnt_lbl.text = "%d / %d" % [done_n, quests.size()]
 		bal_lbl.text = str(int(SaveManager.data.get("coins", 0)))
-		refresh_chest_row.call()
+		var fn: Callable = chest_refresher["fn"] as Callable
+		if fn.is_valid():
+			fn.call()
 	update_summary.call()
 
 	# Quest cards
@@ -1015,7 +1034,7 @@ func _open_daily_quests_popup() -> void:
 	chest_row.add_child(chest_btn)
 
 	var chest_pulse_holder: Dictionary = {"tw": null}
-	refresh_chest_row = func() -> void:
+	var refresh_chest_row := func() -> void:
 		var old_tw: Tween = chest_pulse_holder["tw"] as Tween
 		if old_tw != null and old_tw.is_valid():
 			old_tw.kill()
@@ -1024,7 +1043,7 @@ func _open_daily_quests_popup() -> void:
 		var chest_ready: bool = SaveManager.can_claim_daily_chest()
 		var done_cnt: int = 0
 		for q_it in quests:
-			if bool(q_it.get("claimed", false)):
+			if q_it is Dictionary and bool(q_it.get("claimed", false)):
 				done_cnt += 1
 		if chest_done:
 			chest_btn.text = tr("QUEST_CLAIMED")
@@ -1045,6 +1064,7 @@ func _open_daily_quests_popup() -> void:
 			chest_btn.disabled = true
 			UiTheme.style_glossy_cta(chest_btn, Color("#334155"), Color("#64748B"), Color(0, 0, 0, 0.20), int(roundf(24.0 * s)))
 			_style_quest_card_panel(chest_card, Color(0.16, 0.11, 0.08, 0.88), Color("#F59E0B"), s)
+	chest_refresher["fn"] = refresh_chest_row
 
 	chest_btn.pressed.connect(func() -> void:
 		if popup.is_scroll_dragging():
@@ -1053,7 +1073,9 @@ func _open_daily_quests_popup() -> void:
 		if not loot.is_empty():
 			EventBus.sfx_requested.emit("win", 1.0)
 			var granted_item: String = str(loot.get("item", ""))
-			chest_rw_lbl.text = "+%d  •  +1 %s!" % [int(loot.get("coins", 80)), granted_item.to_upper()]
+			var item_key: String = "SHOP_NAME_AIM" if granted_item == "aim_line" else ("SHOP_NAME_%s" % granted_item.to_upper())
+			var item_label: String = tr(item_key)
+			chest_rw_lbl.text = "+%d  •  +1 %s!" % [int(loot.get("coins", 80)), item_label]
 			update_summary.call()
 			bal_lbl.pivot_offset = bal_lbl.size * 0.5
 			var tw_cb: Tween = bal_lbl.create_tween()
