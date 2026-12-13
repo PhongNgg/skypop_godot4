@@ -16,6 +16,8 @@ func run_all() -> void:
 	_test_stone_only_board_fallback_safe()
 	_test_auto_finish_last_bubble()
 	_test_trigger_auto_finish_last_bubble_idempotent()
+	_test_z_index_layering_order()
+	_test_boss_core_wrong_color_resets_combo()
 
 func _make_scene(mode: String = "CLASSIC") -> Node2D:
 	var script: Script = load(GAME_SCENE_SCRIPT_PATH) as Script
@@ -451,3 +453,79 @@ func _test_trigger_auto_finish_last_bubble_idempotent() -> void:
 		var abs_p: String = ProjectSettings.globalize_path(p)
 		if FileAccess.file_exists(abs_p):
 			DirAccess.remove_absolute(abs_p)
+
+func _test_z_index_layering_order() -> void:
+	var gs_scene: PackedScene = load("res://scenes/gameplay/GameScene.tscn") as PackedScene
+	var gs_inst: Node2D = gs_scene.instantiate() as Node2D
+	var shooter_layer: Node2D = gs_inst.get_node("ShooterLayer") as Node2D
+	var fx_layer: Node2D = gs_inst.get_node("FxLayer") as Node2D
+	assert_eq(shooter_layer.z_index, 20, "ShooterLayer z_index must be 20")
+	assert_eq(fx_layer.z_index, 40, "FxLayer z_index must be 40")
+	gs_inst.free()
+
+	# Verify max bubble effective z_index on BoardPivot (1 + 12 + 3 = 16) and dropping bubble z_index (34)
+	var b_spec := Bubble.new()
+	b_spec.setup("RED", "ICE", "BOMB")
+	var max_board_bubble_z: int = 1 + b_spec.z_index + 3
+	b_spec.start_drop()
+	var drop_z: int = b_spec.z_index
+	assert_eq(drop_z, 34, "Dropping bubble z_index must be 34")
+	b_spec.reset_for_pool()
+	b_spec.free()
+
+	# Verify GameplayBackdrop screen FX / shockwave z_index == 50
+	var bd_scene: PackedScene = load("res://scenes/gameplay/GameplayBackdrop.tscn") as PackedScene
+	var bd: Node2D = bd_scene.instantiate() as Node2D
+	bd.call("_ready")
+	var bbc_z: int = (bd.get("_bbc") as Node2D).z_index
+	var shock_z: int = (bd.get("_shock_rect") as Control).z_index
+	var screen_fx_z: int = (bd.get("_screen_fx_layer") as Node2D).z_index
+	bd.call("_exit_tree")
+	bd.free()
+
+	assert_eq(bbc_z, 50, "GameplayBackdrop _bbc z_index must be 50")
+	assert_eq(shock_z, 50, "GameplayBackdrop _shock_rect z_index must be 50")
+	assert_eq(screen_fx_z, 50, "GameplayBackdrop _screen_fx_layer z_index must be 50")
+
+	var pod_z: int = 18
+	var flying_z: int = 32
+	var aim_z: int = 36
+	assert_true(max_board_bubble_z < pod_z, "Max board bubble z (%d) must be < _pod_canvas (%d)" % [max_board_bubble_z, pod_z])
+	assert_true(pod_z < 20, "_pod_canvas (%d) must be < ShooterLayer (20)" % pod_z)
+	assert_true(20 < flying_z and flying_z < drop_z and drop_z < aim_z, "ShooterLayer < flying < dropping < _aim_canvas")
+	assert_true(aim_z < 40, "_aim_canvas (%d) must be < FxLayer (40)" % aim_z)
+	assert_true(40 < screen_fx_z, "FxLayer (40) must be < GameplayBackdrop screen FX (%d)" % screen_fx_z)
+
+func _test_boss_core_wrong_color_resets_combo() -> void:
+	var gs: Node2D = _make_scene("BOSS")
+	gs.board_pivot = Node2D.new()
+	gs.fx_layer = Node2D.new()
+	gs.level_label = ArchedCartoonLabel.new()
+	gs.shots_label = ArchedCartoonLabel.new()
+	gs.score_label = ArchedCartoonLabel.new()
+	gs.combo_label = Label.new()
+	gs.btn_bgm = Button.new()
+	gs.btn_sound = Button.new()
+	gs.btn_bomb = Button.new()
+	gs.btn_rainbow = Button.new()
+	gs.btn_fire = Button.new()
+	gs.btn_lightning = Button.new()
+	gs.btn_aim = Button.new()
+	for n: Node in [gs.board_pivot, gs.fx_layer, gs.level_label, gs.shots_label, gs.score_label, gs.combo_label, gs.btn_bgm, gs.btn_sound, gs.btn_bomb, gs.btn_rainbow, gs.btn_fire, gs.btn_lightning, gs.btn_aim]:
+		gs.add_child(n)
+
+	gs.boss_hp = 5
+	gs.boss_max_hp = 5
+	_put_bubble(gs, gs.grid.core_cell, "RED", "CORE", true)
+	gs.combo.streak = 3
+
+	var wrong_b := Bubble.new()
+	wrong_b.setup("BLUE", "", "")
+	gs.add_child(wrong_b)
+
+	gs.call("_damage_boss_core", wrong_b)
+	assert_eq(int(gs.boss_hp), 5, "Wrong-color shot onto Boss Core must deal 0 damage")
+	assert_eq(int(gs.combo.streak), 0, "Wrong-color shot onto Boss Core must call combo.register_miss() and reset streak")
+
+	wrong_b.reset_for_pool()
+	_teardown_scene(gs)

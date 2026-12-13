@@ -672,11 +672,21 @@ static func draw_dialog_ribbon_header(canvas: Control, center_x: float, top_y: f
 static func attach_press_bounce(btn: BaseButton) -> void:
 	btn.button_down.connect(func() -> void:
 		btn.pivot_offset = btn.size * 0.5
+		if btn.has_meta("_press_bounce_tw"):
+			var old_tw: Tween = btn.get_meta("_press_bounce_tw") as Tween
+			if old_tw != null and old_tw.is_valid():
+				old_tw.kill()
 		var tw: Tween = btn.create_tween()
+		btn.set_meta("_press_bounce_tw", tw)
 		tw.tween_property(btn, "scale", Vector2(0.94, 0.94), 0.06).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	)
 	btn.button_up.connect(func() -> void:
 		btn.pivot_offset = btn.size * 0.5
+		if btn.has_meta("_press_bounce_tw"):
+			var old_tw: Tween = btn.get_meta("_press_bounce_tw") as Tween
+			if old_tw != null and old_tw.is_valid():
+				old_tw.kill()
 		var tw: Tween = btn.create_tween()
+		btn.set_meta("_press_bounce_tw", tw)
 		tw.tween_property(btn, "scale", Vector2.ONE, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	)

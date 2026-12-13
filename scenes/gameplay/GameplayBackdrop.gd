@@ -39,8 +39,10 @@ func _ready() -> void:
 	else:
 		_biome_id = "sky_islands"
 		_mode = GameManager.play_mode
-	_vp = get_viewport_rect().size
-	get_viewport().size_changed.connect(_on_viewport_resized)
+	var vp: Viewport = get_viewport()
+	if vp != null:
+		_vp = get_viewport_rect().size
+		vp.size_changed.connect(_on_viewport_resized)
 
 	# Layer 1: Mode-differentiated sky backdrop
 	_bg_rect = TextureRect.new()
@@ -124,13 +126,13 @@ func _ready() -> void:
 	# Layer 5: Shockwave BackBufferCopy (enabled only during active shockwaves)
 	_bbc = BackBufferCopy.new()
 	_bbc.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT
-	_bbc.z_index = 5
+	_bbc.z_index = 50
 	_bbc.visible = false
 	add_child(_bbc)
 	_shock_rect = ColorRect.new()
 	_shock_rect.size = _vp
 	_shock_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_shock_rect.z_index = 5
+	_shock_rect.z_index = 50
 	_shock_rect.visible = false
 	var mat_sw := ShaderMaterial.new()
 	mat_sw.shader = SHOCKWAVE_SHADER
@@ -139,7 +141,7 @@ func _ready() -> void:
 
 	# Layer 6: Combo Fever screen border & Lightning flash above gameplay board
 	_screen_fx_layer = Node2D.new()
-	_screen_fx_layer.z_index = 5
+	_screen_fx_layer.z_index = 50
 	_screen_fx_layer.draw.connect(_draw_screen_fx)
 	add_child(_screen_fx_layer)
 

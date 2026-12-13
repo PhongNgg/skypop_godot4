@@ -1313,8 +1313,8 @@ func _open_shop_popup() -> void:
 		btn.pressed.connect(func() -> void:
 			if popup.is_scroll_dragging():
 				return
-			if SaveManager.spend_coins(cfg.coin_cost):
-				SaveManager.add_item(cfg.id, 1)
+			if SaveManager.spend_coins(cfg.coin_cost, false):
+				SaveManager.add_item(cfg.id, 1, true)
 				EventBus.sfx_requested.emit("coin", 1.0)
 				refresh_shop_state.call()
 				_spawn_shop_buy_feedback(card, s)
@@ -1345,18 +1345,26 @@ func _open_shop_popup() -> void:
 	UiTheme.style_glossy_cta(btn_ad, Color("#DB2777"), Color("#FBCFE8"), Color(0.92, 0.28, 0.62, 0.46), int(roundf(28.0 * s)))
 	UiTheme.attach_press_bounce(btn_ad)
 	btn_ad.pressed.connect(func() -> void:
+		if btn_ad.disabled:
+			return
+		btn_ad.disabled = true
 		EventBus.sfx_requested.emit("ui_click", 1.0)
+		var unlock_ad_btn := func() -> void:
+			if is_instance_valid(btn_ad):
+				btn_ad.disabled = false
 		AdManager.show_rewarded("shop_free_coins", func() -> void:
+			unlock_ad_btn.call()
 			SaveManager.add_coins(60)
 			EventBus.sfx_requested.emit("coin", 1.0)
-			_refresh_ui()
+			if is_instance_valid(self):
+				_refresh_ui()
 			if is_instance_valid(bal_lbl):
 				refresh_shop_state.call()
 				bal_lbl.pivot_offset = bal_lbl.size * 0.5
 				var tw_b: Tween = bal_lbl.create_tween()
 				tw_b.tween_property(bal_lbl, "scale", Vector2(1.26, 1.26), 0.10).set_trans(Tween.TRANS_BACK)
 				tw_b.tween_property(bal_lbl, "scale", Vector2.ONE, 0.15)
-		)
+		, unlock_ad_btn)
 	)
 	footer.add_child(btn_ad)
 

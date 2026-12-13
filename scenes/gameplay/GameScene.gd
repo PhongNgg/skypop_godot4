@@ -66,7 +66,6 @@ const SPEED_COMBO_WINDOW: float = 6.0
 var shots_left: int = 50
 var shots_used: int = 0
 var score: int = 0
-var star_thresholds: PackedInt32Array = PackedInt32Array([1000, 2200, 3500])
 var star_shot_limits: PackedInt32Array = PackedInt32Array([25, 35, 50])
 var aim_line_active: bool = false
 var current_color: String = "BLUE"
@@ -97,23 +96,20 @@ var _shake_intensity: float = 0.0
 var _badge_labels: Dictionary = {}
 var _pod_canvas: Node2D = null
 var _aim_canvas: Node2D = null
+var _aim_canvas_was_active: bool = false
+var _reload_tween: Tween = null
 var _star_meter_panel: PanelContainer = null
 var _star_meter_icons: Array[TextureRect] = []
-var _star_meter_label: Label = null
 var _last_live_stars: int = 3
 
 var _time_combo_panel: PanelContainer = null
-var _time_combo_label: Label = null
 var _time_combo_bar: ProgressBar = null
 
 var _boss_hp_panel: PanelContainer = null
 var _boss_hp_bar: ProgressBar = null
-var _boss_hp_label: Label = null
-var _boss_timer_label: Label = null
 var _boss_wave_rings: Array[Dictionary] = []
 
 var _skyfall_drop_panel: PanelContainer = null
-var _skyfall_drop_label: Label = null
 var _skyfall_drop_bar: ProgressBar = null
 var _star_meter_bar: ProgressBar = null
 var _skyfall_drop_fill_sb: StyleBoxTexture = null
@@ -165,19 +161,29 @@ func _ready() -> void:
 	# Dedicated Z-ordered drawing layers above GameplayBackdrop
 	board_pivot.z_index = 1
 	_pod_canvas = Node2D.new()
-	_pod_canvas.z_index = 2
+	_pod_canvas.z_index = 18
 	_pod_canvas.draw.connect(_draw_pod_and_trail)
 	add_child(_pod_canvas)
 
+	if has_node("ShooterLayer"):
+		($ShooterLayer as Node2D).z_index = 20
+
 	_aim_canvas = Node2D.new()
-	_aim_canvas.z_index = 4
+	_aim_canvas.z_index = 36
 	_aim_canvas.draw.connect(_draw_aim_and_flash)
 	add_child(_aim_canvas)
+
+	fx_layer.z_index = 40
 
 	_build_star_meter_hud()
 	_build_mode_specific_huds()
 	_apply_ui_theme()
-	_apply_adaptive_layout()
+	layout = ViewportAdapter.compute(
+		get_viewport_rect().size,
+		DisplayServer.get_display_safe_area(),
+		DisplayServer.window_get_size(),
+		AdManager.get_banner_safe_height()
+	)
 	_load_current_level()
 	_apply_adaptive_layout()
 	_refresh_hud()
@@ -510,7 +516,6 @@ func _load_current_level() -> void:
 
 	game_mode = level_cfg.mode
 	is_shape_mode = game_mode in ["TIMED", "BOSS"]
-	star_thresholds = level_cfg.star_thresholds
 	star_shot_limits = level_cfg.star_shot_limits
 	shots_used = 0
 	_last_live_stars = 3
@@ -686,6 +691,8 @@ func _sync_shooter_preview_colors() -> void:
 	queue_bubble_preview.scale = s_queue
 
 func _update_shooter_previews() -> void:
+	if _reload_tween != null and _reload_tween.is_valid():
+		_reload_tween.kill()
 	current_bubble_preview.position = shooter_pos
 	next_bubble_preview.position = next_pos
 	queue_bubble_preview.position = queue_pos
@@ -727,11 +734,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		if drag.index == _aim_touch_index:
 			_update_aim(drag.position)
 
-func _find_closest_hit_cell(world_pos: Vector2, hit_radius: float) -> Vector2i:
+func _find_closest_hit_cell(world_pos: Vector2, hit_radius: float = AimCalculator.HIT_RADIUS) -> Vector2i:
 	var eff_r: float = hit_radius * board_pivot.scale.x
 	var best_cell := Vector2i(-999, -999)
 	var best_d2: float = eff_r * eff_r
-	var boss_r: float = 106.0 * board_pivot.scale.x
+	var boss_r: float = AimCalculator.BOSS_HIT_RADIUS * board_pivot.scale.x
 	var boss_r2: float = boss_r * boss_r
 	var hit_boss_core: bool = false
 	for cell: Vector2i in grid.cells.keys():
@@ -838,6 +845,8 @@ func _update_aim(target_pos: Vector2) -> void:
 func _swap_bubbles() -> void:
 	if not armed_special.is_empty() or _is_swapping:
 		return
+	if _reload_tween != null and _reload_tween.is_valid():
+		_reload_tween.kill()
 	_is_swapping = true
 	EventBus.sfx_requested.emit("swap", 1.0)
 	var radius: float = 38.0
@@ -912,9 +921,8 @@ func _fire_bubble() -> void:
 	_flying_bubble = bubble_pool.acquire(self)
 	_flying_bubble.position = shooter_pos
 	_flying_bubble.setup(current_color, "", fired_special)
-	_flying_bubble.scale = Vector2(0.86, 1.14)
-	var tw_fly: Tween = create_tween()
-	tw_fly.tween_property(_flying_bubble, "scale", Vector2.ONE, 0.08).set_trans(Tween.TRANS_SINE)
+	_flying_bubble.z_index = 32
+	_flying_bubble.play_launch_stretch()
 
 	_flying_vel = _aim_dir * _get_adaptive_launch_speed()
 	current_color = next_color
@@ -926,11 +934,13 @@ func _fire_bubble() -> void:
 	current_bubble_preview.position = next_pos
 	next_bubble_preview.position = queue_pos
 	queue_bubble_preview.scale = Vector2(0.1, 0.1)
-	var tw_rel: Tween = create_tween()
-	tw_rel.set_parallel(true)
-	tw_rel.tween_property(current_bubble_preview, "position", shooter_pos, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw_rel.tween_property(next_bubble_preview, "position", next_pos, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw_rel.tween_property(queue_bubble_preview, "scale", Vector2(0.72, 0.72), 0.20).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if _reload_tween != null and _reload_tween.is_valid():
+		_reload_tween.kill()
+	_reload_tween = create_tween()
+	_reload_tween.set_parallel(true)
+	_reload_tween.tween_property(current_bubble_preview, "position", shooter_pos, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_reload_tween.tween_property(next_bubble_preview, "position", next_pos, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_reload_tween.tween_property(queue_bubble_preview, "scale", Vector2(0.72, 0.72), 0.20).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 	_refresh_hud()
 
@@ -997,6 +1007,8 @@ func _process(delta: float) -> void:
 		else:
 			btn.scale = btn.scale.lerp(Vector2.ONE, clampf(delta * 10.0, 0.0, 1.0))
 
+	var guide_paused: bool = (_guide_banner != null and is_instance_valid(_guide_banner))
+
 	if not _game_over and is_shape_mode:
 		_elapsed_time += delta
 		if spin_mode == "PENDULUM":
@@ -1015,17 +1027,17 @@ func _process(delta: float) -> void:
 			if _time_combo_bar != null:
 				_time_combo_bar.value = speed_combo_timer
 		elif game_mode == "BOSS":
-			boss_shift_timer -= delta
+			if not guide_paused:
+				boss_shift_timer -= delta
 			if grid.cells.has(grid.core_cell):
 				var cb: Bubble = grid.cells[grid.core_cell] as Bubble
 				cb.boss_countdown_ratio = clampf(boss_shift_timer / maxf(0.1, boss_shift_interval), 0.0, 1.0)
-			if _boss_timer_label != null:
-				_boss_timer_label.text = "⏱ %ds" % maxi(0, int(ceilf(boss_shift_timer)))
-			if boss_shift_timer <= 0.0:
+			if not guide_paused and boss_shift_timer <= 0.0:
 				boss_shift_timer = boss_shift_interval
 				_trigger_boss_core_shift()
 
-		time_left = maxf(0.0, time_left - delta)
+		if not guide_paused:
+			time_left = maxf(0.0, time_left - delta)
 		var time_sec: int = int(ceilf(time_left))
 		if time_sec != _last_displayed_sec:
 			_last_displayed_sec = time_sec
@@ -1069,8 +1081,9 @@ func _process(delta: float) -> void:
 			_skyfall_freeze_tint_timer = maxf(0.0, _skyfall_freeze_tint_timer - delta)
 		if _skyfall_freeze_cd > 0.0:
 			_skyfall_freeze_cd = maxf(0.0, _skyfall_freeze_cd - delta)
-		skyfall_timer = maxf(0.0, skyfall_timer - delta)
-		if skyfall_timer > 0.0 and skyfall_timer <= 2.0:
+		if not guide_paused:
+			skyfall_timer = maxf(0.0, skyfall_timer - delta)
+		if not guide_paused and skyfall_timer > 0.0 and skyfall_timer <= 2.0:
 			board_pivot.position = Vector2(sin(_visual_time * 44.0) * 4.5, 0.0)
 			var warn_sec: int = int(ceilf(skyfall_timer))
 			if warn_sec != _skyfall_last_warn_sec:
@@ -1086,12 +1099,18 @@ func _process(delta: float) -> void:
 			shots_label.set_hud_values(tr("UI_SKYFALL_DROP"), "%ds" % drop_sec)
 			shots_label.set_warning_state(drop_sec <= 3)
 		_refresh_mode_huds()
-		if skyfall_timer <= 0.0 and _flying_bubble == null:
+		if not guide_paused and skyfall_timer <= 0.0 and _flying_bubble == null:
 			_trigger_skyfall_row_shift()
 			if _game_over:
 				return
 
-	_redraw_overlays()
+	if _pod_canvas != null:
+		_pod_canvas.queue_redraw()
+	if _aim_canvas != null:
+		var aim_active: bool = _is_aiming or _muzzle_flash > 0.02 or not _boss_wave_rings.is_empty() or game_mode == "SKY_FALL" or bool(_active_hint.get("valid", false))
+		if aim_active or _aim_canvas_was_active:
+			_aim_canvas.queue_redraw()
+			_aim_canvas_was_active = aim_active
 
 	if _flying_bubble == null:
 		return
@@ -1134,7 +1153,7 @@ func _step_flying_bubble(delta: float) -> void:
 			var scale_x: float = board_pivot.scale.x
 			if game_mode == "BOSS" and not _fire_hit_boss_core and grid.cells.has(grid.core_cell):
 				var boss_w: Vector2 = board_pivot.to_global(grid.cell_to_local(grid.core_cell))
-				var boss_r: float = 106.0 * scale_x
+				var boss_r: float = AimCalculator.BOSS_HIT_RADIUS * scale_x
 				if pos.distance_squared_to(boss_w) <= boss_r * boss_r:
 					_fire_hit_boss_core = true
 					_apply_boss_core_damage(2, true, pos)
@@ -1173,7 +1192,7 @@ func _step_flying_bubble(delta: float) -> void:
 				return
 			continue
 
-		var hit_cell: Vector2i = _find_closest_hit_cell(pos, 82.0)
+		var hit_cell: Vector2i = _find_closest_hit_cell(pos, AimCalculator.HIT_RADIUS)
 		if hit_cell.x != -999:
 			# Use the pre-penetration position for accurate front-face neighbor snapping
 			_resolve_impact(hit_cell, prev_pos.lerp(pos, 0.35))
@@ -1316,6 +1335,7 @@ func _damage_boss_core(b: Bubble) -> void:
 		core_b.play_snap_bounce()
 		_trigger_shake(6.0)
 		EventBus.sfx_requested.emit("bounce", 0.72)
+		combo.register_miss()
 		b.play_pop_and_recycle()
 		_refresh_hud()
 		return
@@ -1390,7 +1410,7 @@ func _resolve_impact(hit_cell: Vector2i = Vector2i(-999, -999), snap_world_pos: 
 	if strategy != null:
 		var affected: Array[Vector2i] = strategy.resolve_cells(grid, target_cell)
 		if b.special_type == "LIGHTNING":
-			_spawn_lightning_beam(impact_world.y)
+			_spawn_lightning_beam(target_cell, affected, impact_world.y)
 			EventBus.fx_lightning_flash.emit()
 			_trigger_shake(14.0)
 		elif b.special_type == "BOMB":
@@ -1596,12 +1616,10 @@ func _trigger_skyfall_row_shift() -> void:
 			_show_end_popup(false, 0, 0)
 	)
 
-	# 5. Reset drop timer and update active aim preview
+	# 5. Reset drop timer and refresh HUD
 	skyfall_timer = skyfall_interval
 	EventBus.sfx_requested.emit("swap", 0.85)
 	_refresh_dead_shooter_colors()
-	if _is_aiming and _aim_points.size() >= 2:
-		_update_aim(shooter_pos + _aim_dir * 400.0)
 	_refresh_hud()
 
 func _clear_skyfall_bottom_rows(rows_to_clear: int) -> void:
@@ -1635,18 +1653,46 @@ static func _get_shared_lightning_material() -> ShaderMaterial:
 		_shared_lightning_mat.shader = LIGHTNING_SHADER
 	return _shared_lightning_mat
 
-func _spawn_lightning_beam(y_pos: float) -> void:
+func _spawn_lightning_beam(target_cell: Vector2i, affected: Array[Vector2i], y_pos: float) -> void:
 	var line := Line2D.new()
 	line.width = 28.0
 	line.default_color = Color("#FEF08A")
 	line.material = _get_shared_lightning_material()
-	for i: int in range(15):
-		line.add_point(Vector2(layout.grid_origin_x + 40.0 + float(i) * 72.0, y_pos + randf_range(-24.0, 24.0)))
+	if is_shape_mode:
+		var local_y: float = grid.cell_to_local(target_cell).y
+		var min_x: float = grid.cell_to_local(target_cell).x
+		var max_x: float = min_x
+		for c: Vector2i in affected:
+			if c.y == target_cell.y:
+				var cx: float = grid.cell_to_local(c).x
+				min_x = minf(min_x, cx)
+				max_x = maxf(max_x, cx)
+		min_x -= HexGrid.BUBBLE_DIAMETER * 0.75
+		max_x += HexGrid.BUBBLE_DIAMETER * 0.75
+		var p_start: Vector2 = board_pivot.to_global(Vector2(min_x, local_y))
+		var p_end: Vector2 = board_pivot.to_global(Vector2(max_x, local_y))
+		var dir: Vector2 = p_end - p_start
+		var perp: Vector2 = dir.normalized().orthogonal() if dir.length_squared() > 1.0 else Vector2.DOWN
+		for i: int in range(15):
+			var t: float = float(i) / 14.0
+			line.add_point(p_start.lerp(p_end, t) + perp * randf_range(-24.0, 24.0))
+	else:
+		for i: int in range(15):
+			line.add_point(Vector2(layout.grid_origin_x + 40.0 + float(i) * 72.0, y_pos + randf_range(-24.0, 24.0)))
 	fx_layer.add_child(line)
 	var tw: Tween = create_tween()
 	tw.tween_property(line, "width", 4.0, 0.28)
 	tw.parallel().tween_property(line, "modulate:a", 0.0, 0.28)
 	tw.tween_callback(line.queue_free)
+
+func _reset_aim_and_guides() -> void:
+	_aim_touch_index = -1
+	_is_aiming = false
+	_aim_points.clear()
+	_has_aim_target = false
+	_clear_blast_preview()
+	_dismiss_guide_and_hint(false)
+	_redraw_overlays()
 
 func _can_auto_finish_last_bubble() -> bool:
 	if _game_over or _flying_bubble != null or _is_skyfall_shifting:
@@ -1668,12 +1714,7 @@ func _can_auto_finish_last_bubble() -> bool:
 
 func _trigger_auto_finish_last_bubble() -> void:
 	_game_over = true
-	_aim_touch_index = -1
-	_is_aiming = false
-	_aim_points.clear()
-	_has_aim_target = false
-	_clear_blast_preview()
-	_redraw_overlays()
+	_reset_aim_and_guides()
 
 	var last_cell := Vector2i(-999, -999)
 	for cell: Vector2i in grid.cells.keys():
@@ -1710,18 +1751,18 @@ func _handle_level_win() -> void:
 			reward_coins = 10 if stars >= 3 else (8 if stars == 2 else 5)
 		else:
 			reward_coins = 40 if stars >= 3 else (25 if stars == 2 else 15)
-		SaveManager.record_level_win(GameManager.current_level_id, stars)
+		SaveManager.record_level_win(GameManager.current_level_id, stars, false)
 	else:
 		reward_coins = 45 if stars >= 3 else (30 if stars == 2 else 20)
 		if game_mode == "TIMED":
-			SaveManager.record_timed_stage(GameManager.timed_stage_id, score)
+			SaveManager.record_timed_stage(GameManager.timed_stage_id, score, false)
 		elif game_mode == "BOSS":
-			SaveManager.record_boss_stage(GameManager.boss_stage_id)
+			SaveManager.record_boss_stage(GameManager.boss_stage_id, false)
 		elif game_mode == "SKY_FALL":
 			was_cleared = SaveManager.is_skyfall_cleared(GameManager.skyfall_stage_id)
-			SaveManager.record_skyfall_stage(GameManager.skyfall_stage_id, score, stars)
-	SaveManager.add_coins(reward_coins)
-	SaveManager.flush_if_dirty()
+			SaveManager.record_skyfall_stage(GameManager.skyfall_stage_id, score, stars, false)
+	SaveManager.add_coins(reward_coins, false)
+	SaveManager.save_now()
 	var is_reward_stage: bool = false
 	var cleared_lv: int = GameManager.current_level_id
 	if game_mode == "CLASSIC":
@@ -1737,8 +1778,7 @@ func _handle_level_win() -> void:
 		cleared_lv = GameManager.boss_stage_id
 		is_reward_stage = false
 	if is_reward_stage:
-		_aim_touch_index = -1
-		_is_aiming = false
+		_reset_aim_and_guides()
 		AdManager.hide_banner()
 		EventBus.sfx_requested.emit("win", 1.0)
 		var chest_overlay := ChestRewardOverlay.new()
@@ -1794,8 +1834,7 @@ func _get_booster_icon(pid: String) -> Texture2D:
 
 func _show_end_popup(won: bool, stars: int, reward_coins: int) -> void:
 	SaveManager.flush_if_dirty()
-	_aim_touch_index = -1
-	_is_aiming = false
+	_reset_aim_and_guides()
 	AdManager.hide_banner()
 
 	var lv_title: String
@@ -1852,7 +1891,6 @@ func _show_end_popup(won: bool, stars: int, reward_coins: int) -> void:
 
 	var apply_continue_grant := func(timed_bonus_sec: float) -> void:
 		_game_over = false
-		overlay.close_overlay()
 		AdManager.show_banner()
 		if is_shape_mode:
 			time_left += timed_bonus_sec
@@ -1863,6 +1901,11 @@ func _show_end_popup(won: bool, stars: int, reward_coins: int) -> void:
 		_refresh_hud()
 		if game_mode == "CLASSIC":
 			_check_end_state()
+		if is_instance_valid(overlay):
+			if _game_over:
+				overlay.queue_free()
+			else:
+				overlay.close_overlay()
 
 	var on_coin_continue := func() -> bool:
 		if SaveManager.spend_coins(COIN_CONTINUE_COST):
@@ -1873,12 +1916,16 @@ func _show_end_popup(won: bool, stars: int, reward_coins: int) -> void:
 
 	var on_ad := func(btn_ad: Button, coin_lbl: Label, claimed_txt: String) -> void:
 		var on_ad_unavailable := func() -> void:
-			if is_instance_valid(btn_ad):
+			if is_instance_valid(overlay):
+				overlay.set_ad_pending(false, false)
+			elif is_instance_valid(btn_ad):
 				btn_ad.disabled = false
 		if won:
 			AdManager.show_rewarded("win_double_coins", func() -> void:
 				SaveManager.add_coins(reward_coins)
 				EventBus.sfx_requested.emit("coin", 1.0)
+				if is_instance_valid(overlay):
+					overlay.set_ad_pending(false, true)
 				if is_instance_valid(btn_ad):
 					btn_ad.disabled = true
 					btn_ad.text = claimed_txt
@@ -2189,8 +2236,6 @@ func _refresh_star_meter() -> void:
 			var ic: TextureRect = _star_meter_icons[i]
 			ic.anchor_left = anchors[i]
 			ic.anchor_right = anchors[i]
-	if _star_meter_label != null and star_shot_limits.size() >= 3:
-		_star_meter_label.text = tr("UI_STAR_SHOTS") % [shots_used, star_shot_limits[0], star_shot_limits[1], star_shot_limits[2]]
 
 func _redraw_overlays() -> void:
 	if _pod_canvas != null:
@@ -2474,11 +2519,30 @@ func _draw_blast_highlights(
 			_aim_canvas.draw_line(pts[k], pts[k + 1], Color(main_col.r, main_col.g, main_col.b, 0.18), 96.0, true)
 			_aim_canvas.draw_line(pts[k], pts[k + 1], Color(accent_col.r, accent_col.g, accent_col.b, 0.30), 32.0, true)
 	elif special_type == "LIGHTNING" and layout != null and not direct.is_empty():
-		var row_y: float = board_pivot.to_global(grid.cell_to_local(direct[0])).y
-		var lx: float = layout.grid_origin_x + 8.0
-		var rx: float = layout.grid_origin_x + ViewportAdapter.PLAYFIELD_WIDTH - 8.0
-		_aim_canvas.draw_line(Vector2(lx, row_y), Vector2(rx, row_y), Color(main_col.r, main_col.g, main_col.b, 0.20), 68.0, true)
-		_aim_canvas.draw_line(Vector2(lx, row_y), Vector2(rx, row_y), Color(accent_col.r, accent_col.g, accent_col.b, 0.55), 5.0, true)
+		var p0: Vector2
+		var p1: Vector2
+		if is_shape_mode:
+			var first_local: Vector2 = grid.cell_to_local(direct[0])
+			var local_y: float = first_local.y
+			var min_x: float = first_local.x
+			var max_x: float = first_local.x
+			for c: Vector2i in direct:
+				if c.y == direct[0].y:
+					var cx: float = grid.cell_to_local(c).x
+					min_x = minf(min_x, cx)
+					max_x = maxf(max_x, cx)
+			min_x -= HexGrid.BUBBLE_DIAMETER * 0.75
+			max_x += HexGrid.BUBBLE_DIAMETER * 0.75
+			p0 = board_pivot.to_global(Vector2(min_x, local_y))
+			p1 = board_pivot.to_global(Vector2(max_x, local_y))
+		else:
+			var row_y: float = board_pivot.to_global(grid.cell_to_local(direct[0])).y
+			var lx: float = layout.grid_origin_x + 8.0
+			var rx: float = layout.grid_origin_x + ViewportAdapter.PLAYFIELD_WIDTH - 8.0
+			p0 = Vector2(lx, row_y)
+			p1 = Vector2(rx, row_y)
+		_aim_canvas.draw_line(p0, p1, Color(main_col.r, main_col.g, main_col.b, 0.20), 68.0, true)
+		_aim_canvas.draw_line(p0, p1, Color(accent_col.r, accent_col.g, accent_col.b, 0.55), 5.0, true)
 
 	# Direct blast cell highlights
 	var ring_r: float = (44.0 + 3.5 * sin(_visual_time * 8.0)) * sc_board

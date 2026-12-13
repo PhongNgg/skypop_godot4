@@ -74,6 +74,8 @@ var _card_style: StyleBoxFlat
 var _header_style: StyleBoxFlat
 var _root_vb: VBoxContainer
 var _sparkles: Array[Dictionary] = []
+var _sparkle_layer: Node2D
+var _sparkle_nodes: Array[TextureRect] = []
 var _anim_time: float = 0.0
 var _is_closing: bool = false
 var _dismiss_on_dim: bool = false
@@ -160,6 +162,22 @@ func setup(
 		{"rx": 0.05, "ry": 0.03, "sz": 30.0, "phase": 0.2},
 		{"rx": 0.94, "ry": 0.04, "sz": 26.0, "phase": 1.7},
 	]
+	_sparkle_layer = Node2D.new()
+	_sparkle_layer.z_index = 4
+	_card_panel.add_child(_sparkle_layer)
+	_sparkle_nodes.clear()
+	for sp: Dictionary in _sparkles:
+		var sp_node := TextureRect.new()
+		sp_node.texture = SPARKLE_TEX
+		sp_node.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		sp_node.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		sp_node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var base_sz: float = float(sp["sz"])
+		sp_node.size = Vector2(base_sz, base_sz)
+		sp_node.pivot_offset = Vector2(base_sz * 0.5, base_sz * 0.5)
+		sp_node.modulate = Color(1.0, 0.97, 0.76, 0.90)
+		_sparkle_layer.add_child(sp_node)
+		_sparkle_nodes.append(sp_node)
 
 	_root_vb = VBoxContainer.new()
 	_root_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -407,6 +425,8 @@ func _apply_safe_layout() -> void:
 	else:
 		var content_h: float = maxf(420.0 * s, _body_vbox.get_combined_minimum_size().y)
 		_scroll.custom_minimum_size = Vector2(0.0, minf(content_h, max_body_h))
+	_position_sparkles()
+	_card_panel.queue_redraw()
 	call_deferred("_sync_card_pivot")
 
 func _play_enter_animation() -> void:
@@ -424,7 +444,20 @@ func _play_enter_animation() -> void:
 func _sync_card_pivot() -> void:
 	if _card_panel != null:
 		_card_panel.pivot_offset = _card_panel.size * 0.5
+	_position_sparkles()
 	_position_close_button()
+
+func _position_sparkles() -> void:
+	if _card_panel == null or _sparkle_nodes.is_empty():
+		return
+	var sz: Vector2 = _card_panel.size
+	if sz.x < 10.0 or sz.y < 10.0:
+		return
+	for i: int in range(mini(_sparkles.size(), _sparkle_nodes.size())):
+		var sp: Dictionary = _sparkles[i]
+		var node: TextureRect = _sparkle_nodes[i]
+		var base_sz: float = float(sp["sz"])
+		node.position = Vector2(sz.x * float(sp["rx"]) - base_sz * 0.5, sz.y * float(sp["ry"]) - base_sz * 0.5)
 
 
 func _position_close_button() -> void:
@@ -454,8 +487,13 @@ func close_popup() -> void:
 
 func _process(delta: float) -> void:
 	_anim_time += delta
-	if _card_panel != null:
-		_card_panel.queue_redraw()
+	for i: int in range(mini(_sparkles.size(), _sparkle_nodes.size())):
+		var sp: Dictionary = _sparkles[i]
+		var node: TextureRect = _sparkle_nodes[i]
+		var tw: float = 0.30 + 0.70 * pow(sin(_anim_time * 3.0 + float(sp["phase"])) * 0.5 + 0.5, 2.0)
+		var sc: float = 0.72 + 0.36 * tw
+		node.scale = Vector2(sc, sc)
+		node.modulate.a = tw * 0.90
 
 func _draw_card_chrome() -> void:
 	var sz: Vector2 = _card_panel.size
@@ -473,15 +511,3 @@ func _draw_card_chrome() -> void:
 	var rib_w: float = sz.x * 1.04
 	var rib_h: float = 122.0 * ui_s
 	UiTheme.draw_dialog_ribbon_header(_card_panel, sz.x * 0.5, -8.0 * ui_s, rib_w, rib_h, is_defeat)
-
-	# 3. Twinkling golden sparkles on the top corners
-	for sp: Dictionary in _sparkles:
-		var tw: float = 0.30 + 0.70 * pow(sin(_anim_time * 3.0 + float(sp["phase"])) * 0.5 + 0.5, 2.0)
-		var s: float = float(sp["sz"]) * (0.72 + 0.36 * tw)
-		var pos := Vector2(sz.x * float(sp["rx"]), sz.y * float(sp["ry"]))
-		_card_panel.draw_texture_rect(
-			SPARKLE_TEX,
-			Rect2(pos - Vector2(s, s) * 0.5, Vector2(s, s)),
-			false,
-			Color(1.0, 0.97, 0.76, tw * 0.90)
-		)

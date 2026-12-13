@@ -38,6 +38,7 @@ var _star_nodes: Array[TextureRect] = []
 var _star_sparkles: Array[TextureRect] = []
 var _cta_buttons: Array[Button] = []
 var _primary_next_btn: Button = null
+var _ad_btn: Button = null
 var _star_stage: Control = null
 var _btn_row: HBoxContainer = null
 var _anim_time: float = 0.0
@@ -300,6 +301,7 @@ func build(cfg: Dictionary) -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_cta_buttons.clear()
 	_primary_next_btn = null
+	_ad_btn = null
 
 	# 1. Deep midnight-indigo translucent backdrop (blocks touch bleed-through)
 	_bg_rect = ColorRect.new()
@@ -664,10 +666,11 @@ func build(cfg: Dictionary) -> void:
 			UiTheme.style_glossy_cta(btn_ad, Color("#DB2777"), Color("#FBCFE8"), Color(0.94, 0.28, 0.62, 0.48), cta_rad)
 		_fit_cta_button_font(btn_ad, cta_w, int(roundf(36.0 * s)), float(ad_icon_w) if btn_ad.icon != null else 0.0)
 		UiTheme.attach_press_bounce(btn_ad)
+		_ad_btn = btn_ad
 		btn_ad.pressed.connect(func() -> void:
 			if _action_locked or btn_ad.disabled:
 				return
-			btn_ad.disabled = true
+			set_ad_pending(true)
 			EventBus.sfx_requested.emit("ui_click", 1.0)
 			on_ad.call(btn_ad, coin_val_lbl, ad_claimed_text)
 		)
@@ -807,10 +810,20 @@ func _sync_pivot() -> void:
 	if target != null:
 		target.pivot_offset = target.size * 0.5
 
+func set_ad_pending(pending: bool, keep_disabled: bool = false) -> void:
+	_action_locked = pending
+	if _ad_btn != null and is_instance_valid(_ad_btn):
+		_ad_btn.disabled = pending or keep_disabled
+
 func close_overlay() -> void:
 	if _is_closing:
 		return
 	_is_closing = true
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if _bg_rect != null:
+		_bg_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if _dialog_panel != null:
+		_dialog_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_sync_pivot()
 	var target: Control = _dialog_panel if _dialog_panel != null else _content_vb
 	var tw: Tween = create_tween()

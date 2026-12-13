@@ -97,59 +97,81 @@ func _merge_int_map(dst: Dictionary, src: Variant) -> void:
 		if _is_number(v):
 			dst[str(k)] = int(v)
 
-func load_save() -> void:
-	var source_path: String = save_path
-	var recovered_from_tmp: bool = false
-	if not FileAccess.file_exists(save_path):
-		if FileAccess.file_exists(save_tmp_path):
-			source_path = save_tmp_path
-			recovered_from_tmp = true
-		else:
-			save_now()
-			return
-	var file := FileAccess.open(source_path, FileAccess.READ)
+func _try_parse_save_file(path: String) -> Variant:
+	if not FileAccess.file_exists(path):
+		return null
+	var file := FileAccess.open(path, FileAccess.READ)
 	if file == null:
-		return
-	var parsed: Variant = JSON.parse_string(file.get_as_text())
+		return null
+	var raw_text: String = file.get_as_text()
 	file.close()
-	if parsed is Dictionary:
-		var parsed_dict: Dictionary = parsed
-		# Merge scalar keys and fixed-schema nested dictionaries with type validation
-		for key in data.keys():
-			if not parsed_dict.has(key):
-				continue
-			if key == "level_stars" or key == "skyfall_stars":
-				var target_map: Dictionary = {}
-				_merge_int_map(target_map, parsed_dict[key])
-				data[key] = target_map
-			elif data[key] is Dictionary:
-				if parsed_dict[key] is Dictionary:
-					_merge_typed_dict(data[key], parsed_dict[key])
-			elif data[key] is bool:
-				if parsed_dict[key] is bool:
-					data[key] = parsed_dict[key]
-			elif data[key] is int:
-				if _is_number(parsed_dict[key]):
-					data[key] = int(parsed_dict[key])
-			elif data[key] is float:
-				if _is_number(parsed_dict[key]):
-					data[key] = float(parsed_dict[key])
-			elif data[key] is String:
-				if parsed_dict[key] is String:
-					data[key] = parsed_dict[key]
-		if recovered_from_tmp:
-			save_now()
+	var json := JSON.new()
+	if json.parse(raw_text) != OK:
+		return null
+	return json.data
+
+func _merge_parsed_save(parsed_dict: Dictionary) -> void:
+	# Merge scalar keys and fixed-schema nested dictionaries with type validation
+	for key in data.keys():
+		if not parsed_dict.has(key):
+			continue
+		if key == "level_stars" or key == "skyfall_stars":
+			var target_map: Dictionary = {}
+			_merge_int_map(target_map, parsed_dict[key])
+			data[key] = target_map
+		elif data[key] is Dictionary:
+			if parsed_dict[key] is Dictionary:
+				_merge_typed_dict(data[key], parsed_dict[key])
+		elif data[key] is bool:
+			if parsed_dict[key] is bool:
+				data[key] = parsed_dict[key]
+		elif data[key] is int:
+			if _is_number(parsed_dict[key]):
+				data[key] = int(parsed_dict[key])
+		elif data[key] is float:
+			if _is_number(parsed_dict[key]):
+				data[key] = float(parsed_dict[key])
+		elif data[key] is String:
+			if parsed_dict[key] is String:
+				data[key] = parsed_dict[key]
+
+func load_save() -> void:
+	var needs_save: bool = false
+	if FileAccess.file_exists(save_path):
+		var parsed: Variant = _try_parse_save_file(save_path)
+		if parsed is Dictionary:
+			_merge_parsed_save(parsed as Dictionary)
+		else:
+			var abs_src: String = ProjectSettings.globalize_path(save_path)
+			var abs_bad: String = ProjectSettings.globalize_path(save_path + ".bad")
+			if FileAccess.file_exists(save_path + ".bad"):
+				DirAccess.remove_absolute(abs_bad)
+			DirAccess.rename_absolute(abs_src, abs_bad)
+			if FileAccess.file_exists(save_tmp_path):
+				var parsed_tmp: Variant = _try_parse_save_file(save_tmp_path)
+				if parsed_tmp is Dictionary:
+					_merge_parsed_save(parsed_tmp as Dictionary)
+			needs_save = true
+	elif FileAccess.file_exists(save_tmp_path):
+		var parsed_tmp: Variant = _try_parse_save_file(save_tmp_path)
+		if parsed_tmp is Dictionary:
+			_merge_parsed_save(parsed_tmp as Dictionary)
+		else:
+			var abs_tmp: String = ProjectSettings.globalize_path(save_tmp_path)
+			var abs_bad: String = ProjectSettings.globalize_path(save_path + ".bad")
+			if FileAccess.file_exists(save_path + ".bad"):
+				DirAccess.remove_absolute(abs_bad)
+			DirAccess.rename_absolute(abs_tmp, abs_bad)
+		needs_save = true
 	else:
-		var abs_src: String = ProjectSettings.globalize_path(source_path)
-		var abs_bad: String = ProjectSettings.globalize_path(save_path + ".bad")
-		if FileAccess.file_exists(save_path + ".bad"):
-			DirAccess.remove_absolute(abs_bad)
-		DirAccess.rename_absolute(abs_src, abs_bad)
+		needs_save = true
 	_ensure_seen_booster_guides()
 	if not (data.get("skyfall_stars", null) is Dictionary):
 		data["skyfall_stars"] = {}
 	if not (data.get("level_stars", null) is Dictionary):
 		data["level_stars"] = {}
+	if needs_save:
+		save_now()
 
 func _ensure_seen_booster_guides() -> void:
 	if not (data.get("seen_booster_guides", null) is Dictionary):
@@ -215,24 +237,30 @@ func toggle_all_sound() -> bool:
 	EventBus.settings_changed.emit()
 	return next_val
 
-func add_coins(amount: int) -> void:
+func add_coins(amount: int, save_immediately: bool = true) -> void:
 	data["coins"] = max(0, int(data["coins"]) + amount)
-	save_now()
+	if save_immediately:
+		save_now()
+	else:
+		_dirty = true
 	EventBus.coins_updated.emit(int(data["coins"]))
 
-func spend_coins(amount: int) -> bool:
-	if int(data["coins"]) < amount:
+func spend_coins(amount: int, save_immediately: bool = true) -> bool:
+	if amount <= 0 or int(data["coins"]) < amount:
 		return false
-	add_coins(-amount)
+	add_coins(-amount, save_immediately)
 	return true
 
 func get_item_count(item_id: String) -> int:
 	return int(data["inventory"].get(item_id, 0))
 
-func add_item(item_id: String, amount: int) -> void:
+func add_item(item_id: String, amount: int, save_immediately: bool = true) -> void:
 	var inv: Dictionary = data["inventory"]
 	inv[item_id] = maxi(0, int(inv.get(item_id, 0)) + amount)
-	save_now()
+	if save_immediately:
+		save_now()
+	else:
+		_dirty = true
 	EventBus.inventory_updated.emit()
 
 func consume_item(item_id: String) -> bool:
@@ -241,13 +269,16 @@ func consume_item(item_id: String) -> bool:
 	add_item(item_id, -1)
 	return true
 
-func record_level_win(level_id: int, stars: int) -> void:
+func record_level_win(level_id: int, stars: int, save_immediately: bool = true) -> void:
 	var key := str(level_id)
 	var prev_stars: int = int(data["level_stars"].get(key, 0))
 	data["level_stars"][key] = max(prev_stars, stars)
 	if level_id >= int(data["unlocked_level"]):
 		data["unlocked_level"] = level_id + 1
-	save_now()
+	if save_immediately:
+		save_now()
+	else:
+		_dirty = true
 
 func is_level_cleared(level_id: int) -> bool:
 	return data["level_stars"].has(str(level_id))
@@ -288,6 +319,8 @@ func _ensure_daily_quests() -> void:
 		save_now()
 
 func add_quest_progress(quest_id: String, delta: int) -> void:
+	if delta <= 0:
+		return
 	_ensure_daily_quests()
 	var quests: Array = data["daily_quests"].get("quests", [])
 	var changed := false
@@ -295,8 +328,9 @@ func add_quest_progress(quest_id: String, delta: int) -> void:
 		if not (q is Dictionary):
 			continue
 		if str(q.get("id", "")) == quest_id and not bool(q.get("claimed", false)):
-			var prev_p: int = int(q["progress"])
-			var next_p: int = min(int(q["target"]), prev_p + delta)
+			var prev_p: int = int(q.get("progress", 0))
+			var target_p: int = maxi(1, int(q.get("target", 1)))
+			var next_p: int = mini(target_p, prev_p + delta)
 			if next_p != prev_p:
 				q["progress"] = next_p
 				changed = true
@@ -309,12 +343,12 @@ func claim_quest(quest_id: String) -> bool:
 	for q in quests:
 		if not (q is Dictionary):
 			continue
-		if str(q.get("id", "")) == quest_id and not bool(q.get("claimed", false)) and int(q["progress"]) >= int(q["target"]):
+		if str(q.get("id", "")) == quest_id and not bool(q.get("claimed", false)) and int(q.get("progress", 0)) >= maxi(1, int(q.get("target", 1))):
 			q["claimed"] = true
-			add_coins(int(q.get("reward_coins", 0)))
+			add_coins(int(q.get("reward_coins", 0)), false)
 			var item_id: String = str(q.get("reward_item", ""))
 			if not item_id.is_empty():
-				add_item(item_id, 1)
+				add_item(item_id, 1, false)
 			save_now()
 			return true
 	return false
@@ -327,12 +361,14 @@ func can_claim_daily_chest() -> bool:
 	var quests: Array = dq.get("quests", [])
 	if quests.is_empty():
 		return false
+	var valid_count: int = 0
 	for q in quests:
 		if not (q is Dictionary):
 			continue
+		valid_count += 1
 		if not bool(q.get("claimed", false)):
 			return false
-	return true
+	return valid_count > 0
 
 func claim_daily_chest() -> Dictionary:
 	_ensure_daily_quests()
@@ -354,8 +390,8 @@ func claim_daily_chest() -> Dictionary:
 		if roll < accum:
 			picked_item = str(entry[0])
 			break
-	add_coins(80)
-	add_item(picked_item, 1)
+	add_coins(80, false)
+	add_item(picked_item, 1, false)
 	save_now()
 	return {"coins": 80, "item": picked_item}
 
@@ -364,23 +400,29 @@ func has_claimable_quest() -> bool:
 	for q in data["daily_quests"].get("quests", []):
 		if not (q is Dictionary):
 			continue
-		if not bool(q.get("claimed", false)) and int(q["progress"]) >= int(q["target"]):
+		if not bool(q.get("claimed", false)) and int(q.get("progress", 0)) >= maxi(1, int(q.get("target", 1))):
 			return true
 	return can_claim_daily_chest()
 
-func record_timed_stage(stage_id: int, new_score: int) -> void:
+func record_timed_stage(stage_id: int, new_score: int, save_immediately: bool = true) -> void:
 	if stage_id >= int(data.get("timed_best_stage", 1)):
 		data["timed_best_stage"] = stage_id + 1
 	if new_score > int(data.get("timed_high_score", 0)):
 		data["timed_high_score"] = new_score
-	save_now()
+	if save_immediately:
+		save_now()
+	else:
+		_dirty = true
 
-func record_boss_stage(stage_id: int) -> void:
+func record_boss_stage(stage_id: int, save_immediately: bool = true) -> void:
 	if stage_id >= int(data.get("boss_best_stage", 1)):
 		data["boss_best_stage"] = stage_id + 1
-	save_now()
+	if save_immediately:
+		save_now()
+	else:
+		_dirty = true
 
-func record_skyfall_stage(stage_id: int, new_score: int, stars: int = 0) -> void:
+func record_skyfall_stage(stage_id: int, new_score: int, stars: int = 0, save_immediately: bool = true) -> void:
 	if not (data.get("skyfall_stars", null) is Dictionary):
 		data["skyfall_stars"] = {}
 	if stars > 0:
@@ -391,4 +433,7 @@ func record_skyfall_stage(stage_id: int, new_score: int, stars: int = 0) -> void
 		data["skyfall_best_stage"] = stage_id + 1
 	if new_score > int(data.get("skyfall_high_score", 0)):
 		data["skyfall_high_score"] = new_score
-	save_now()
+	if save_immediately:
+		save_now()
+	else:
+		_dirty = true

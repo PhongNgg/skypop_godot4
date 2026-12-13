@@ -3,6 +3,7 @@ extends RefCounted
 
 const STEP_SIZE: float = 12.0
 const HIT_RADIUS: float = 78.0
+const BOSS_HIT_RADIUS: float = 104.0
 
 static func compute_trajectory(
 	origin: Vector2,
@@ -27,7 +28,7 @@ static func compute_trajectory(
 		var scale_x: float = board_pivot.scale.x
 		var eff_r: float = HIT_RADIUS * scale_x
 		var eff_r2: float = eff_r * eff_r
-		var boss_r: float = 104.0 * scale_x
+		var boss_r: float = BOSS_HIT_RADIUS * scale_x
 		var boss_r2: float = boss_r * boss_r
 		var is_boss_core_grid: bool = grid.core_anchor_radius > 1
 		for cell: Vector2i in grid.cells.keys():

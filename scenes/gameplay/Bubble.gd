@@ -233,12 +233,13 @@ func _process(delta: float) -> void:
 
 	if _is_glowing_special:
 		_anim_time += delta
-		var base_aura: float = 1.80 if is_boss_core else 1.05
-		var pulse: float = base_aura + (0.22 if is_boss_core else 0.22) * sin(_anim_time * 4.2)
-		_aura_sprite.scale = Vector2(pulse, pulse)
-		var base_a: float = 0.32 if is_boss_core else 0.48
-		var amp_a: float = 0.20 if is_boss_core else 0.32
-		_aura_sprite.modulate.a = base_a + amp_a * (sin(_anim_time * 4.2) * 0.5 + 0.5)
+		if _aura_sprite.visible:
+			var base_aura: float = 1.80 if is_boss_core else 1.05
+			var pulse: float = base_aura + 0.22 * sin(_anim_time * 4.2)
+			_aura_sprite.scale = Vector2(pulse, pulse)
+			var base_a: float = 0.32 if is_boss_core else 0.48
+			var amp_a: float = 0.20 if is_boss_core else 0.32
+			_aura_sprite.modulate.a = base_a + amp_a * (sin(_anim_time * 4.2) * 0.5 + 0.5)
 		var sp_sc: float = (0.55 if is_boss_core else 0.35) + 0.40 * pow(sin(_anim_time * 5.0) * 0.5 + 0.5, 1.8)
 		_sparkle_sprite.scale = Vector2(sp_sc, sp_sc)
 		_sparkle_sprite.rotation = _anim_time * 1.4
@@ -251,7 +252,7 @@ func _process(delta: float) -> void:
 
 func start_drop() -> void:
 	is_dropping = true
-	z_index = 16
+	z_index = 34
 	set_process(true)
 	drop_vel = Vector2(randf_range(-190.0, 190.0), randf_range(-340.0, -140.0))
 
@@ -261,6 +262,13 @@ func play_spawn_pop_in(delay: float, dur: float = 0.24) -> void:
 	scale = Vector2(0.01, 0.01)
 	_active_tween = create_tween()
 	_active_tween.tween_property(self, "scale", Vector2.ONE, dur).set_delay(delay).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+func play_launch_stretch() -> void:
+	if _active_tween != null and _active_tween.is_valid():
+		_active_tween.kill()
+	scale = Vector2(0.86, 1.14)
+	_active_tween = create_tween()
+	_active_tween.tween_property(self, "scale", Vector2.ONE, 0.08).set_trans(Tween.TRANS_SINE)
 
 func play_snap_bounce(base_scale: Vector2 = Vector2.ONE) -> void:
 	if _active_tween != null and _active_tween.is_valid():

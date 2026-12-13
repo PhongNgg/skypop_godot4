@@ -117,7 +117,7 @@ func _test_save_manager_recovery_corrupt_and_quest_guards() -> void:
 	assert_true(FileAccess.file_exists(TEST_SAVE_PATH), "Recovery from .tmp must restore main save file")
 	assert_true(not FileAccess.file_exists(TEST_SAVE_TMP_PATH), "Recovery from .tmp must clean up .tmp file")
 
-	# (b) Rename corrupt JSON save file to .bad and keep defaults intact
+	# (b) Rename corrupt JSON save file to .bad and recreate a clean save file
 	var f_bad := FileAccess.open(TEST_SAVE_PATH, FileAccess.WRITE)
 	assert_true(f_bad != null, "Should create corrupt JSON fixture")
 	if f_bad != null:
@@ -128,7 +128,30 @@ func _test_save_manager_recovery_corrupt_and_quest_guards() -> void:
 	SaveManager.load_save()
 	assert_eq(int(SaveManager.data["coins"]), 250, "Corrupt JSON must preserve existing/default data")
 	assert_true(FileAccess.file_exists(TEST_SAVE_BAD_PATH), "Corrupt JSON save must be backed up as .bad")
-	assert_true(not FileAccess.file_exists(TEST_SAVE_PATH), "Corrupt JSON save must be moved out of save_path")
+	assert_true(FileAccess.file_exists(TEST_SAVE_PATH), "Corrupt JSON recovery must write back a clean save file")
+
+	# (b2) Corrupt main save + valid .tmp -> backup corrupt to .bad AND recover from .tmp
+	for p: String in [TEST_SAVE_PATH, TEST_SAVE_TMP_PATH, TEST_SAVE_BAD_PATH]:
+		if FileAccess.file_exists(p):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
+	var f_corrupt := FileAccess.open(TEST_SAVE_PATH, FileAccess.WRITE)
+	if f_corrupt != null:
+		f_corrupt.store_string("{{{corrupt_main_save")
+		f_corrupt.flush()
+		f_corrupt.close()
+	var f_good_tmp := FileAccess.open(TEST_SAVE_TMP_PATH, FileAccess.WRITE)
+	if f_good_tmp != null:
+		f_good_tmp.store_string(JSON.stringify({"coins": 915, "unlocked_level": 19}))
+		f_good_tmp.flush()
+		f_good_tmp.close()
+	SaveManager.data["coins"] = 10
+	SaveManager.data["unlocked_level"] = 1
+	SaveManager.load_save()
+	assert_true(FileAccess.file_exists(TEST_SAVE_BAD_PATH), "Corrupt main save must be backed up to .bad")
+	assert_eq(int(SaveManager.data["coins"]), 915, "load_save must recover coins from .tmp when main save is corrupt")
+	assert_eq(int(SaveManager.data["unlocked_level"]), 19, "load_save must recover unlocked_level from .tmp when main save is corrupt")
+	assert_true(FileAccess.file_exists(TEST_SAVE_PATH), "Clean save file must be written after .tmp recovery")
+	assert_true(not FileAccess.file_exists(TEST_SAVE_TMP_PATH), ".tmp file must be cleaned up after recovery save")
 
 	# (c) Non-Dictionary entries in daily_quests.quests must be safely skipped without crashing
 	SaveManager.refresh_daily_quests_if_needed()
@@ -144,6 +167,31 @@ func _test_save_manager_recovery_corrupt_and_quest_guards() -> void:
 	assert_true(not SaveManager.can_claim_daily_chest(), "can_claim_daily_chest must return false while valid quest is unclaimed")
 	assert_true(SaveManager.claim_quest("pop_300"), "claim_quest must ignore non-Dict entries and claim valid quest")
 	assert_true(SaveManager.can_claim_daily_chest(), "can_claim_daily_chest must ignore non-Dict entries when all valid quests are claimed")
+
+	# (d) can_claim_daily_chest must return false when quests only has non-Dictionary entries
+	SaveManager.data["daily_quests"]["daily_chest_claimed"] = false
+	SaveManager.data["daily_quests"]["quests"] = ["not_a_dict", 42, null]
+	assert_true(not SaveManager.can_claim_daily_chest(), "can_claim_daily_chest must return false when no valid Dictionary quests exist")
+
+	# (e) Quest Dictionary missing progress/target keys must not crash
+	SaveManager.refresh_daily_quests_if_needed()
+	SaveManager.data["daily_quests"]["daily_chest_claimed"] = false
+	SaveManager.data["daily_quests"]["quests"] = [
+		{"id": "pop_300", "reward_coins": 25, "claimed": false},
+	]
+	assert_true(not SaveManager.has_claimable_quest(), "Quest missing progress/target must not crash has_claimable_quest")
+	SaveManager.add_quest_progress("pop_300", 0)
+	SaveManager.add_quest_progress("pop_300", -5)
+	assert_true(not SaveManager.has_claimable_quest(), "Non-positive delta must not advance quest progress")
+	SaveManager.add_quest_progress("pop_300", 1)
+	assert_true(SaveManager.has_claimable_quest(), "Quest missing target defaults to 1 and becomes claimable after +1")
+	assert_true(SaveManager.claim_quest("pop_300"), "claim_quest must succeed on quest missing original progress/target keys")
+
+	# (f) spend_coins rejects 0 and negative amounts without changing balance
+	SaveManager.data["coins"] = 300
+	assert_true(not SaveManager.spend_coins(0), "spend_coins(0) must return false")
+	assert_true(not SaveManager.spend_coins(-50), "spend_coins(-50) must return false")
+	assert_eq(int(SaveManager.data["coins"]), 300, "Coins must remain unchanged after invalid spend_coins calls")
 
 func _test_combo_system_rewards_and_caps() -> void:
 	var c := ComboSystem.new()

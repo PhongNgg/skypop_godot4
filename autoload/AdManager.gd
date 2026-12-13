@@ -81,6 +81,11 @@ func _exit_tree() -> void:
 	if _ad_view != null:
 		_ad_view.destroy()
 		_ad_view = null
+	_pending_interstitial_cb = Callable()
+	_pending_reward_cb = Callable()
+	_pending_reward_unavailable_cb = Callable()
+	_pending_reward_placement = ""
+	_earned_reward_flag = false
 
 
 func _setup_callbacks() -> void:
@@ -151,10 +156,13 @@ func _setup_callbacks() -> void:
 			if old_ad != null:
 				old_ad.destroy()
 			if cb_snapshot.is_valid() and _pending_reward_cb == cb_snapshot:
+				var unavail_cb := _pending_reward_unavailable_cb
 				_pending_reward_cb = Callable()
 				_pending_reward_unavailable_cb = Callable()
 				_pending_reward_placement = ""
 				_earned_reward_flag = false
+				if unavail_cb.is_valid():
+					unavail_cb.call()
 		)
 	_rewarded_content_cb.on_ad_failed_to_show_full_screen_content = func(err: AdError) -> void:
 		print("[AdManager] Rewarded failed to show: ", err.message)
