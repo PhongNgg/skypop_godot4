@@ -841,9 +841,11 @@ func _process(delta: float) -> void:
 		sp.scale = Vector2(tw, tw)
 		sp.rotation = _anim_time * 0.9 + float(i)
 	if _primary_next_btn != null and is_instance_valid(_primary_next_btn) and not _primary_next_btn.is_pressed():
-		var pulse_n: float = 1.0 + 0.035 * sin(_anim_time * 3.8)
-		_primary_next_btn.pivot_offset = _primary_next_btn.size * 0.5
-		_primary_next_btn.scale = Vector2(pulse_n, pulse_n)
+		var bounce_tw: Tween = _primary_next_btn.get_meta("_press_bounce_tw", null) as Tween
+		if bounce_tw == null or not bounce_tw.is_valid():
+			var pulse_n: float = 1.0 + 0.035 * sin(_anim_time * 3.8)
+			_primary_next_btn.pivot_offset = _primary_next_btn.size * 0.5
+			_primary_next_btn.scale = Vector2(pulse_n, pulse_n)
 	if _fx_canvas != null:
 		_fx_canvas.queue_redraw()
 
@@ -861,7 +863,10 @@ func _draw_celebration_fx() -> void:
 		var a: float = 0.55 + 0.40 * (sin(_anim_time * 2.4 + float(c["phase"])) * 0.5 + 0.5)
 		_fx_canvas.draw_circle(Vector2(x, y), r, Color(col.r, col.g, col.b, a))
 
-	# 2. Animated rainbow starburst fireworks (tapered rays + 4-point star tips)
+	# 2. Animated rainbow starburst fireworks: Pass 1 all tapered rays (untextured), Pass 2 all 4-point star tips (SPARKLE_TEX)
+	var tip_positions := PackedVector2Array()
+	var tip_sizes := PackedFloat32Array()
+	var tip_alphas := PackedFloat32Array()
 	for fw_idx: int in range(_fireworks.size()):
 		var fw: Dictionary = _fireworks[fw_idx]
 		var local_t: float = maxf(0.0, _anim_time - float(fw["delay"]))
@@ -893,11 +898,15 @@ func _draw_celebration_fx() -> void:
 			var r_col: Color = RAY_COLORS[(r_i + fw_idx * 2) % RAY_COLORS.size()]
 			_fx_canvas.draw_colored_polygon(tri, Color(r_col.r, r_col.g, r_col.b, 0.88 * ease_p))
 
-			# Crisp white 4-point sparkle at the tip of every ray
-			var tip_s: float = (18.0 if (r_i % 2 == 0) else 13.0) * ease_p
-			_fx_canvas.draw_texture_rect(
-				SPARKLE_TEX,
-				Rect2(p_out - Vector2(tip_s, tip_s) * 0.5, Vector2(tip_s, tip_s)),
-				false,
-				Color(1.0, 1.0, 0.96, 0.92 * ease_p)
-			)
+			tip_positions.append(p_out)
+			tip_sizes.append((18.0 if (r_i % 2 == 0) else 13.0) * ease_p)
+			tip_alphas.append(0.92 * ease_p)
+
+	for t_i: int in range(tip_positions.size()):
+		var tip_s: float = tip_sizes[t_i]
+		_fx_canvas.draw_texture_rect(
+			SPARKLE_TEX,
+			Rect2(tip_positions[t_i] - Vector2(tip_s, tip_s) * 0.5, Vector2(tip_s, tip_s)),
+			false,
+			Color(1.0, 1.0, 0.96, tip_alphas[t_i])
+		)

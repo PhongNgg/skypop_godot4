@@ -18,6 +18,9 @@ func run_all() -> void:
 	_test_trigger_auto_finish_last_bubble_idempotent()
 	_test_z_index_layering_order()
 	_test_boss_core_wrong_color_resets_combo()
+	_test_resolve_impact_restores_board_z_index()
+	_test_boss_core_matching_color_increments_combo()
+	_test_back_pressed_blocked_when_game_over()
 
 func _make_scene(mode: String = "CLASSIC") -> Node2D:
 	var script: Script = load(GAME_SCENE_SCRIPT_PATH) as Script
@@ -528,4 +531,94 @@ func _test_boss_core_wrong_color_resets_combo() -> void:
 	assert_eq(int(gs.combo.streak), 0, "Wrong-color shot onto Boss Core must call combo.register_miss() and reset streak")
 
 	wrong_b.reset_for_pool()
+	_teardown_scene(gs)
+
+func _test_resolve_impact_restores_board_z_index() -> void:
+	var gs: Node2D = _make_scene("CLASSIC")
+	gs.board_pivot = Node2D.new()
+	gs.board_pivot.z_index = 1
+	gs.fx_layer = Node2D.new()
+	gs.level_label = ArchedCartoonLabel.new()
+	gs.shots_label = ArchedCartoonLabel.new()
+	gs.score_label = ArchedCartoonLabel.new()
+	gs.combo_label = Label.new()
+	gs.btn_bgm = Button.new()
+	gs.btn_sound = Button.new()
+	gs.btn_bomb = Button.new()
+	gs.btn_rainbow = Button.new()
+	gs.btn_fire = Button.new()
+	gs.btn_lightning = Button.new()
+	gs.btn_aim = Button.new()
+	for n: Node in [gs.board_pivot, gs.fx_layer, gs.level_label, gs.shots_label, gs.score_label, gs.combo_label, gs.btn_bgm, gs.btn_sound, gs.btn_bomb, gs.btn_rainbow, gs.btn_fire, gs.btn_lightning, gs.btn_aim]:
+		gs.add_child(n)
+	gs.layout = ViewportAdapter.compute(Vector2(1080.0, 1920.0), Rect2i(0, 0, 1080, 1920), Vector2i(1080, 1920), 0.0)
+	gs.shots_left = 10
+
+	var anchor_b: Bubble = _put_bubble(gs, Vector2i(3, 0), "RED")
+	anchor_b.reparent(gs.board_pivot, false)
+	anchor_b.position = gs.grid.cell_to_local(Vector2i(3, 0))
+
+	var flying := Bubble.new()
+	flying.setup("BLUE", "", "")
+	flying.z_index = 32
+	gs.add_child(flying)
+	var target_world: Vector2 = gs.board_pivot.to_global(gs.grid.cell_to_local(Vector2i(3, 1)))
+	flying.position = target_world
+	gs._flying_bubble = flying
+
+	gs.call("_resolve_impact", Vector2i(3, 0), target_world)
+
+	assert_true(flying.get_parent() == gs.board_pivot, "Snapped bubble must be reparented to board_pivot")
+	assert_true(flying.z_index <= 12, "Snapped bubble z_index (%d) must be restored to <= 12" % flying.z_index)
+	assert_true(gs.board_pivot.z_index + flying.z_index < 32, "Effective board bubble z (%d) must be < flying z (32)" % (gs.board_pivot.z_index + flying.z_index))
+	_teardown_scene(gs)
+
+func _test_boss_core_matching_color_increments_combo() -> void:
+	var gs: Node2D = _make_scene("BOSS")
+	gs.board_pivot = Node2D.new()
+	gs.fx_layer = Node2D.new()
+	gs.level_label = ArchedCartoonLabel.new()
+	gs.shots_label = ArchedCartoonLabel.new()
+	gs.score_label = ArchedCartoonLabel.new()
+	gs.combo_label = Label.new()
+	gs.btn_bgm = Button.new()
+	gs.btn_sound = Button.new()
+	gs.btn_bomb = Button.new()
+	gs.btn_rainbow = Button.new()
+	gs.btn_fire = Button.new()
+	gs.btn_lightning = Button.new()
+	gs.btn_aim = Button.new()
+	for n: Node in [gs.board_pivot, gs.fx_layer, gs.level_label, gs.shots_label, gs.score_label, gs.combo_label, gs.btn_bgm, gs.btn_sound, gs.btn_bomb, gs.btn_rainbow, gs.btn_fire, gs.btn_lightning, gs.btn_aim]:
+		gs.add_child(n)
+
+	gs.boss_hp = 5
+	gs.boss_max_hp = 5
+	_put_bubble(gs, gs.grid.core_cell, "RED", "CORE", true)
+	gs.combo.streak = 2
+
+	var match_b := Bubble.new()
+	match_b.setup("RED", "", "")
+	gs.add_child(match_b)
+
+	gs.call("_damage_boss_core", match_b)
+	assert_eq(int(gs.boss_hp), 4, "Matching-color shot onto Boss Core must deal 1 damage")
+	assert_eq(int(gs.combo.streak), 3, "Matching-color shot onto Boss Core must increment combo.streak")
+
+	match_b.reset_for_pool()
+	_teardown_scene(gs)
+
+func _test_back_pressed_blocked_when_game_over() -> void:
+	var gs: Node2D = _make_scene("CLASSIC")
+	gs.btn_back = Button.new()
+	gs.add_child(gs.btn_back)
+	gs._game_over = true
+
+	var sfx_fired: Array[bool] = [false]
+	var cb: Callable = func(_name: String, _pitch: float) -> void:
+		sfx_fired[0] = true
+	EventBus.sfx_requested.connect(cb)
+	gs.call("_on_back_pressed")
+	EventBus.sfx_requested.disconnect(cb)
+
+	assert_true(not sfx_fired[0], "_on_back_pressed must return early without emitting SFX or changing scene when _game_over == true")
 	_teardown_scene(gs)

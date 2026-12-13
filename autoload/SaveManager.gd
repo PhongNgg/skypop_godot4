@@ -97,18 +97,35 @@ func _merge_int_map(dst: Dictionary, src: Variant) -> void:
 		if _is_number(v):
 			dst[str(k)] = int(v)
 
-func _try_parse_save_file(path: String) -> Variant:
+func _try_parse_save_file(path: String) -> Dictionary:
 	if not FileAccess.file_exists(path):
-		return null
+		return {"status": "missing", "data": null}
 	var file := FileAccess.open(path, FileAccess.READ)
 	if file == null:
-		return null
+		return {"status": "io_error", "data": null}
 	var raw_text: String = file.get_as_text()
 	file.close()
 	var json := JSON.new()
-	if json.parse(raw_text) != OK:
-		return null
-	return json.data
+	if json.parse(raw_text) != OK or not (json.data is Dictionary):
+		return {"status": "corrupt", "data": null}
+	return {"status": "ok", "data": json.data}
+
+func _clamp_save_values() -> void:
+	data["coins"] = maxi(0, int(data.get("coins", 0)))
+	data["unlocked_level"] = maxi(1, int(data.get("unlocked_level", 1)))
+	data["timed_best_stage"] = maxi(1, int(data.get("timed_best_stage", 1)))
+	data["boss_best_stage"] = maxi(1, int(data.get("boss_best_stage", 1)))
+	data["skyfall_best_stage"] = maxi(1, int(data.get("skyfall_best_stage", 1)))
+	data["timed_high_score"] = maxi(0, int(data.get("timed_high_score", 0)))
+	data["skyfall_high_score"] = maxi(0, int(data.get("skyfall_high_score", 0)))
+	if data.get("settings", null) is Dictionary:
+		var settings: Dictionary = data["settings"]
+		settings["bgm_volume"] = clampf(float(settings.get("bgm_volume", 0.75)), 0.0, 1.0)
+		settings["sfx_volume"] = clampf(float(settings.get("sfx_volume", 1.0)), 0.0, 1.0)
+	if data.get("inventory", null) is Dictionary:
+		var inv: Dictionary = data["inventory"]
+		for item_key in inv.keys():
+			inv[item_key] = maxi(0, int(inv[item_key]))
 
 func _merge_parsed_save(parsed_dict: Dictionary) -> void:
 	# Merge scalar keys and fixed-schema nested dictionaries with type validation
@@ -134,37 +151,41 @@ func _merge_parsed_save(parsed_dict: Dictionary) -> void:
 		elif data[key] is String:
 			if parsed_dict[key] is String:
 				data[key] = parsed_dict[key]
+	_clamp_save_values()
 
 func load_save() -> void:
 	var needs_save: bool = false
-	if FileAccess.file_exists(save_path):
-		var parsed: Variant = _try_parse_save_file(save_path)
-		if parsed is Dictionary:
-			_merge_parsed_save(parsed as Dictionary)
-		else:
-			var abs_src: String = ProjectSettings.globalize_path(save_path)
-			var abs_bad: String = ProjectSettings.globalize_path(save_path + ".bad")
-			if FileAccess.file_exists(save_path + ".bad"):
-				DirAccess.remove_absolute(abs_bad)
-			DirAccess.rename_absolute(abs_src, abs_bad)
-			if FileAccess.file_exists(save_tmp_path):
-				var parsed_tmp: Variant = _try_parse_save_file(save_tmp_path)
-				if parsed_tmp is Dictionary:
-					_merge_parsed_save(parsed_tmp as Dictionary)
+	var main_res: Dictionary = _try_parse_save_file(save_path)
+	var main_status: String = str(main_res["status"])
+	if main_status == "ok":
+		_merge_parsed_save(main_res["data"] as Dictionary)
+	elif main_status == "io_error":
+		pass
+	elif main_status == "corrupt":
+		var abs_src: String = ProjectSettings.globalize_path(save_path)
+		var abs_bad: String = ProjectSettings.globalize_path(save_path + ".bad")
+		if FileAccess.file_exists(save_path + ".bad"):
+			DirAccess.remove_absolute(abs_bad)
+		DirAccess.rename_absolute(abs_src, abs_bad)
+		var tmp_res: Dictionary = _try_parse_save_file(save_tmp_path)
+		if str(tmp_res["status"]) == "ok":
+			_merge_parsed_save(tmp_res["data"] as Dictionary)
+		needs_save = true
+	else:
+		var tmp_res: Dictionary = _try_parse_save_file(save_tmp_path)
+		var tmp_status: String = str(tmp_res["status"])
+		if tmp_status == "ok":
+			_merge_parsed_save(tmp_res["data"] as Dictionary)
 			needs_save = true
-	elif FileAccess.file_exists(save_tmp_path):
-		var parsed_tmp: Variant = _try_parse_save_file(save_tmp_path)
-		if parsed_tmp is Dictionary:
-			_merge_parsed_save(parsed_tmp as Dictionary)
-		else:
+		elif tmp_status == "corrupt":
 			var abs_tmp: String = ProjectSettings.globalize_path(save_tmp_path)
 			var abs_bad: String = ProjectSettings.globalize_path(save_path + ".bad")
 			if FileAccess.file_exists(save_path + ".bad"):
 				DirAccess.remove_absolute(abs_bad)
 			DirAccess.rename_absolute(abs_tmp, abs_bad)
-		needs_save = true
-	else:
-		needs_save = true
+			needs_save = true
+		elif tmp_status == "missing":
+			needs_save = true
 	_ensure_seen_booster_guides()
 	if not (data.get("skyfall_stars", null) is Dictionary):
 		data["skyfall_stars"] = {}
@@ -186,12 +207,15 @@ func has_seen_booster_guide(booster_id: String) -> bool:
 	var sg: Dictionary = data["seen_booster_guides"]
 	return bool(sg.get(booster_id, false))
 
-func mark_booster_guide_seen(booster_id: String) -> void:
+func mark_booster_guide_seen(booster_id: String, save_immediately: bool = true) -> void:
 	_ensure_seen_booster_guides()
 	var sg: Dictionary = data["seen_booster_guides"]
 	if not bool(sg.get(booster_id, false)):
 		sg[booster_id] = true
-		save_now()
+		if save_immediately:
+			save_now()
+		else:
+			_dirty = true
 
 func save_now() -> void:
 	_dirty = false
@@ -263,10 +287,10 @@ func add_item(item_id: String, amount: int, save_immediately: bool = true) -> vo
 		_dirty = true
 	EventBus.inventory_updated.emit()
 
-func consume_item(item_id: String) -> bool:
+func consume_item(item_id: String, save_immediately: bool = true) -> bool:
 	if get_item_count(item_id) <= 0:
 		return false
-	add_item(item_id, -1)
+	add_item(item_id, -1, save_immediately)
 	return true
 
 func record_level_win(level_id: int, stars: int, save_immediately: bool = true) -> void:

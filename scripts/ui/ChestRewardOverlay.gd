@@ -34,6 +34,7 @@ var _fx_canvas: Control = null
 var _flash_rect: ColorRect = null
 var _safe_margin: MarginContainer = null
 var _dialog_panel: PanelContainer = null
+var _dialog_fx: Control = null
 var _content_vb: VBoxContainer = null
 var _header_lbl: CompletedPopupOverlay.CartoonHeadline = null
 var _ribbon_arc_radius: float = 1320.0
@@ -53,6 +54,7 @@ var _loot_items: Array[Dictionary] = []
 var _confetti: Array[Dictionary] = []
 var _burst_particles: Array[Dictionary] = []
 var _loot_cards: Array[Control] = []
+var _entrance_tw: Tween = null
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
@@ -143,6 +145,12 @@ func _build_ui() -> void:
 	_dialog_panel.add_theme_stylebox_override("panel", sb_dlg)
 	_dialog_panel.draw.connect(_draw_dialog_chrome)
 	center.add_child(_dialog_panel)
+
+	_dialog_fx = Control.new()
+	_dialog_fx.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_dialog_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dialog_fx.draw.connect(_draw_dialog_fx)
+	_dialog_panel.add_child(_dialog_fx)
 
 	_content_vb = VBoxContainer.new()
 	_content_vb.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -338,20 +346,32 @@ func _draw_dialog_chrome() -> void:
 	var sz: Vector2 = _dialog_panel.size
 	if sz.x < 40.0 or sz.y < 40.0:
 		return
-	# 1. Dialog sky-framed striped background
+	# 1. Dialog sky-framed striped background (static; redrawn only on resize)
 	_dialog_panel.draw_set_transform(Vector2(0.0, 32.0), 0.0, Vector2.ONE)
 	UiTheme.draw_sky_dialog_frame(_dialog_panel, Vector2(sz.x, maxf(80.0, sz.y - 32.0)), false)
 	_dialog_panel.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-	# 2. Celebration FX layer ABOVE dialog background and BELOW the chest & UI controls
-	var inner_rect := Rect2(Vector2(28.0, 56.0), Vector2(maxf(40.0, sz.x - 56.0), maxf(40.0, sz.y - 84.0)))
-	var chest_c: Vector2 = Vector2(sz.x * 0.5, inner_rect.position.y + inner_rect.size.y * 0.36)
-	if _chest_icon != null and is_instance_valid(_chest_icon):
-		chest_c = _chest_icon.get_global_rect().get_center() - _dialog_panel.global_position
+	# 2. Arched 3D golden ribbon header on top of dialog frame
+	var rib_w: float = sz.x + 24.0
+	var hw: float = rib_w * 0.5
+	var r_arc: float = maxf(_ribbon_arc_radius, hw + 60.0)
+	var sagitta: float = r_arc - sqrt(maxf(1.0, r_arc * r_arc - hw * hw))
+	UiTheme.draw_dialog_ribbon_header(_dialog_panel, sz.x * 0.5, -10.0 + sagitta * 0.85, rib_w, 134.0, false, r_arc)
 
-	# 2a. Rotating golden / rainbow celebration starburst rays behind the chest
+func _draw_dialog_fx() -> void:
+	if _dialog_fx == null:
+		return
+	var sz: Vector2 = _dialog_fx.size
+	if sz.x < 40.0 or sz.y < 40.0:
+		return
+	var inner_rect := Rect2(Vector2.ZERO, sz)
+	var chest_c: Vector2 = Vector2(sz.x * 0.5, sz.y * 0.36)
+	if _chest_icon != null and is_instance_valid(_chest_icon):
+		chest_c = _chest_icon.get_global_rect().get_center() - _dialog_fx.global_position
+
+	# Pass 1 (untextured): starburst rays + confetti dots
 	var ray_cnt: int = 16
-	var max_ray_r: float = minf(inner_rect.size.x * 0.46, inner_rect.size.y * 0.44)
+	var max_ray_r: float = minf(sz.x * 0.46, sz.y * 0.44)
 	var pulse_r: float = 0.94 + 0.08 * sin(_anim_time * 3.0)
 	var base_r: float = max_ray_r * (1.06 if _phase >= 3 else 0.88) * pulse_r
 	for i: int in range(ray_cnt):
@@ -360,8 +380,8 @@ func _draw_dialog_chrome() -> void:
 		var perp := Vector2(-dir.y, dir.x)
 		var r_len: float = base_r * (1.0 if (i % 2 == 0) else 0.72)
 		var tip: Vector2 = chest_c + dir * r_len
-		tip.x = clampf(tip.x, inner_rect.position.x + 8.0, inner_rect.end.x - 8.0)
-		tip.y = clampf(tip.y, inner_rect.position.y + 8.0, inner_rect.end.y - 8.0)
+		tip.x = clampf(tip.x, 8.0, sz.x - 8.0)
+		tip.y = clampf(tip.y, 8.0, sz.y - 8.0)
 		var half_w: float = 20.0 if (i % 2 == 0) else 13.0
 		var tri := PackedVector2Array([
 			chest_c + dir * 18.0,
@@ -374,58 +394,74 @@ func _draw_dialog_chrome() -> void:
 			ray_col = Color(cc.r, cc.g, cc.b, 0.30 if (i % 2 == 0) else 0.20)
 		else:
 			ray_col = Color(1.0, 0.90, 0.36, 0.24 if (i % 2 == 0) else 0.14)
-		_dialog_panel.draw_colored_polygon(tri, ray_col)
+		_dialog_fx.draw_colored_polygon(tri, ray_col)
 
-	# 2b. Soft warm celebratory glow halo behind the chest
-	var halo_sz: float = minf(inner_rect.size.x * 0.62, 360.0) * (1.04 + 0.08 * sin(_anim_time * 3.6))
-	_dialog_panel.draw_texture_rect(
+	var cf_cnt: int = mini(22, _confetti.size())
+	var sp_positions := PackedVector2Array()
+	var sp_sizes := PackedFloat32Array()
+	var sp_alphas := PackedFloat32Array()
+	for idx: int in range(cf_cnt):
+		var cf: Dictionary = _confetti[idx]
+		var cx: float = float(cf["rx"]) * sz.x + sin(_anim_time * 1.6 + float(cf["phase"])) * 8.0
+		var cy: float = fposmod(float(cf["ry"]) * sz.y + _anim_time * float(cf["vy"]) * 0.65, sz.y)
+		var col: Color = cf["col"] as Color
+		var twk: float = 0.45 + 0.55 * (sin(_anim_time * 3.4 + float(cf["phase"])) * 0.5 + 0.5)
+		if idx % 3 == 0:
+			sp_positions.append(Vector2(cx, cy))
+			sp_sizes.append((18.0 if _phase >= 3 else 13.0) * (0.75 + 0.35 * twk))
+			sp_alphas.append(0.78 * twk)
+		else:
+			var rad: float = float(cf["r"]) * (1.05 if _phase >= 3 else 0.80)
+			_dialog_fx.draw_circle(Vector2(cx, cy), rad, Color(col.r, col.g, col.b, 0.68 * twk))
+
+	# Pass 2 (GLOW_TEX): warm chest halo + non-star burst particles
+	var halo_sz: float = minf(sz.x * 0.62, 360.0) * (1.04 + 0.08 * sin(_anim_time * 3.6))
+	_dialog_fx.draw_texture_rect(
 		GLOW_TEX,
 		Rect2(chest_c - Vector2(halo_sz, halo_sz) * 0.5, Vector2(halo_sz, halo_sz)),
 		false,
 		Color(1.0, 0.92, 0.45, 0.52 if _phase >= 3 else 0.36)
 	)
-
-	# 2c. Twinkling celebration sparkles & confetti dots inside the dialog
-	for idx: int in range(mini(22, _confetti.size())):
-		var cf: Dictionary = _confetti[idx]
-		var cx: float = inner_rect.position.x + float(cf["rx"]) * inner_rect.size.x + sin(_anim_time * 1.6 + float(cf["phase"])) * 8.0
-		var cy: float = inner_rect.position.y + fposmod(float(cf["ry"]) * inner_rect.size.y + _anim_time * float(cf["vy"]) * 0.65, inner_rect.size.y)
-		var col: Color = cf["col"] as Color
-		var twk: float = 0.45 + 0.55 * (sin(_anim_time * 3.4 + float(cf["phase"])) * 0.5 + 0.5)
-		if idx % 3 == 0:
-			var sp_s: float = (18.0 if _phase >= 3 else 13.0) * (0.75 + 0.35 * twk)
-			_dialog_panel.draw_texture_rect(
-				SPARKLE_TEX,
-				Rect2(Vector2(cx, cy) - Vector2(sp_s, sp_s) * 0.5, Vector2(sp_s, sp_s)),
-				false,
-				Color(1.0, 0.98, 0.82, 0.78 * twk)
-			)
-		else:
-			var rad: float = float(cf["r"]) * (1.05 if _phase >= 3 else 0.80)
-			_dialog_panel.draw_circle(Vector2(cx, cy), rad, Color(col.r, col.g, col.b, 0.68 * twk))
-
-	# 2d. Radial burst sparkles inside the dialog when chest opens
 	for bp: Dictionary in _burst_particles:
-		var frac: float = clampf(float(bp["life"]) / maxf(0.01, float(bp["max_life"])), 0.0, 1.0)
-		var lpos: Vector2 = (bp["pos"] as Vector2) - _dialog_panel.global_position
+		if bool(bp["is_star"]):
+			continue
+		var lpos: Vector2 = (bp["pos"] as Vector2) - _dialog_fx.global_position
 		if not inner_rect.has_point(lpos):
 			continue
+		var frac: float = clampf(float(bp["life"]) / maxf(0.01, float(bp["max_life"])), 0.0, 1.0)
 		var p_sz: float = float(bp["size"]) * (0.45 + 0.55 * frac)
 		var col: Color = bp["col"] as Color
-		var tex: Texture2D = SPARKLE_TEX if bool(bp["is_star"]) else GLOW_TEX
-		_dialog_panel.draw_texture_rect(
-			tex,
+		_dialog_fx.draw_texture_rect(
+			GLOW_TEX,
 			Rect2(lpos - Vector2(p_sz, p_sz) * 0.5, Vector2(p_sz, p_sz)),
 			false,
 			Color(col.r, col.g, col.b, frac)
 		)
 
-	# 3. Arched 3D golden ribbon header on top of dialog frame
-	var rib_w: float = sz.x + 24.0
-	var hw: float = rib_w * 0.5
-	var r_arc: float = maxf(_ribbon_arc_radius, hw + 60.0)
-	var sagitta: float = r_arc - sqrt(maxf(1.0, r_arc * r_arc - hw * hw))
-	UiTheme.draw_dialog_ribbon_header(_dialog_panel, sz.x * 0.5, -10.0 + sagitta * 0.85, rib_w, 134.0, false, r_arc)
+	# Pass 3 (SPARKLE_TEX): twinkling dialog sparkles + star burst particles
+	for i: int in range(sp_positions.size()):
+		var sp_s: float = sp_sizes[i]
+		_dialog_fx.draw_texture_rect(
+			SPARKLE_TEX,
+			Rect2(sp_positions[i] - Vector2(sp_s, sp_s) * 0.5, Vector2(sp_s, sp_s)),
+			false,
+			Color(1.0, 0.98, 0.82, sp_alphas[i])
+		)
+	for bp: Dictionary in _burst_particles:
+		if not bool(bp["is_star"]):
+			continue
+		var lpos: Vector2 = (bp["pos"] as Vector2) - _dialog_fx.global_position
+		if not inner_rect.has_point(lpos):
+			continue
+		var frac: float = clampf(float(bp["life"]) / maxf(0.01, float(bp["max_life"])), 0.0, 1.0)
+		var p_sz: float = float(bp["size"]) * (0.45 + 0.55 * frac)
+		var col: Color = bp["col"] as Color
+		_dialog_fx.draw_texture_rect(
+			SPARKLE_TEX,
+			Rect2(lpos - Vector2(p_sz, p_sz) * 0.5, Vector2(p_sz, p_sz)),
+			false,
+			Color(col.r, col.g, col.b, frac)
+		)
 
 func _play_entrance_phase() -> void:
 	_phase = 0
@@ -437,13 +473,13 @@ func _play_entrance_phase() -> void:
 	_chest_icon.position = Vector2(55.0, -240.0)
 	_chest_icon.scale = Vector2(0.75, 1.18)
 
-	var tw: Tween = create_tween()
-	tw.set_parallel(true)
-	tw.tween_property(_chest_icon, "position:y", 10.0, 0.45).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
-	tw.tween_property(_chest_icon, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(_header_lbl, "modulate:a", 1.0, 0.30)
-	tw.tween_property(_hint_lbl, "modulate:a", 1.0, 0.35).set_delay(0.15)
-	tw.chain().tween_callback(func() -> void:
+	_entrance_tw = create_tween()
+	_entrance_tw.set_parallel(true)
+	_entrance_tw.tween_property(_chest_icon, "position:y", 10.0, 0.45).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+	_entrance_tw.tween_property(_chest_icon, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_entrance_tw.tween_property(_header_lbl, "modulate:a", 1.0, 0.30)
+	_entrance_tw.tween_property(_hint_lbl, "modulate:a", 1.0, 0.35).set_delay(0.15)
+	_entrance_tw.chain().tween_callback(func() -> void:
 		if _phase == 0:
 			_phase = 1
 	)
@@ -462,6 +498,13 @@ func _on_backdrop_input(event: InputEvent) -> void:
 func _play_open_sequence() -> void:
 	if _phase >= 2:
 		return
+	if _phase == 0:
+		if _entrance_tw != null and _entrance_tw.is_valid():
+			_entrance_tw.kill()
+		_entrance_tw = null
+		_chest_icon.position.y = 10.0
+		_chest_icon.scale = Vector2.ONE
+		_header_lbl.modulate.a = 1.0
 	_phase = 2
 	_hint_lbl.visible = false
 	if _btn_open != null:
@@ -668,9 +711,11 @@ func _process(delta: float) -> void:
 		_hint_lbl.scale = Vector2(hint_sc, hint_sc)
 		_chest_icon.position.y = 10.0 + sin(_anim_time * 3.2) * 8.0
 		if _btn_open != null and _btn_open.visible and not _btn_open.is_pressed():
-			var b_sc: float = 1.0 + 0.035 * sin(_anim_time * 4.2)
-			_btn_open.pivot_offset = _btn_open.size * 0.5
-			_btn_open.scale = Vector2(b_sc, b_sc)
+			var bounce_tw: Tween = _btn_open.get_meta("_press_bounce_tw", null) as Tween
+			if bounce_tw == null or not bounce_tw.is_valid():
+				var b_sc: float = 1.0 + 0.035 * sin(_anim_time * 4.2)
+				_btn_open.pivot_offset = _btn_open.size * 0.5
+				_btn_open.scale = Vector2(b_sc, b_sc)
 
 	if _chest_aura != null:
 		var a_sc: float = 1.0 + 0.12 * sin(_anim_time * 3.0)
@@ -692,8 +737,8 @@ func _process(delta: float) -> void:
 
 	if _fx_canvas != null:
 		_fx_canvas.queue_redraw()
-	if _dialog_panel != null:
-		_dialog_panel.queue_redraw()
+	if _dialog_fx != null:
+		_dialog_fx.queue_redraw()
 
 func _draw_fx() -> void:
 	var sz: Vector2 = _fx_canvas.size
@@ -726,15 +771,29 @@ func _draw_fx() -> void:
 		var ray_col: Color = Color(1.0, 0.88, 0.34, 0.22 if _phase < 3 else 0.32)
 		_fx_canvas.draw_colored_polygon(tri, ray_col)
 
-	# 3. Radial sparkle star shower burst upon opening
+	# 3. Radial sparkle star shower burst upon opening (batched by texture: GLOW_TEX then SPARKLE_TEX)
 	for bp: Dictionary in _burst_particles:
+		if bool(bp["is_star"]):
+			continue
 		var frac: float = clampf(float(bp["life"]) / maxf(0.01, float(bp["max_life"])), 0.0, 1.0)
 		var pos: Vector2 = bp["pos"] as Vector2
 		var p_sz: float = float(bp["size"]) * (0.45 + 0.55 * frac)
 		var col: Color = bp["col"] as Color
-		var tex: Texture2D = SPARKLE_TEX if bool(bp["is_star"]) else GLOW_TEX
 		_fx_canvas.draw_texture_rect(
-			tex,
+			GLOW_TEX,
+			Rect2(pos - Vector2(p_sz, p_sz) * 0.5, Vector2(p_sz, p_sz)),
+			false,
+			Color(col.r, col.g, col.b, frac)
+		)
+	for bp: Dictionary in _burst_particles:
+		if not bool(bp["is_star"]):
+			continue
+		var frac: float = clampf(float(bp["life"]) / maxf(0.01, float(bp["max_life"])), 0.0, 1.0)
+		var pos: Vector2 = bp["pos"] as Vector2
+		var p_sz: float = float(bp["size"]) * (0.45 + 0.55 * frac)
+		var col: Color = bp["col"] as Color
+		_fx_canvas.draw_texture_rect(
+			SPARKLE_TEX,
 			Rect2(pos - Vector2(p_sz, p_sz) * 0.5, Vector2(p_sz, p_sz)),
 			false,
 			Color(col.r, col.g, col.b, frac)

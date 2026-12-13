@@ -90,16 +90,25 @@ static func _find_closest_hit_cell(world_pos: Vector2, grid: HexGrid, board_pivo
 	var eff_r: float = hit_radius * board_pivot.scale.x
 	var best_cell := Vector2i(-999, -999)
 	var best_d2: float = eff_r * eff_r
+	var boss_r: float = AimCalculator.BOSS_HIT_RADIUS * board_pivot.scale.x
+	var boss_r2: float = boss_r * boss_r
+	var hit_boss_core: bool = false
 	for cell: Vector2i in grid.cells.keys():
 		var b_ref: Object = grid.cells[cell]
-		if b_ref.obstacle_type == "CORE":
-			continue
 		var cw: Vector2 = board_pivot.to_global(grid.cell_to_local(cell))
 		var d2: float = world_pos.distance_squared_to(cw)
+		if b_ref.obstacle_type == "CORE":
+			if grid.core_anchor_radius > 1 and d2 <= boss_r2:
+				hit_boss_core = true
+			continue
 		if d2 <= best_d2:
 			best_d2 = d2
 			best_cell = cell
-	return best_cell
+	if best_cell.x != -999:
+		return best_cell
+	if hit_boss_core:
+		return grid.core_cell
+	return Vector2i(-999, -999)
 
 static func find_best_hint_shot(
 	special_type: String,

@@ -614,7 +614,6 @@ func _spawn_shape_wave(p_shape: String, stage_seed: int) -> void:
 		if obs == "CORE" and game_mode == "BOSS":
 			nb.is_boss_core = true
 			nb.boss_countdown_ratio = 1.0
-			nb.z_index = 2
 			nb.setup(col, "CORE", "")
 		nb.play_spawn_pop_in(float(idx) * 0.008, 0.22)
 		idx += 1
@@ -686,6 +685,9 @@ func _sync_shooter_preview_colors() -> void:
 	current_bubble_preview.setup(current_color, "", armed_special)
 	next_bubble_preview.setup(next_color, "", "")
 	queue_bubble_preview.setup(queued_color, "", "")
+	current_bubble_preview.z_index = 4
+	next_bubble_preview.z_index = 1
+	queue_bubble_preview.z_index = 1
 	current_bubble_preview.scale = s_cur
 	next_bubble_preview.scale = s_next
 	queue_bubble_preview.scale = s_queue
@@ -912,8 +914,8 @@ func _fire_bubble() -> void:
 	_fire_burned_total = 0
 	if not fired_special.is_empty():
 		var consumed_id: String = fired_special.to_lower()
-		SaveManager.mark_booster_guide_seen(consumed_id)
-		if not SaveManager.consume_item(consumed_id):
+		SaveManager.mark_booster_guide_seen(consumed_id, false)
+		if not SaveManager.consume_item(consumed_id, true):
 			fired_special = ""
 		armed_special = ""
 		_refresh_powerup_buttons()
@@ -1010,16 +1012,17 @@ func _process(delta: float) -> void:
 	var guide_paused: bool = (_guide_banner != null and is_instance_valid(_guide_banner))
 
 	if not _game_over and is_shape_mode:
-		_elapsed_time += delta
-		if spin_mode == "PENDULUM":
-			var pend_freq: float = clampf(0.85 + absf(base_spin_speed) * 1.45, 0.95, 1.85)
-			board_pivot.rotation = sin(_elapsed_time * pend_freq) * 1.45
-		else:
-			angular_velocity = lerpf(angular_velocity, base_spin_speed, delta * 1.6)
-			board_pivot.rotation += angular_velocity * delta
+		if not guide_paused:
+			_elapsed_time += delta
+			if spin_mode == "PENDULUM":
+				var pend_freq: float = clampf(0.85 + absf(base_spin_speed) * 1.45, 0.95, 1.85)
+				board_pivot.rotation = sin(_elapsed_time * pend_freq) * 1.45
+			else:
+				angular_velocity = lerpf(angular_velocity, base_spin_speed, delta * 1.6)
+				board_pivot.rotation += angular_velocity * delta
 
 		if game_mode == "TIMED":
-			if speed_combo_timer > 0.0:
+			if not guide_paused and speed_combo_timer > 0.0:
 				speed_combo_timer = maxf(0.0, speed_combo_timer - delta)
 				if speed_combo_timer <= 0.0 and speed_combo_level > 1:
 					speed_combo_level = 1
@@ -1032,7 +1035,7 @@ func _process(delta: float) -> void:
 			if grid.cells.has(grid.core_cell):
 				var cb: Bubble = grid.cells[grid.core_cell] as Bubble
 				cb.boss_countdown_ratio = clampf(boss_shift_timer / maxf(0.1, boss_shift_interval), 0.0, 1.0)
-			if not guide_paused and boss_shift_timer <= 0.0:
+			if not guide_paused and boss_shift_timer <= 0.0 and _flying_bubble == null:
 				boss_shift_timer = boss_shift_interval
 				_trigger_boss_core_shift()
 
@@ -1339,6 +1342,8 @@ func _damage_boss_core(b: Bubble) -> void:
 		b.play_pop_and_recycle()
 		_refresh_hud()
 		return
+	if is_match and not is_booster:
+		combo.register_pop(false)
 	var dmg: int = 2 if is_booster else 1
 	var hit_world: Vector2 = b.position
 	b.play_pop_and_recycle()
@@ -1387,6 +1392,7 @@ func _resolve_impact(hit_cell: Vector2i = Vector2i(-999, -999), snap_world_pos: 
 		angular_velocity = clampf(angular_velocity - torque, -1.65, 1.65)
 
 	b.reparent(board_pivot, false)
+	b.sync_board_z_index()
 	b.scale = Vector2.ONE
 	var match_col: String = "" if not b.special_type.is_empty() else b.color_id
 	var target_cell: Vector2i = grid.find_nearest_empty_cell(local_pos, hit_cell, match_col)
@@ -1714,6 +1720,8 @@ func _can_auto_finish_last_bubble() -> bool:
 
 func _trigger_auto_finish_last_bubble() -> void:
 	_game_over = true
+	if btn_back != null:
+		btn_back.disabled = true
 	_reset_aim_and_guides()
 
 	var last_cell := Vector2i(-999, -999)
@@ -2069,6 +2077,8 @@ func _on_sound_pressed() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		if _game_over:
+			return
 		if popup_layer != null and popup_layer.get_child_count() > 0:
 			for child: Node in popup_layer.get_children():
 				if child is SkyPopupCard or child is ChestRewardOverlay or child is CompletedPopupOverlay:
@@ -2076,6 +2086,8 @@ func _notification(what: int) -> void:
 		_on_back_pressed()
 
 func _on_back_pressed() -> void:
+	if _game_over:
+		return
 	EventBus.sfx_requested.emit("ui_click", 1.0)
 	if game_mode == "CLASSIC" or game_mode == "SKY_FALL":
 		GameManager.go_to_level_map(game_mode)

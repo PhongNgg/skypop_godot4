@@ -66,7 +66,7 @@ func _draw() -> void:
 		Color(_color.r, _color.g, _color.b, inv * 0.72)
 	)
 
-	# Expanding luminous bubble shock ring
+	# Expanding luminous bubble shock ring + glossy jelly droplets (batched untextured)
 	draw_arc(
 		Vector2.ZERO,
 		lerpf(18.0, 82.0 * scale_m, ease_out),
@@ -75,18 +75,6 @@ func _draw() -> void:
 		6.5 * inv
 	)
 
-	# Crisp 4-point center starburst flash
-	if frac < 0.52:
-		var sf: float = 1.0 - (frac / 0.52)
-		var star_sz: float = lerpf(88.0, 26.0, frac / 0.52) * scale_m
-		draw_texture_rect(
-			SPARKLE_TEX,
-			Rect2(Vector2(-star_sz, -star_sz) * 0.5, Vector2(star_sz, star_sz)),
-			false,
-			Color(1.0, 0.99, 0.90, sf)
-		)
-
-	# Glossy flying jelly droplets with subtle gravity arc
 	var half_t2: float = 0.5 * _t * _t
 	var drop_col := Color(_color.r, _color.g, _color.b, inv)
 	var hi_col := Color(1.0, 1.0, 1.0, inv * 0.88)
@@ -97,7 +85,17 @@ func _draw() -> void:
 		draw_circle(pos, rad, drop_col)
 		draw_circle(pos - Vector2(rad * 0.3, rad * 0.3), rad * 0.42, hi_col)
 
-	# Twinkling sparkle stars radiating outward
+	# Crisp 4-point center starburst flash + radiating sparkle stars (batched SPARKLE_TEX)
+	if frac < 0.52:
+		var sf: float = 1.0 - (frac / 0.52)
+		var star_sz: float = lerpf(88.0, 26.0, frac / 0.52) * scale_m
+		draw_texture_rect(
+			SPARKLE_TEX,
+			Rect2(Vector2(-star_sz, -star_sz) * 0.5, Vector2(star_sz, star_sz)),
+			false,
+			Color(1.0, 0.99, 0.90, sf)
+		)
+
 	var spark_col := Color(1.0, 0.98, 0.84, inv * 0.95)
 	var spark_travel: float = ease_out * 0.55
 	for i: int in range(_spark_dirs.size()):

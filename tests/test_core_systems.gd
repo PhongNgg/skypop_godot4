@@ -193,6 +193,43 @@ func _test_save_manager_recovery_corrupt_and_quest_guards() -> void:
 	assert_true(not SaveManager.spend_coins(-50), "spend_coins(-50) must return false")
 	assert_eq(int(SaveManager.data["coins"]), 300, "Coins must remain unchanged after invalid spend_coins calls")
 
+	# (g) load_save clamps negative/out-of-range numeric values safely
+	var invalid_bounds_payload: Dictionary = {
+		"coins": -50,
+		"unlocked_level": 0,
+		"timed_best_stage": -2,
+		"boss_best_stage": 0,
+		"skyfall_best_stage": -1,
+		"timed_high_score": -100,
+		"skyfall_high_score": -200,
+		"settings": {
+			"bgm_volume": 5.0,
+			"sfx_volume": -0.5,
+		},
+		"inventory": {
+			"bomb": -3,
+			"rainbow": 2,
+		},
+	}
+	var f_bounds := FileAccess.open(TEST_SAVE_PATH, FileAccess.WRITE)
+	assert_true(f_bounds != null, "Should create isolated bounds test fixture")
+	if f_bounds != null:
+		f_bounds.store_string(JSON.stringify(invalid_bounds_payload))
+		f_bounds.flush()
+		f_bounds.close()
+	SaveManager.load_save()
+	assert_eq(int(SaveManager.data["coins"]), 0, "load_save must clamp negative coins to 0")
+	assert_eq(int(SaveManager.data["unlocked_level"]), 1, "load_save must clamp unlocked_level < 1 to 1")
+	assert_eq(int(SaveManager.data["timed_best_stage"]), 1, "load_save must clamp timed_best_stage < 1 to 1")
+	assert_eq(int(SaveManager.data["boss_best_stage"]), 1, "load_save must clamp boss_best_stage < 1 to 1")
+	assert_eq(int(SaveManager.data["skyfall_best_stage"]), 1, "load_save must clamp skyfall_best_stage < 1 to 1")
+	assert_eq(int(SaveManager.data["timed_high_score"]), 0, "load_save must clamp negative timed_high_score to 0")
+	assert_eq(int(SaveManager.data["skyfall_high_score"]), 0, "load_save must clamp negative skyfall_high_score to 0")
+	assert_true(absf(float(SaveManager.data["settings"]["bgm_volume"]) - 1.0) < 0.001, "load_save must clamp bgm_volume > 1.0 to 1.0")
+	assert_true(absf(float(SaveManager.data["settings"]["sfx_volume"]) - 0.0) < 0.001, "load_save must clamp sfx_volume < 0.0 to 0.0")
+	assert_eq(int(SaveManager.data["inventory"]["bomb"]), 0, "load_save must clamp negative inventory.bomb to 0")
+	assert_eq(int(SaveManager.data["inventory"]["rainbow"]), 2, "load_save must preserve valid positive inventory count")
+
 func _test_combo_system_rewards_and_caps() -> void:
 	var c := ComboSystem.new()
 	c.reset()

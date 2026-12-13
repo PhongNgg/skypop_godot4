@@ -193,6 +193,13 @@ func setup(p_color: String, p_obstacle: String = "", p_special: String = "") -> 
 		if has_overlay:
 			_overlay.queue_redraw()
 
+func sync_board_z_index() -> void:
+	if _is_glowing_special:
+		z_index = 12
+	else:
+		var key: String = obstacle_type if obstacle_type in ["STONE", "CORE"] else color_id
+		z_index = int(COLOR_BATCH_Z.get(key, 1))
+
 func reset_for_pool() -> void:
 	if _active_tween != null and _active_tween.is_valid():
 		_active_tween.kill()
@@ -200,6 +207,7 @@ func reset_for_pool() -> void:
 		_ripple_tween.kill()
 	visible = false
 	set_process(false)
+	z_index = 0
 	is_dropping = false
 	_is_glowing_special = false
 	is_boss_core = false

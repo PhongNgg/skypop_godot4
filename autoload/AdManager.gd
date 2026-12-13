@@ -151,8 +151,13 @@ func _setup_callbacks() -> void:
 		_load_rewarded()
 		# Delay destroying old_ad and clearing _pending_reward_cb so late on_user_earned_reward
 		# callbacks arriving after dismiss on Android still fire and grant the reward.
+		var tree: SceneTree = get_tree()
+		if tree == null:
+			if old_ad != null:
+				old_ad.destroy()
+			return
 		var cb_snapshot: Callable = _pending_reward_cb
-		get_tree().create_timer(1.5).timeout.connect(func() -> void:
+		tree.create_timer(0.6).timeout.connect(func() -> void:
 			if old_ad != null:
 				old_ad.destroy()
 			if cb_snapshot.is_valid() and _pending_reward_cb == cb_snapshot:
@@ -255,7 +260,10 @@ func _grant_pending_reward() -> void:
 func _schedule_retry_rewarded() -> void:
 	if not _is_android_runtime or not _is_initialized:
 		return
-	get_tree().create_timer(5.0).timeout.connect(func() -> void:
+	var tree: SceneTree = get_tree()
+	if tree == null:
+		return
+	tree.create_timer(5.0).timeout.connect(func() -> void:
 		_load_rewarded()
 	)
 
@@ -263,7 +271,10 @@ func _schedule_retry_rewarded() -> void:
 func _schedule_retry_interstitial() -> void:
 	if not _is_android_runtime or not _is_initialized or is_ads_removed():
 		return
-	get_tree().create_timer(8.0).timeout.connect(func() -> void:
+	var tree: SceneTree = get_tree()
+	if tree == null:
+		return
+	tree.create_timer(8.0).timeout.connect(func() -> void:
 		_load_interstitial()
 	)
 

@@ -125,6 +125,9 @@ class CurvedIslandLabel extends Control:
 var _last_back_press_ms: int = 0
 var _is_launching: bool = false
 var _island_intro_played: bool = false
+var _cached_audio_key: String = ""
+var _island_labels_initialized: bool = false
+var _logo_base_pos: Vector2 = Vector2.ZERO
 
 func _notification(what: int) -> void:
 	if what != NOTIFICATION_WM_GO_BACK_REQUEST:
@@ -191,12 +194,9 @@ func _init_ambient_sky() -> void:
 
 func _build_hero_logo() -> void:
 	_logo_holder = Control.new()
-	_logo_holder.set_anchors_preset(Control.PRESET_CENTER)
+	_logo_holder.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	_logo_holder.custom_minimum_size = Vector2(980.0, 260.0)
-	_logo_holder.offset_left = -490.0
-	_logo_holder.offset_right = 490.0
-	_logo_holder.offset_top = -130.0
-	_logo_holder.offset_bottom = 130.0
+	_logo_holder.size = Vector2(980.0, 260.0)
 	_logo_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hero_logo.add_child(_logo_holder)
 
@@ -349,6 +349,7 @@ func _build_mode_islands() -> void:
 			"size": sz,
 			"phase": float(d["phase"]),
 			"base_pos": Vector2.ZERO,
+			"target_scale": Vector2.ONE,
 			"intro_tw": null,
 		})
 
@@ -357,6 +358,13 @@ func _bounce_and_launch(holder: Control, cb: Callable) -> void:
 		return
 	_is_launching = true
 	var base_s: Vector2 = holder.scale
+	for item: Dictionary in _island_items:
+		if item["holder"] == holder:
+			var intro_tw: Tween = item.get("intro_tw", null) as Tween
+			if intro_tw != null and intro_tw.is_valid():
+				intro_tw.kill()
+			base_s = item.get("target_scale", holder.scale) as Vector2
+			break
 	var tw: Tween = create_tween()
 	tw.tween_property(holder, "scale", base_s * 0.90, 0.06)
 	tw.tween_property(holder, "scale", base_s * 1.07, 0.09).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -426,6 +434,7 @@ func _apply_adaptive_layout() -> void:
 		b.pivot_offset = Vector2(btn_sz * 0.5, btn_sz * 0.5)
 	UiTheme.style_play_orb(btn_quest, true, pad_q)
 	UiTheme.style_play_orb(btn_shop, true, pad_q)
+	_cached_audio_key = ""
 	UiTheme.style_play_orb(btn_bgm, SaveManager.is_bgm_enabled(), pad_a)
 	UiTheme.style_play_orb(btn_sound, SaveManager.is_sound_enabled(), pad_a)
 	if _quest_dot != null:
@@ -455,8 +464,11 @@ func _apply_adaptive_layout() -> void:
 	hero_logo.offset_bottom = hero_logo.offset_top + logo_h
 	if _logo_holder != null:
 		var logo_s: float = clampf(vp.x / 1080.0, 0.72, 1.04)
+		_logo_holder.size = Vector2(980.0, 260.0)
 		_logo_holder.pivot_offset = Vector2(490.0, 130.0)
 		_logo_holder.scale = Vector2(logo_s, logo_s)
+		_logo_base_pos = Vector2(vp.x * 0.5 - 490.0, logo_h * 0.5 - 130.0)
+		_logo_holder.position = _logo_base_pos
 
 	# Arrange the 4 floating mode islands along a balanced S-curve between logo and bottom safe zone
 	var top_y: float = hero_logo.offset_bottom + clampf(vp.y * 0.052, 86.0, 126.0)
@@ -494,6 +506,7 @@ func _apply_adaptive_layout() -> void:
 			holder.pivot_offset = Vector2(sz * 0.5, sz * 0.5)
 			holder.position = base_pos
 			var target_s := Vector2(isl_s, isl_s)
+			item["target_scale"] = target_s
 			var prev_tw: Tween = item.get("intro_tw", null) as Tween
 			if prev_tw != null and prev_tw.is_valid():
 				prev_tw.kill()
@@ -513,8 +526,7 @@ func _process(delta: float) -> void:
 
 	# Gentle float on title
 	if _logo_holder != null:
-		_logo_holder.offset_top = -130.0 + sin(_time * 1.8) * 6.0
-		_logo_holder.offset_bottom = 130.0 + sin(_time * 1.8) * 6.0
+		_logo_holder.position.y = _logo_base_pos.y + sin(_time * 1.8) * 6.0
 
 	# Independent floating bob, aura breathing & star twinkle on each mode island
 	for item: Dictionary in _island_items:
@@ -605,24 +617,29 @@ func _refresh_ui() -> void:
 
 	var bgm_on: bool = SaveManager.is_bgm_enabled()
 	var snd_on: bool = SaveManager.is_sound_enabled()
-	btn_bgm.icon = IC_BGM_ON if bgm_on else IC_BGM_OFF
-	btn_sound.icon = IC_SND_ON if snd_on else IC_SND_OFF
 	var pad_bgm: int = maxi(12, int(roundf(btn_bgm.custom_minimum_size.x * 0.20)))
 	var pad_snd: int = maxi(12, int(roundf(btn_sound.custom_minimum_size.x * 0.20)))
-	UiTheme.style_play_orb(btn_bgm, bgm_on, pad_bgm)
-	UiTheme.style_play_orb(btn_sound, snd_on, pad_snd)
+	var audio_key: String = "%s_%s_%d_%d" % [str(bgm_on), str(snd_on), pad_bgm, pad_snd]
+	if audio_key != _cached_audio_key:
+		_cached_audio_key = audio_key
+		btn_bgm.icon = IC_BGM_ON if bgm_on else IC_BGM_OFF
+		btn_sound.icon = IC_SND_ON if snd_on else IC_SND_OFF
+		UiTheme.style_play_orb(btn_bgm, bgm_on, pad_bgm)
+		UiTheme.style_play_orb(btn_sound, snd_on, pad_snd)
 
-	for item: Dictionary in _island_items:
-		var arc_lbl: CurvedIslandLabel = item["arc_lbl"] as CurvedIslandLabel
-		match str(item["id"]):
-			"CLASSIC":
-				arc_lbl.set_values("CLASSIC", "")
-			"TIMED":
-				arc_lbl.set_values("TIME", "")
-			"BOSS":
-				arc_lbl.set_values("BOSS", "")
-			"SKY_FALL":
-				arc_lbl.set_values(tr("UI_SKYFALL_TITLE"), "")
+	if not _island_labels_initialized:
+		_island_labels_initialized = true
+		for item: Dictionary in _island_items:
+			var arc_lbl: CurvedIslandLabel = item["arc_lbl"] as CurvedIslandLabel
+			match str(item["id"]):
+				"CLASSIC":
+					arc_lbl.set_values("CLASSIC", "")
+				"TIMED":
+					arc_lbl.set_values("TIME", "")
+				"BOSS":
+					arc_lbl.set_values("BOSS", "")
+				"SKY_FALL":
+					arc_lbl.set_values(tr("UI_SKYFALL_TITLE"), "")
 
 func _on_bgm_pressed() -> void:
 	SaveManager.toggle_bgm()
@@ -797,6 +814,8 @@ func _open_daily_quests_popup() -> void:
 
 	# Quest cards
 	for q in quests:
+		if not (q is Dictionary):
+			continue
 		var qid: String = str(q.get("id", ""))
 		var prog: int = int(q.get("progress", 0))
 		var target: int = maxi(1, int(q.get("target", 1)))
@@ -934,10 +953,14 @@ func _open_daily_quests_popup() -> void:
 		elif is_ready:
 			btn.text = tr("QUEST_CLAIM") % rw_coins
 			UiTheme.style_glossy_cta(btn, Color("#10B981"), Color("#A7F3D0"), Color(0.16, 0.85, 0.58, 0.48), int(roundf(24.0 * s)))
-			UiTheme.attach_press_bounce(btn)
 			var tw_pulse: Tween = btn.create_tween().set_loops()
 			tw_pulse.tween_property(btn, "scale", Vector2(1.05, 1.05), 0.55).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 			tw_pulse.tween_property(btn, "scale", Vector2.ONE, 0.55).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+			btn.button_down.connect(func() -> void:
+				if tw_pulse != null and tw_pulse.is_valid():
+					tw_pulse.kill()
+			)
+			UiTheme.attach_press_bounce(btn)
 			btn.pressed.connect(func() -> void:
 				if popup.is_scroll_dragging():
 					return
@@ -1030,10 +1053,14 @@ func _open_daily_quests_popup() -> void:
 	chest_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	chest_btn.mouse_filter = Control.MOUSE_FILTER_PASS
 	chest_btn.add_theme_font_size_override("font_size", int(roundf(34.0 * s)))
+	var chest_pulse_holder: Dictionary = {"tw": null}
+	chest_btn.button_down.connect(func() -> void:
+		var cur_tw: Tween = chest_pulse_holder["tw"] as Tween
+		if cur_tw != null and cur_tw.is_valid():
+			cur_tw.kill()
+	)
 	UiTheme.attach_press_bounce(chest_btn)
 	chest_row.add_child(chest_btn)
-
-	var chest_pulse_holder: Dictionary = {"tw": null}
 	var refresh_chest_row := func() -> void:
 		var old_tw: Tween = chest_pulse_holder["tw"] as Tween
 		if old_tw != null and old_tw.is_valid():
