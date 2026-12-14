@@ -20,7 +20,7 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 
 config/name="SkyPop: Bubble Shoot"
 config/description="Original floating-island bubble puzzle game with 100% procedural audio and visuals."
-config/version="1.0.5"
+config/version="1.0.6"
 run/main_scene="res://scenes/splash/SplashScreen.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 boot_splash/bg_color=Color(0.141176, 0.596078, 0.933333, 1)

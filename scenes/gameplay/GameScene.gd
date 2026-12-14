@@ -1790,13 +1790,15 @@ func _handle_level_win() -> void:
 		AdManager.hide_banner()
 		EventBus.sfx_requested.emit("win", 1.0)
 		var chest_overlay := ChestRewardOverlay.new()
+		var mode_ref: String = game_mode
+		var effective_level: int = maxi(cleared_lv, int(SaveManager.data.get("unlocked_level", 1)))
 		chest_overlay.finished.connect(func() -> void:
-			AdManager.try_show_interstitial(cleared_lv, func() -> void:
-				if game_mode == "SKY_FALL":
+			AdManager.try_show_interstitial(effective_level, func() -> void:
+				if mode_ref == "SKY_FALL":
 					GameManager.start_skyfall_mode(cleared_lv + 1)
-				elif game_mode == "TIMED":
+				elif mode_ref == "TIMED":
 					GameManager.start_timed_mode(cleared_lv + 1)
-				elif game_mode == "BOSS":
+				elif mode_ref == "BOSS":
 					GameManager.start_boss_mode(cleared_lv + 1)
 				else:
 					GameManager.start_level(cleared_lv + 1)
@@ -1871,30 +1873,44 @@ func _show_end_popup(won: bool, stars: int, reward_coins: int) -> void:
 			sub_txt = tr("LOSE_TIME_INFO") if is_shape_mode else tr("LOSE_INFO")
 
 	var overlay := CompletedPopupOverlay.new()
-	var lv_ref: int = GameManager.timed_stage_id if game_mode == "TIMED" else (GameManager.boss_stage_id if game_mode == "BOSS" else (GameManager.skyfall_stage_id if game_mode == "SKY_FALL" else GameManager.current_level_id))
+	var mode_ref: String = game_mode
+	var lv_ref: int = GameManager.timed_stage_id if mode_ref == "TIMED" else (GameManager.boss_stage_id if mode_ref == "BOSS" else (GameManager.skyfall_stage_id if mode_ref == "SKY_FALL" else GameManager.current_level_id))
+	var effective_level: int = maxi(lv_ref, int(SaveManager.data.get("unlocked_level", 1)))
+	var map_mode_ref: String = "SKY_FALL" if mode_ref == "SKY_FALL" else "CLASSIC"
+
+	var on_home := func() -> void:
+		AdManager.try_show_interstitial(effective_level, func() -> void:
+			GameManager.go_to_mode_hub()
+		)
+
+	var on_map := Callable() if is_shape_mode else (func() -> void:
+		AdManager.try_show_interstitial(effective_level, func() -> void:
+			GameManager.go_to_level_map(map_mode_ref)
+		)
+	)
 
 	var on_replay := func() -> void:
-		AdManager.try_show_interstitial(lv_ref, func() -> void:
-			if game_mode == "TIMED":
-				GameManager.start_timed_mode(GameManager.timed_stage_id)
-			elif game_mode == "BOSS":
-				GameManager.start_boss_mode(GameManager.boss_stage_id)
-			elif game_mode == "SKY_FALL":
-				GameManager.start_skyfall_mode(GameManager.skyfall_stage_id)
+		AdManager.try_show_interstitial(effective_level, func() -> void:
+			if mode_ref == "TIMED":
+				GameManager.start_timed_mode(lv_ref)
+			elif mode_ref == "BOSS":
+				GameManager.start_boss_mode(lv_ref)
+			elif mode_ref == "SKY_FALL":
+				GameManager.start_skyfall_mode(lv_ref)
 			else:
-				GameManager.start_level(GameManager.current_level_id)
+				GameManager.start_level(lv_ref)
 		)
 
 	var on_next := func() -> void:
-		AdManager.try_show_interstitial(lv_ref, func() -> void:
-			if game_mode == "TIMED":
-				GameManager.start_timed_mode(GameManager.timed_stage_id + 1)
-			elif game_mode == "BOSS":
-				GameManager.start_boss_mode(GameManager.boss_stage_id + 1)
-			elif game_mode == "SKY_FALL":
-				GameManager.start_skyfall_mode(GameManager.skyfall_stage_id + 1)
+		AdManager.try_show_interstitial(effective_level, func() -> void:
+			if mode_ref == "TIMED":
+				GameManager.start_timed_mode(lv_ref + 1)
+			elif mode_ref == "BOSS":
+				GameManager.start_boss_mode(lv_ref + 1)
+			elif mode_ref == "SKY_FALL":
+				GameManager.start_skyfall_mode(lv_ref + 1)
 			else:
-				GameManager.start_level(GameManager.current_level_id + 1)
+				GameManager.start_level(lv_ref + 1)
 		)
 
 	var apply_continue_grant := func(timed_bonus_sec: float) -> void:
@@ -1966,8 +1982,8 @@ func _show_end_popup(won: bool, stars: int, reward_coins: int) -> void:
 		"ad_claimed_text": tr("WIN_AD_CLAIMED"),
 		"coin_continue_text": "" if won else lose_coin_label,
 		"coin_continue_enabled": int(SaveManager.data.get("coins", 0)) >= COIN_CONTINUE_COST,
-		"on_home": func() -> void: GameManager.go_to_mode_hub(),
-		"on_map": Callable() if is_shape_mode else (func() -> void: GameManager.go_to_level_map("SKY_FALL" if game_mode == "SKY_FALL" else "CLASSIC")),
+		"on_home": on_home,
+		"on_map": on_map,
 		"on_replay": on_replay,
 		"on_next": on_next,
 		"on_ad": on_ad,

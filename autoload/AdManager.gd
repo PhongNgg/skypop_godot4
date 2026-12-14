@@ -20,12 +20,14 @@ const TEST_ANDROID_REWARDED_ID: String = "ca-app-pub-3940256099942544/5224354917
 const MIN_LEVEL_FOR_INTERSTITIAL: int = 4
 const INTERSTITIAL_EVERY_N_LEVELS: int = 3
 const INTERSTITIAL_COOLDOWN_SEC: float = 120.0
+const INTERSTITIAL_MAX_CACHE_AGE_SEC: float = 3300.0
 const BANNER_SAFE_HEIGHT_PX: int = 132
 
 var _levels_since_interstitial: int = 0
 var _last_interstitial_time_sec: float = -999.0
 var _watched_rewarded_this_level: bool = false
 var _banner_visible: bool = false
+var _clock_override_sec: float = -1.0
 
 var _is_android_runtime: bool = false
 var _is_initialized: bool = false
@@ -39,6 +41,11 @@ var _interstitial_ad: InterstitialAd = null
 var _interstitial_load_cb: InterstitialAdLoadCallback = null
 var _interstitial_content_cb: FullScreenContentCallback = null
 var _interstitial_loading: bool = false
+var _interstitial_showing: bool = false
+var _interstitial_showed_current: bool = false
+var _interstitial_loaded_at_sec: float = -999.0
+var _interstitial_retry_attempt: int = 0
+var _interstitial_retry_pending: bool = false
 var _pending_interstitial_cb: Callable = Callable()
 
 var _rewarded_ad: RewardedAd = null
@@ -61,6 +68,16 @@ func _get_rewarded_unit_id() -> String:
 	return TEST_ANDROID_REWARDED_ID if OS.is_debug_build() else ANDROID_REWARDED_ID
 
 
+func _get_now_sec() -> float:
+	if _clock_override_sec >= 0.0:
+		return _clock_override_sec
+	return Time.get_ticks_msec() / 1000.0
+
+
+func _is_gameplay_reward_placement(placement: String) -> bool:
+	return placement == "win_double_coins" or placement == "lose_extra"
+
+
 func _ready() -> void:
 	_is_android_runtime = (OS.get_name() == "Android") and Engine.has_singleton("PoingGodotAdMob")
 	if not _is_android_runtime:
@@ -81,6 +98,10 @@ func _exit_tree() -> void:
 	if _ad_view != null:
 		_ad_view.destroy()
 		_ad_view = null
+	_interstitial_loading = false
+	_interstitial_showing = false
+	_interstitial_showed_current = false
+	_interstitial_retry_pending = false
 	_pending_interstitial_cb = Callable()
 	_pending_reward_cb = Callable()
 	_pending_reward_unavailable_cb = Callable()
@@ -100,23 +121,48 @@ func _setup_callbacks() -> void:
 	_interstitial_load_cb = InterstitialAdLoadCallback.new()
 	_interstitial_load_cb.on_ad_loaded = func(ad: InterstitialAd) -> void:
 		_interstitial_loading = false
+		_interstitial_retry_attempt = 0
+		_interstitial_loaded_at_sec = _get_now_sec()
 		_interstitial_ad = ad
 		_interstitial_ad.full_screen_content_callback = _interstitial_content_cb
 		print("[AdManager] Interstitial loaded.")
 	_interstitial_load_cb.on_ad_failed_to_load = func(err: LoadAdError) -> void:
 		_interstitial_loading = false
 		_interstitial_ad = null
-		print("[AdManager] Interstitial failed to load: ", err.message)
+		_interstitial_loaded_at_sec = -999.0
+		var err_code: int = err.code if err != null else -1
+		var err_domain: String = err.domain if err != null else ""
+		var err_msg: String = err.message if err != null else "unknown"
+		print("[AdManager] Interstitial failed to load: code=%d domain=%s message=%s unit_id=%s debug=%s" % [
+			err_code, err_domain, err_msg, _get_interstitial_unit_id(), str(OS.is_debug_build())
+		])
 		_schedule_retry_interstitial()
 
 	_interstitial_content_cb = FullScreenContentCallback.new()
+	_interstitial_content_cb.on_ad_showed_full_screen_content = func() -> void:
+		_interstitial_showed_current = true
+		_levels_since_interstitial = 0
+		_last_interstitial_time_sec = _get_now_sec()
+		print("[AdManager] Interstitial showed full screen content.")
 	_interstitial_content_cb.on_ad_dismissed_full_screen_content = func() -> void:
+		if not _interstitial_showed_current:
+			_levels_since_interstitial = 0
+			_last_interstitial_time_sec = _get_now_sec()
+		_interstitial_showing = false
+		_interstitial_showed_current = false
 		AudioManager.set_ad_audio_paused(false)
 		_destroy_interstitial()
 		_load_interstitial()
 		_flush_interstitial_callback()
 	_interstitial_content_cb.on_ad_failed_to_show_full_screen_content = func(err: AdError) -> void:
-		print("[AdManager] Interstitial failed to show: ", err.message)
+		var err_code: int = err.code if err != null else -1
+		var err_domain: String = err.domain if err != null else ""
+		var err_msg: String = err.message if err != null else "unknown"
+		print("[AdManager] Interstitial failed to show: code=%d domain=%s message=%s" % [
+			err_code, err_domain, err_msg
+		])
+		_interstitial_showing = false
+		_interstitial_showed_current = false
 		AudioManager.set_ad_audio_paused(false)
 		_destroy_interstitial()
 		_load_interstitial()
@@ -211,6 +257,9 @@ func _load_interstitial() -> void:
 		return
 	if _interstitial_ad != null or _interstitial_loading:
 		return
+	if not Engine.has_singleton("PoingGodotAdMobInterstitialAd"):
+		print("[AdManager] Interstitial load skipped: PoingGodotAdMobInterstitialAd singleton missing.")
+		return
 	_interstitial_loading = true
 	InterstitialAdLoader.new().load(_get_interstitial_unit_id(), AdRequest.new(), _interstitial_load_cb)
 
@@ -219,6 +268,7 @@ func _destroy_interstitial() -> void:
 	if _interstitial_ad != null:
 		_interstitial_ad.destroy()
 		_interstitial_ad = null
+	_interstitial_loaded_at_sec = -999.0
 
 
 func _flush_interstitial_callback() -> void:
@@ -246,14 +296,16 @@ func _destroy_rewarded() -> void:
 func _grant_pending_reward() -> void:
 	if not _pending_reward_cb.is_valid():
 		return
-	_watched_rewarded_this_level = true
-	reset_interstitial_timer()
+	var placement: String = _pending_reward_placement
+	if _is_gameplay_reward_placement(placement):
+		_watched_rewarded_this_level = true
+		_last_interstitial_time_sec = _get_now_sec()
 	var cb := _pending_reward_cb
 	_pending_reward_cb = Callable()
 	_pending_reward_unavailable_cb = Callable()
 	_pending_reward_placement = ""
 	_earned_reward_flag = false
-	print("[AdManager] Granting rewarded callback.")
+	print("[AdManager] Granting rewarded callback (placement=%s)." % placement)
 	cb.call()
 
 
@@ -271,10 +323,17 @@ func _schedule_retry_rewarded() -> void:
 func _schedule_retry_interstitial() -> void:
 	if not _is_android_runtime or not _is_initialized or is_ads_removed():
 		return
+	if _interstitial_retry_pending:
+		return
 	var tree: SceneTree = get_tree()
 	if tree == null:
 		return
-	tree.create_timer(8.0).timeout.connect(func() -> void:
+	var delay_sec: float = minf(8.0 * pow(2.0, float(_interstitial_retry_attempt)), 60.0)
+	_interstitial_retry_attempt = mini(_interstitial_retry_attempt + 1, 10)
+	_interstitial_retry_pending = true
+	print("[AdManager] Scheduling interstitial retry #%d in %.0fs." % [_interstitial_retry_attempt, delay_sec])
+	tree.create_timer(delay_sec).timeout.connect(func() -> void:
+		_interstitial_retry_pending = false
 		_load_interstitial()
 	)
 
@@ -308,37 +367,87 @@ func on_level_started() -> void:
 
 
 func try_show_interstitial(current_level: int, on_closed: Callable) -> void:
+	if _interstitial_showing:
+		print("[AdManager] WARNING: Interstitial skipped (reason=showing, level=%d)." % current_level)
+		return
 	if is_ads_removed():
-		on_closed.call()
+		print("[AdManager] Interstitial skipped (reason=remove_ads, level=%d)." % current_level)
+		if on_closed.is_valid():
+			on_closed.call()
 		return
 	if current_level < MIN_LEVEL_FOR_INTERSTITIAL:
-		on_closed.call()
+		print("[AdManager] Interstitial skipped (reason=grace_level, level=%d < %d)." % [current_level, MIN_LEVEL_FOR_INTERSTITIAL])
+		if on_closed.is_valid():
+			on_closed.call()
 		return
 	if _watched_rewarded_this_level:
-		# Tôn trọng người chơi vừa xem quảng cáo thưởng: bỏ qua Interstitial
-		reset_interstitial_timer()
-		on_closed.call()
+		# Tôn trọng người chơi vừa xem quảng cáo thưởng: tiêu thụ cờ & bỏ qua Interstitial lần này
+		_watched_rewarded_this_level = false
+		print("[AdManager] Interstitial skipped (reason=watched_rewarded, level=%d)." % current_level)
+		if on_closed.is_valid():
+			on_closed.call()
 		return
 
 	_levels_since_interstitial += 1
-	var now_sec: float = Time.get_ticks_msec() / 1000.0
-	var cooldown_ok: bool = (now_sec - _last_interstitial_time_sec) >= INTERSTITIAL_COOLDOWN_SEC
-	if _levels_since_interstitial >= INTERSTITIAL_EVERY_N_LEVELS and cooldown_ok:
-		if _is_android_runtime and _interstitial_ad != null:
-			_levels_since_interstitial = 0
-			_last_interstitial_time_sec = now_sec
-			_pending_interstitial_cb = on_closed
-			AudioManager.set_ad_audio_paused(true)
-			_interstitial_ad.show()
-			return
+	var now_sec: float = _get_now_sec()
+	var elapsed_sec: float = now_sec - _last_interstitial_time_sec
+	if _levels_since_interstitial < INTERSTITIAL_EVERY_N_LEVELS:
+		print("[AdManager] Interstitial skipped (reason=wait_levels, levels=%d/%d, level=%d)." % [
+			_levels_since_interstitial, INTERSTITIAL_EVERY_N_LEVELS, current_level
+		])
+		if on_closed.is_valid():
+			on_closed.call()
+		return
+	if elapsed_sec < INTERSTITIAL_COOLDOWN_SEC:
+		print("[AdManager] Interstitial skipped (reason=wait_cooldown, elapsed=%.1fs/%.0fs, levels=%d, level=%d)." % [
+			elapsed_sec, INTERSTITIAL_COOLDOWN_SEC, _levels_since_interstitial, current_level
+		])
+		if on_closed.is_valid():
+			on_closed.call()
+		return
+
+	if not _is_android_runtime:
+		print("[AdManager] Interstitial shown (mock/editor) (reason=mock_editor, level=%d, levels=%d, elapsed=%.1fs)." % [
+			current_level, _levels_since_interstitial, elapsed_sec
+		])
+		_levels_since_interstitial = 0
+		_last_interstitial_time_sec = now_sec
+		if on_closed.is_valid():
+			on_closed.call()
+		return
+
+	if _interstitial_ad == null:
+		print("[AdManager] Interstitial skipped (reason=not_ready, level=%d, loading=%s)." % [
+			current_level, str(_interstitial_loading)
+		])
 		_load_interstitial()
-		on_closed.call()
-	else:
-		on_closed.call()
+		if on_closed.is_valid():
+			on_closed.call()
+		return
+
+	var cache_age_sec: float = now_sec - _interstitial_loaded_at_sec
+	if cache_age_sec >= INTERSTITIAL_MAX_CACHE_AGE_SEC:
+		print("[AdManager] Interstitial skipped (reason=expired_cache, age=%.1fs/%.0fs, level=%d)." % [
+			cache_age_sec, INTERSTITIAL_MAX_CACHE_AGE_SEC, current_level
+		])
+		_destroy_interstitial()
+		_load_interstitial()
+		if on_closed.is_valid():
+			on_closed.call()
+		return
+
+	print("[AdManager] Showing Android Interstitial (level=%d, levels=%d, elapsed=%.1fs, cache_age=%.1fs)." % [
+		current_level, _levels_since_interstitial, elapsed_sec, cache_age_sec
+	])
+	_interstitial_showing = true
+	_interstitial_showed_current = false
+	_pending_interstitial_cb = on_closed
+	AudioManager.set_ad_audio_paused(true)
+	_interstitial_ad.show()
 
 
 func reset_interstitial_timer() -> void:
-	_last_interstitial_time_sec = Time.get_ticks_msec() / 1000.0
+	_last_interstitial_time_sec = _get_now_sec()
 	_levels_since_interstitial = 0
 
 
@@ -367,7 +476,9 @@ func show_rewarded(placement: String, on_rewarded: Callable, on_unavailable: Cal
 			on_unavailable.call()
 		return
 
-	_watched_rewarded_this_level = true
-	reset_interstitial_timer()
+	if _is_gameplay_reward_placement(placement):
+		_watched_rewarded_this_level = true
+		_last_interstitial_time_sec = _get_now_sec()
 	print("[AdManager] Rewarded ad completed (mock/editor) at placement: ", placement)
-	on_rewarded.call()
+	if on_rewarded.is_valid():
+		on_rewarded.call()

@@ -19,6 +19,7 @@ func run_all() -> void:
 	_test_combo_system_rewards_and_caps()
 	_test_procedural_audio_synth()
 	_test_audio_manager_lifecycle()
+	_test_ad_manager_interstitial_rules()
 
 	# Clean up isolated test files & restore SaveManager without ever touching real user://save_data.json
 	for p: String in [TEST_SAVE_PATH, TEST_SAVE_TMP_PATH, TEST_SAVE_BAD_PATH]:
@@ -348,5 +349,281 @@ func _test_audio_manager_lifecycle() -> void:
 
 	AudioManager._app_paused = orig_paused
 	AudioManager._app_unfocused = orig_unfocused
+	AudioManager._ad_paused = orig_ad_paused
+	AudioManager.apply_settings()
+
+
+class _FakeInterstitialAd extends InterstitialAd:
+	var show_calls: int = 0
+	var destroy_calls: int = 0
+
+	func _init() -> void:
+		super(-999)
+
+	func register_callbacks() -> void:
+		pass
+
+	func show() -> void:
+		show_calls += 1
+
+	func destroy() -> void:
+		destroy_calls += 1
+
+
+func _test_ad_manager_interstitial_rules() -> void:
+	# Snapshot AdManager, SaveManager, and AudioManager state for clean restore
+	var orig_remove_ads: bool = bool(SaveManager.data.get("remove_ads", false))
+	var orig_unlocked_level: int = int(SaveManager.data.get("unlocked_level", 1))
+	var orig_ad_paused: bool = AudioManager._ad_paused
+	var orig_levels_since: int = AdManager._levels_since_interstitial
+	var orig_last_time: float = AdManager._last_interstitial_time_sec
+	var orig_watched_rewarded: bool = AdManager._watched_rewarded_this_level
+	var orig_clock_override: float = AdManager._clock_override_sec
+	var orig_is_android: bool = AdManager._is_android_runtime
+	var orig_is_init: bool = AdManager._is_initialized
+	var orig_interstitial_ad: InterstitialAd = AdManager._interstitial_ad
+	var orig_interstitial_loading: bool = AdManager._interstitial_loading
+	var orig_interstitial_showing: bool = AdManager._interstitial_showing
+	var orig_interstitial_showed_current: bool = AdManager._interstitial_showed_current
+	var orig_interstitial_loaded_at: float = AdManager._interstitial_loaded_at_sec
+	var orig_interstitial_retry_attempt: int = AdManager._interstitial_retry_attempt
+	var orig_interstitial_retry_pending: bool = AdManager._interstitial_retry_pending
+	var orig_pending_interstitial_cb: Callable = AdManager._pending_interstitial_cb
+	var orig_pending_reward_cb: Callable = AdManager._pending_reward_cb
+	var orig_pending_reward_unavail_cb: Callable = AdManager._pending_reward_unavailable_cb
+	var orig_pending_reward_placement: String = AdManager._pending_reward_placement
+	var orig_earned_reward_flag: bool = AdManager._earned_reward_flag
+	var orig_content_cb: FullScreenContentCallback = AdManager._interstitial_content_cb
+	var orig_load_cb: InterstitialAdLoadCallback = AdManager._interstitial_load_cb
+
+	if AdManager._interstitial_content_cb == null or AdManager._interstitial_load_cb == null:
+		AdManager._setup_callbacks()
+
+	var reset_ad_state := func(now_sec: float) -> void:
+		SaveManager.data["remove_ads"] = false
+		SaveManager.data["unlocked_level"] = 10
+		AudioManager.set_ad_audio_paused(false)
+		AdManager._clock_override_sec = now_sec
+		AdManager._levels_since_interstitial = 0
+		AdManager._last_interstitial_time_sec = -999.0
+		AdManager._watched_rewarded_this_level = false
+		AdManager._is_android_runtime = false
+		AdManager._is_initialized = false
+		AdManager._interstitial_ad = null
+		AdManager._interstitial_loading = false
+		AdManager._interstitial_showing = false
+		AdManager._interstitial_showed_current = false
+		AdManager._interstitial_loaded_at_sec = -999.0
+		AdManager._interstitial_retry_attempt = 0
+		AdManager._interstitial_retry_pending = false
+		AdManager._pending_interstitial_cb = Callable()
+		AdManager._pending_reward_cb = Callable()
+		AdManager._pending_reward_unavailable_cb = Callable()
+		AdManager._pending_reward_placement = ""
+		AdManager._earned_reward_flag = false
+
+	# 1. remove_ads = true -> always skip & call on_closed without incrementing counter
+	reset_ad_state.call(500.0)
+	SaveManager.data["remove_ads"] = true
+	AdManager._levels_since_interstitial = 2
+	var closed_count: Array[int] = [0]
+	AdManager.try_show_interstitial(10, func() -> void: closed_count[0] += 1)
+	assert_eq(closed_count[0], 1, "remove_ads=true must still call on_closed")
+	assert_eq(AdManager._levels_since_interstitial, 2, "remove_ads=true must not mutate _levels_since_interstitial")
+
+	# 2. Grace period (effective_level < 4) -> skip, do not increment counter
+	reset_ad_state.call(500.0)
+	closed_count[0] = 0
+	for lv: int in [1, 2, 3]:
+		AdManager.try_show_interstitial(lv, func() -> void: closed_count[0] += 1)
+	assert_eq(closed_count[0], 3, "Grace levels 1..3 must call on_closed")
+	assert_eq(AdManager._levels_since_interstitial, 0, "Grace levels < 4 must not increment _levels_since_interstitial")
+
+	# 3. Reaching INTERSTITIAL_EVERY_N_LEVELS (3) + cooldown >= 120s -> show & call on_closed;
+	#    when cooldown < 120s -> preserve counter so next call after cooldown shows.
+	reset_ad_state.call(1000.0)
+	AdManager._last_interstitial_time_sec = 950.0 # Only 50s elapsed (< 120s)
+	closed_count[0] = 0
+	AdManager.try_show_interstitial(5, func() -> void: closed_count[0] += 1)
+	assert_eq(AdManager._levels_since_interstitial, 1, "Level 1 of 3 should increment counter to 1")
+	AdManager.try_show_interstitial(6, func() -> void: closed_count[0] += 1)
+	assert_eq(AdManager._levels_since_interstitial, 2, "Level 2 of 3 should increment counter to 2")
+	AdManager.try_show_interstitial(7, func() -> void: closed_count[0] += 1)
+	assert_eq(closed_count[0], 3, "Cooldown-blocked call must still invoke on_closed")
+	assert_eq(AdManager._levels_since_interstitial, 3, "Cooldown < 120s must keep _levels_since_interstitial intact")
+	assert_true(absf(AdManager._last_interstitial_time_sec - 950.0) < 0.001, "Cooldown-blocked call must not update _last_interstitial_time_sec")
+
+	# Advance clock past 120s cooldown -> mock/editor interstitial now shows and resets counter & timer
+	AdManager._clock_override_sec = 1075.0 # 125s since 950.0
+	AdManager.try_show_interstitial(8, func() -> void: closed_count[0] += 1)
+	assert_eq(closed_count[0], 4, "Eligible interstitial in mock/editor mode must call on_closed")
+	assert_eq(AdManager._levels_since_interstitial, 0, "Shown interstitial must reset _levels_since_interstitial to 0")
+	assert_true(absf(AdManager._last_interstitial_time_sec - 1075.0) < 0.001, "Shown interstitial must update _last_interstitial_time_sec")
+
+	# 4. on_ad_failed_to_show_full_screen_content -> does NOT reset counter/cooldown,
+	#    releases AudioManager._ad_paused = false, and calls on_closed.
+	reset_ad_state.call(2000.0)
+	AdManager._is_android_runtime = true
+	AdManager._is_initialized = false # Prevent real loader call on desktop
+	AdManager._levels_since_interstitial = 2
+	AdManager._last_interstitial_time_sec = 1000.0
+	var fake_fail_ad := _FakeInterstitialAd.new()
+	AdManager._interstitial_load_cb.on_ad_loaded.call(fake_fail_ad)
+	assert_true(absf(AdManager._interstitial_loaded_at_sec - 2000.0) < 0.001, "on_ad_loaded must record _interstitial_loaded_at_sec")
+	closed_count[0] = 0
+	AdManager.try_show_interstitial(6, func() -> void: closed_count[0] += 1)
+	assert_eq(fake_fail_ad.show_calls, 1, "Android interstitial should invoke ad.show()")
+	assert_true(AdManager._interstitial_showing, "_interstitial_showing must be true while ad is showing")
+	assert_true(AudioManager._ad_paused, "AudioManager._ad_paused must be true while ad is showing")
+	assert_eq(AdManager._levels_since_interstitial, 3, "Counter must NOT reset before on_ad_showed_full_screen_content")
+	assert_true(absf(AdManager._last_interstitial_time_sec - 1000.0) < 0.001, "Cooldown must NOT reset before on_ad_showed_full_screen_content")
+	assert_eq(closed_count[0], 0, "on_closed must wait until ad fails or dismisses")
+
+	AdManager._interstitial_content_cb.on_ad_failed_to_show_full_screen_content.call(AdError.new(1, "test", "show_fail", null))
+	assert_eq(AdManager._levels_since_interstitial, 3, "on_ad_failed_to_show must NOT reset _levels_since_interstitial")
+	assert_true(absf(AdManager._last_interstitial_time_sec - 1000.0) < 0.001, "on_ad_failed_to_show must NOT reset _last_interstitial_time_sec")
+	assert_true(not AudioManager._ad_paused, "on_ad_failed_to_show must release AudioManager._ad_paused")
+	assert_true(not AdManager._interstitial_showing, "on_ad_failed_to_show must clear _interstitial_showing")
+	assert_eq(fake_fail_ad.destroy_calls, 1, "on_ad_failed_to_show must destroy failed ad")
+	assert_eq(closed_count[0], 1, "on_ad_failed_to_show must still call on_closed")
+
+	# 5. on_ad_showed_full_screen_content -> resets counter & updates cooldown; dismiss cleans up & calls on_closed
+	reset_ad_state.call(3000.0)
+	AdManager._is_android_runtime = true
+	AdManager._levels_since_interstitial = 2
+	AdManager._last_interstitial_time_sec = 2000.0
+	var fake_show_ad := _FakeInterstitialAd.new()
+	AdManager._interstitial_load_cb.on_ad_loaded.call(fake_show_ad)
+	closed_count[0] = 0
+	AdManager.try_show_interstitial(7, func() -> void: closed_count[0] += 1)
+	assert_eq(fake_show_ad.show_calls, 1, "Android interstitial should invoke ad.show()")
+	AdManager._clock_override_sec = 3002.0
+	AdManager._interstitial_content_cb.on_ad_showed_full_screen_content.call()
+	assert_true(AdManager._interstitial_showed_current, "on_ad_showed must mark _interstitial_showed_current = true")
+	assert_eq(AdManager._levels_since_interstitial, 0, "on_ad_showed must reset _levels_since_interstitial to 0")
+	assert_true(absf(AdManager._last_interstitial_time_sec - 3002.0) < 0.001, "on_ad_showed must update _last_interstitial_time_sec")
+	AdManager._interstitial_content_cb.on_ad_dismissed_full_screen_content.call()
+	assert_true(not AdManager._interstitial_showing, "on_ad_dismissed must clear _interstitial_showing")
+	assert_true(not AdManager._interstitial_showed_current, "on_ad_dismissed must clear _interstitial_showed_current")
+	assert_true(not AudioManager._ad_paused, "on_ad_dismissed must release AudioManager._ad_paused")
+	assert_eq(fake_show_ad.destroy_calls, 1, "on_ad_dismissed must destroy ad")
+	assert_eq(closed_count[0], 1, "on_ad_dismissed must call on_closed")
+
+	# 6. Preloaded ad expired (>= 3300s) -> destroy ad, do not show, do not reset counter/cooldown, call on_closed
+	reset_ad_state.call(4000.0)
+	AdManager._is_android_runtime = true
+	AdManager._levels_since_interstitial = 2
+	AdManager._last_interstitial_time_sec = 1000.0
+	var fake_stale_ad := _FakeInterstitialAd.new()
+	AdManager._interstitial_load_cb.on_ad_loaded.call(fake_stale_ad) # loaded at 4000.0
+	AdManager._clock_override_sec = 4000.0 + AdManager.INTERSTITIAL_MAX_CACHE_AGE_SEC # 7300.0 (3300s age)
+	closed_count[0] = 0
+	AdManager.try_show_interstitial(9, func() -> void: closed_count[0] += 1)
+	assert_eq(fake_stale_ad.show_calls, 0, "Expired cached ad must NOT call show()")
+	assert_eq(fake_stale_ad.destroy_calls, 1, "Expired cached ad must be destroyed")
+	assert_true(AdManager._interstitial_ad == null, "Expired cached ad reference must be cleared")
+	assert_eq(AdManager._levels_since_interstitial, 3, "Expired cached ad must NOT reset _levels_since_interstitial")
+	assert_true(absf(AdManager._last_interstitial_time_sec - 1000.0) < 0.001, "Expired cached ad must NOT reset _last_interstitial_time_sec")
+	assert_eq(closed_count[0], 1, "Expired cached ad must still call on_closed")
+
+	# 7. Rewarded Ad:
+	#    (a) win_double_coins / lose_extra -> skips 1 interstitial without double-resetting cooldown on Next
+	for gameplay_place: String in ["win_double_coins", "lose_extra"]:
+		reset_ad_state.call(5000.0)
+		AdManager._levels_since_interstitial = 2
+		var reward_granted: Array[bool] = [false]
+		AdManager._pending_reward_placement = gameplay_place
+		AdManager._pending_reward_cb = func() -> void: reward_granted[0] = true
+		AdManager._grant_pending_reward()
+		assert_true(reward_granted[0], "Rewarded callback for %s must fire" % gameplay_place)
+		assert_true(AdManager._watched_rewarded_this_level, "%s must set _watched_rewarded_this_level = true" % gameplay_place)
+		assert_true(absf(AdManager._last_interstitial_time_sec - 5000.0) < 0.001, "%s must record reward time in _last_interstitial_time_sec" % gameplay_place)
+		assert_eq(AdManager._levels_since_interstitial, 2, "%s must preserve accumulated _levels_since_interstitial" % gameplay_place)
+
+		# Player clicks Next 15s later -> skips interstitial once, consumes flag, does NOT overwrite _last_interstitial_time_sec
+		AdManager._clock_override_sec = 5015.0
+		closed_count[0] = 0
+		AdManager.try_show_interstitial(8, func() -> void: closed_count[0] += 1)
+		assert_eq(closed_count[0], 1, "Post-rewarded try_show_interstitial must call on_closed")
+		assert_true(not AdManager._watched_rewarded_this_level, "Post-rewarded try_show_interstitial must consume _watched_rewarded_this_level")
+		assert_true(absf(AdManager._last_interstitial_time_sec - 5000.0) < 0.001, "Post-rewarded skip must NOT double-reset _last_interstitial_time_sec")
+		assert_eq(AdManager._levels_since_interstitial, 2, "Post-rewarded skip must NOT wipe _levels_since_interstitial")
+
+	#    (b) shop_free_coins -> does NOT clear accumulated _levels_since_interstitial or set _watched_rewarded_this_level
+	reset_ad_state.call(6000.0)
+	AdManager._levels_since_interstitial = 2
+	AdManager._last_interstitial_time_sec = 5000.0
+	var shop_rewarded: Array[bool] = [false]
+	AdManager._pending_reward_placement = "shop_free_coins"
+	AdManager._pending_reward_cb = func() -> void: shop_rewarded[0] = true
+	AdManager._grant_pending_reward()
+	assert_true(shop_rewarded[0], "shop_free_coins reward callback must fire")
+	assert_eq(AdManager._levels_since_interstitial, 2, "shop_free_coins must NOT clear _levels_since_interstitial")
+	assert_true(not AdManager._watched_rewarded_this_level, "shop_free_coins must NOT set _watched_rewarded_this_level")
+	assert_true(absf(AdManager._last_interstitial_time_sec - 5000.0) < 0.001, "shop_free_coins must NOT alter _last_interstitial_time_sec")
+
+	# Also verify mock/editor show_rewarded("shop_free_coins", ...) preserves counter and flag
+	var shop_mock_rewarded: Array[bool] = [false]
+	AdManager.show_rewarded("shop_free_coins", func() -> void: shop_mock_rewarded[0] = true)
+	assert_true(shop_mock_rewarded[0], "Mock show_rewarded(shop_free_coins) must fire callback")
+	assert_eq(AdManager._levels_since_interstitial, 2, "Mock shop_free_coins must NOT clear _levels_since_interstitial")
+	assert_true(not AdManager._watched_rewarded_this_level, "Mock shop_free_coins must NOT set _watched_rewarded_this_level")
+
+	# 8. Multi-mode: unlocked_level >= 4 combined with TIMED/BOSS/SKY_FALL stage 1 is eligible
+	reset_ad_state.call(7000.0)
+	SaveManager.data["unlocked_level"] = 4
+	AdManager._levels_since_interstitial = 2
+	AdManager._last_interstitial_time_sec = 6000.0
+	var stage_1_effective: int = maxi(1, int(SaveManager.data.get("unlocked_level", 1)))
+	assert_eq(stage_1_effective, 4, "Multi-mode stage 1 with unlocked_level=4 must compute effective_level=4")
+	closed_count[0] = 0
+	AdManager.try_show_interstitial(stage_1_effective, func() -> void: closed_count[0] += 1)
+	assert_eq(closed_count[0], 1, "Multi-mode stage 1 with unlocked_level >= 4 must call on_closed")
+	assert_eq(AdManager._levels_since_interstitial, 0, "Multi-mode stage 1 with unlocked_level >= 4 must be eligible and show interstitial")
+	assert_true(absf(AdManager._last_interstitial_time_sec - 7000.0) < 0.001, "Multi-mode eligible interstitial must update _last_interstitial_time_sec")
+
+	# 9. Re-entry guard when _interstitial_showing == true must NOT overwrite _pending_interstitial_cb
+	reset_ad_state.call(8000.0)
+	AdManager._is_android_runtime = true
+	AdManager._levels_since_interstitial = 2
+	AdManager._last_interstitial_time_sec = 7000.0
+	var fake_reentry_ad := _FakeInterstitialAd.new()
+	AdManager._interstitial_load_cb.on_ad_loaded.call(fake_reentry_ad)
+	var first_cb_hits: Array[int] = [0]
+	var second_cb_hits: Array[int] = [0]
+	AdManager.try_show_interstitial(10, func() -> void: first_cb_hits[0] += 1)
+	assert_true(AdManager._interstitial_showing, "First call must enter showing state")
+	var saved_cb: Callable = AdManager._pending_interstitial_cb
+	AdManager.try_show_interstitial(10, func() -> void: second_cb_hits[0] += 1)
+	assert_true(AdManager._pending_interstitial_cb == saved_cb, "Re-entry call must NOT overwrite _pending_interstitial_cb")
+	assert_eq(second_cb_hits[0], 0, "Re-entry call must NOT invoke second callback")
+	assert_eq(fake_reentry_ad.show_calls, 1, "Re-entry call must NOT call show() again")
+	AdManager._interstitial_content_cb.on_ad_dismissed_full_screen_content.call()
+	assert_eq(first_cb_hits[0], 1, "Dismiss must fire the original _pending_interstitial_cb")
+	assert_eq(second_cb_hits[0], 0, "Dismiss must never fire the ignored re-entry callback")
+
+	# Restore AdManager, SaveManager, and AudioManager state cleanly
+	SaveManager.data["remove_ads"] = orig_remove_ads
+	SaveManager.data["unlocked_level"] = orig_unlocked_level
+	AdManager._levels_since_interstitial = orig_levels_since
+	AdManager._last_interstitial_time_sec = orig_last_time
+	AdManager._watched_rewarded_this_level = orig_watched_rewarded
+	AdManager._clock_override_sec = orig_clock_override
+	AdManager._is_android_runtime = orig_is_android
+	AdManager._is_initialized = orig_is_init
+	AdManager._interstitial_ad = orig_interstitial_ad
+	AdManager._interstitial_loading = orig_interstitial_loading
+	AdManager._interstitial_showing = orig_interstitial_showing
+	AdManager._interstitial_showed_current = orig_interstitial_showed_current
+	AdManager._interstitial_loaded_at_sec = orig_interstitial_loaded_at
+	AdManager._interstitial_retry_attempt = orig_interstitial_retry_attempt
+	AdManager._interstitial_retry_pending = orig_interstitial_retry_pending
+	AdManager._pending_interstitial_cb = orig_pending_interstitial_cb
+	AdManager._pending_reward_cb = orig_pending_reward_cb
+	AdManager._pending_reward_unavailable_cb = orig_pending_reward_unavail_cb
+	AdManager._pending_reward_placement = orig_pending_reward_placement
+	AdManager._earned_reward_flag = orig_earned_reward_flag
+	AdManager._interstitial_content_cb = orig_content_cb
+	AdManager._interstitial_load_cb = orig_load_cb
 	AudioManager._ad_paused = orig_ad_paused
 	AudioManager.apply_settings()
