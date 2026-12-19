@@ -48,7 +48,7 @@ func _is_release_build() -> bool:
 func _log_event(event_tag: String, detail: String = "") -> void:
 	var msg: String = "[BillingManager] %s" % event_tag if detail.is_empty() else "[BillingManager] %s: %s" % [event_tag, detail]
 	print(msg)
-	if has_node("/root/CrashlyticsManager"):
+	if is_inside_tree() and has_node("/root/CrashlyticsManager"):
 		CrashlyticsManager.log_breadcrumb("iap_%s" % event_tag)
 
 

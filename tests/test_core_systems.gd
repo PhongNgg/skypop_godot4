@@ -21,6 +21,7 @@ func run_all() -> void:
 	_test_audio_manager_lifecycle()
 	_test_ad_manager_interstitial_rules()
 	_test_win_reward_coins()
+	_test_remove_ads_and_billing_state_machine()
 
 	# Clean up isolated test files & restore SaveManager without ever touching real user://save_data.json
 	for p: String in [TEST_SAVE_PATH, TEST_SAVE_TMP_PATH, TEST_SAVE_BAD_PATH]:
@@ -402,6 +403,54 @@ class _FakeInterstitialAd extends InterstitialAd:
 		destroy_calls += 1
 
 
+class _FakeAdView extends AdView:
+	var hide_calls: int = 0
+	var destroy_calls: int = 0
+
+	func _init() -> void:
+		pass
+
+	func hide() -> void:
+		hide_calls += 1
+
+	func destroy() -> void:
+		destroy_calls += 1
+
+
+class _FakeBillingClient extends Node:
+	signal connected
+	signal disconnected
+	signal connect_error(response_code: int, debug_message: String)
+	signal query_product_details_response(response: Dictionary)
+	signal query_purchases_response(response: Dictionary)
+	signal on_purchase_updated(response: Dictionary)
+	signal acknowledge_purchase_response(response: Dictionary)
+
+	var ack_tokens: Array[String] = []
+	var purchase_calls: int = 0
+	var query_purchases_calls: int = 0
+	var purchase_return: Dictionary = {"response_code": 0}
+
+	func start_connection() -> void:
+		pass
+
+	func end_connection() -> void:
+		pass
+
+	func query_product_details(_product_list: PackedStringArray, _product_type: int) -> void:
+		pass
+
+	func query_purchases(_product_type: int, _include_suspended_subs: bool = false) -> void:
+		query_purchases_calls += 1
+
+	func purchase(_product_id: String, _purchase_option_id: String = "", _offer_id: String = "", _is_offer_personalized: bool = false) -> Dictionary:
+		purchase_calls += 1
+		return purchase_return
+
+	func acknowledge_purchase(purchase_token: String) -> void:
+		ack_tokens.append(purchase_token)
+
+
 func _test_ad_manager_interstitial_rules() -> void:
 	# Snapshot AdManager, SaveManager, and AudioManager state for clean restore
 	var orig_remove_ads: bool = bool(SaveManager.data.get("remove_ads", false))
@@ -659,3 +708,257 @@ func _test_ad_manager_interstitial_rules() -> void:
 	AdManager._interstitial_load_cb = orig_load_cb
 	AudioManager._ad_paused = orig_ad_paused
 	AudioManager.apply_settings()
+
+
+func _test_remove_ads_and_billing_state_machine() -> void:
+	# Snapshot autoload state
+	var orig_remove_ads: bool = bool(SaveManager.data.get("remove_ads", false))
+	var orig_banner_visible: bool = AdManager._banner_visible
+	var orig_ad_view: AdView = AdManager._ad_view
+	var orig_interstitial_ad: InterstitialAd = AdManager._interstitial_ad
+	var orig_interstitial_loading: bool = AdManager._interstitial_loading
+	var orig_interstitial_retry_pending: bool = AdManager._interstitial_retry_pending
+	var orig_interstitial_retry_attempt: int = AdManager._interstitial_retry_attempt
+	var orig_load_cb: InterstitialAdLoadCallback = AdManager._interstitial_load_cb
+	var orig_is_android_ad: bool = AdManager._is_android_runtime
+
+	var orig_bm_client: Object = BillingManager._client
+	var orig_bm_android: bool = BillingManager._is_android_runtime
+	var orig_bm_mock: bool = BillingManager._is_mock_mode
+	var orig_bm_ready: bool = BillingManager._store_ready
+	var orig_bm_purchase_busy: bool = BillingManager._purchase_in_flight
+	var orig_bm_restore_busy: bool = BillingManager._restore_in_flight
+	var orig_bm_tokens: Dictionary = BillingManager._emitted_success_tokens.duplicate()
+	var orig_bm_ack: Dictionary = BillingManager._pending_ack_tokens.duplicate()
+	var orig_bm_prices: Dictionary = BillingManager._price_cache.duplicate()
+	var orig_bm_release_override: int = BillingManager._is_release_override
+
+	# 1. SaveManager helpers: persist & emit only on change
+	SaveManager.data["remove_ads"] = false
+	var ads_changed_events: Array[bool] = []
+	var on_ads_changed := func(val: bool) -> void: ads_changed_events.append(val)
+	EventBus.ads_removed_changed.connect(on_ads_changed)
+
+	SaveManager.set_ads_removed(false)
+	assert_eq(ads_changed_events.size(), 0, "set_ads_removed(false) when already false must not emit")
+	SaveManager.set_ads_removed(true)
+	assert_true(SaveManager.is_ads_removed(), "is_ads_removed() must return true after set_ads_removed(true)")
+	assert_eq(ads_changed_events.size(), 1, "set_ads_removed(true) must emit ads_removed_changed once")
+	assert_true(ads_changed_events[0], "Emitted value must be true")
+	SaveManager.set_ads_removed(true)
+	assert_eq(ads_changed_events.size(), 1, "Duplicate set_ads_removed(true) must not emit again")
+
+	# Verify persistence across save/load
+	SaveManager.data["remove_ads"] = false
+	SaveManager.load_save()
+	assert_true(SaveManager.is_ads_removed(), "remove_ads=true must persist across save/load")
+
+	SaveManager.set_ads_removed(false)
+	assert_true(not SaveManager.is_ads_removed(), "is_ads_removed() must return false after reset")
+	EventBus.ads_removed_changed.disconnect(on_ads_changed)
+
+	# 2. AdManager immediate teardown on remove_ads=true
+	# (TestRunner invokes run_all inside SceneTree._initialize before autoload _ready() runs.)
+	var had_ads_removed_conn: bool = EventBus.ads_removed_changed.is_connected(AdManager._on_ads_removed_changed)
+	if not had_ads_removed_conn:
+		EventBus.ads_removed_changed.connect(AdManager._on_ads_removed_changed)
+	var banner_heights: Array[int] = []
+	var on_banner_h := func(h: int) -> void: banner_heights.append(h)
+	EventBus.banner_height_changed.connect(on_banner_h)
+
+	var fake_banner := _FakeAdView.new()
+	var fake_inter := _FakeInterstitialAd.new()
+	AdManager._ad_view = fake_banner
+	AdManager._banner_visible = true
+	AdManager._interstitial_ad = fake_inter
+	AdManager._interstitial_loading = true
+	AdManager._interstitial_retry_pending = true
+	AdManager._interstitial_retry_attempt = 3
+
+	SaveManager.set_ads_removed(true)
+	assert_eq(fake_banner.destroy_calls, 1, "AdManager must destroy active banner AdView on remove_ads")
+	assert_true(AdManager._ad_view == null, "AdManager._ad_view must be null after teardown")
+	assert_eq(fake_inter.destroy_calls, 1, "AdManager must destroy active interstitial on remove_ads")
+	assert_true(AdManager._interstitial_ad == null, "AdManager._interstitial_ad must be null after teardown")
+	assert_true(not AdManager._interstitial_loading, "_interstitial_loading must reset on remove_ads")
+	assert_true(not AdManager._interstitial_retry_pending, "_interstitial_retry_pending must reset on remove_ads")
+	assert_eq(AdManager._interstitial_retry_attempt, 0, "_interstitial_retry_attempt must reset on remove_ads")
+	assert_eq(AdManager.get_banner_safe_height(), 0, "get_banner_safe_height() must be 0 when ads removed")
+	assert_true(banner_heights.has(0), "banner_height_changed(0) must be emitted on remove_ads")
+	EventBus.banner_height_changed.disconnect(on_banner_h)
+
+	# 3. In-flight interstitial load race guard while is_ads_removed() == true
+	if AdManager._interstitial_load_cb == null:
+		AdManager._setup_callbacks()
+	var race_ad := _FakeInterstitialAd.new()
+	AdManager._interstitial_loading = true
+	AdManager._interstitial_load_cb.on_ad_loaded.call(race_ad)
+	assert_eq(race_ad.destroy_calls, 1, "In-flight loaded interstitial must be destroyed when remove_ads is active")
+	assert_true(AdManager._interstitial_ad == null, "_interstitial_ad must remain null after race discard")
+	assert_true(not AdManager._interstitial_loading, "_interstitial_loading must be false after race discard")
+
+	# 4. Rewarded ads unaffected when remove_ads == true
+	AdManager._is_android_runtime = false
+	var rew_fired: Array[bool] = [false]
+	AdManager.show_rewarded("shop_free_coins", func() -> void: rew_fired[0] = true)
+	assert_true(rew_fired[0], "Rewarded ads must stay available when remove_ads is true")
+
+	# 5. BillingManager state machine with injected fake client
+	SaveManager.set_ads_removed(false)
+	var fake_client := _FakeBillingClient.new()
+	if BillingManager._client != null:
+		BillingManager._disconnect_client_signals(BillingManager._client)
+	BillingManager._client = fake_client
+	BillingManager._is_android_runtime = true
+	BillingManager._is_mock_mode = false
+	BillingManager._store_ready = true
+	BillingManager._purchase_in_flight = false
+	BillingManager._restore_in_flight = false
+	BillingManager._emitted_success_tokens.clear()
+	BillingManager._pending_ack_tokens.clear()
+	BillingManager._connect_client_signals(fake_client)
+
+	var ok_hits: Array[String] = []
+	var pending_hits: Array[String] = []
+	var cancel_hits: Array[String] = []
+	var fail_hits: Array[String] = []
+	var restore_hits: Array[bool] = []
+	var on_ok := func(pid: String) -> void: ok_hits.append(pid)
+	var on_pend := func(pid: String) -> void: pending_hits.append(pid)
+	var on_cancel := func(pid: String) -> void: cancel_hits.append(pid)
+	var on_fail := func(pid: String, reason: String) -> void: fail_hits.append(pid + ":" + reason)
+	var on_restore := func(found: bool) -> void: restore_hits.append(found)
+	BillingManager.purchase_succeeded.connect(on_ok)
+	BillingManager.purchase_pending.connect(on_pend)
+	BillingManager.purchase_cancelled.connect(on_cancel)
+	BillingManager.purchase_failed.connect(on_fail)
+	BillingManager.restore_completed.connect(on_restore)
+
+	# 5a. Product details v3.3.0 price parsing
+	fake_client.query_product_details_response.emit({
+		"response_code": BillingClient.BillingResponseCode.OK,
+		"product_details": [{
+			"product_id": "remove_ads",
+			"one_time_purchase_offer_details_list": [{"formatted_price": "$2.49"}]
+		}]
+	})
+	assert_eq(BillingManager.get_formatted_price("remove_ads"), "$2.49", "Should parse formatted_price from v3.3.0 offer list")
+
+	# 5b. PENDING does NOT grant remove_ads
+	fake_client.on_purchase_updated.emit({
+		"response_code": BillingClient.BillingResponseCode.OK,
+		"purchases": [{
+			"product_ids": ["remove_ads"],
+			"purchase_token": "tok_pending_1",
+			"purchase_state": BillingClient.PurchaseState.PENDING,
+			"is_acknowledged": false
+		}]
+	})
+	assert_true(not SaveManager.is_ads_removed(), "PENDING purchase must NOT grant remove_ads")
+	assert_eq(pending_hits.size(), 1, "PENDING purchase must emit purchase_pending")
+
+	# 5c. CANCELLED & ERROR clear busy flag without granting
+	BillingManager.purchase_remove_ads()
+	assert_true(BillingManager.is_busy(), "purchase_remove_ads must set busy flag")
+	fake_client.on_purchase_updated.emit({"response_code": BillingClient.BillingResponseCode.USER_CANCELED, "purchases": []})
+	assert_true(not BillingManager.is_busy(), "USER_CANCELED must clear busy flag")
+	assert_eq(cancel_hits.size(), 1, "USER_CANCELED must emit purchase_cancelled")
+	assert_true(not SaveManager.is_ads_removed(), "USER_CANCELED must NOT grant remove_ads")
+
+	BillingManager.purchase_remove_ads()
+	fake_client.on_purchase_updated.emit({"response_code": BillingClient.BillingResponseCode.ERROR, "purchases": []})
+	assert_true(not BillingManager.is_busy(), "ERROR must clear busy flag")
+	assert_eq(fail_hits.size(), 1, "ERROR must emit purchase_failed")
+	assert_true(not SaveManager.is_ads_removed(), "ERROR must NOT grant remove_ads")
+
+	# 5d. PURCHASED (unacknowledged) -> grants remove_ads, acknowledges, emits once even on duplicate
+	var purchased_payload: Dictionary = {
+		"response_code": BillingClient.BillingResponseCode.OK,
+		"purchases": [{
+			"product_ids": ["remove_ads"],
+			"purchase_token": "tok_ok_1",
+			"purchase_state": BillingClient.PurchaseState.PURCHASED,
+			"is_acknowledged": false
+		}]
+	}
+	fake_client.on_purchase_updated.emit(purchased_payload)
+	fake_client.on_purchase_updated.emit(purchased_payload)
+	assert_true(SaveManager.is_ads_removed(), "PURCHASED must grant remove_ads")
+	assert_eq(fake_client.ack_tokens.size(), 2, "Unacknowledged PURCHASED must invoke acknowledge_purchase")
+	assert_eq(fake_client.ack_tokens[0], "tok_ok_1", "Must acknowledge exact purchase token")
+	assert_eq(ok_hits.size(), 1, "Duplicate callback for same token must emit purchase_succeeded only once")
+
+	# 5e. restore_purchases() with owned item -> grants remove_ads, emits restore_completed(true)
+	SaveManager.set_ads_removed(false)
+	BillingManager.restore_purchases()
+	assert_true(BillingManager.is_busy(), "restore_purchases must set busy flag")
+	fake_client.query_purchases_response.emit({
+		"response_code": BillingClient.BillingResponseCode.OK,
+		"purchases": [{
+			"product_ids": ["remove_ads"],
+			"purchase_token": "tok_restored_1",
+			"purchase_state": BillingClient.PurchaseState.PURCHASED,
+			"is_acknowledged": true
+		}]
+	})
+	assert_true(not BillingManager.is_busy(), "query_purchases_response must clear busy flag")
+	assert_true(SaveManager.is_ads_removed(), "Restore with owned item must grant remove_ads")
+	assert_eq(restore_hits.size(), 1, "Restore must emit restore_completed")
+	assert_true(restore_hits[0], "Restore with owned item must emit true")
+
+	# 5f. restore_purchases() with empty list -> emits restore_completed(false)
+	SaveManager.set_ads_removed(false)
+	BillingManager.restore_purchases()
+	fake_client.query_purchases_response.emit({
+		"response_code": BillingClient.BillingResponseCode.OK,
+		"purchases": []
+	})
+	assert_eq(restore_hits.size(), 2, "Empty restore must emit restore_completed")
+	assert_true(not restore_hits[1], "Empty restore must emit false")
+
+	# 5g. Android release mode with missing singleton -> fails gracefully with unavailable
+	BillingManager._disconnect_client_signals(fake_client)
+	fake_client.free()
+	BillingManager._client = null
+	BillingManager._is_android_runtime = false
+	BillingManager._is_mock_mode = false
+	BillingManager._store_ready = false
+	BillingManager._is_release_override = 1
+	SaveManager.set_ads_removed(false)
+	fail_hits.clear()
+	BillingManager.purchase_remove_ads()
+	assert_true(not SaveManager.is_ads_removed(), "Missing singleton on release must NOT grant free entitlement")
+	assert_eq(fail_hits.size(), 1, "Missing singleton on release must emit purchase_failed")
+	assert_eq(fail_hits[0], "remove_ads:unavailable", "Failure reason must be unavailable")
+
+	BillingManager.purchase_succeeded.disconnect(on_ok)
+	BillingManager.purchase_pending.disconnect(on_pend)
+	BillingManager.purchase_cancelled.disconnect(on_cancel)
+	BillingManager.purchase_failed.disconnect(on_fail)
+	BillingManager.restore_completed.disconnect(on_restore)
+
+	# Restore all autoload state cleanly
+	BillingManager._client = orig_bm_client
+	BillingManager._is_android_runtime = orig_bm_android
+	BillingManager._is_mock_mode = orig_bm_mock
+	BillingManager._store_ready = orig_bm_ready
+	BillingManager._purchase_in_flight = orig_bm_purchase_busy
+	BillingManager._restore_in_flight = orig_bm_restore_busy
+	BillingManager._emitted_success_tokens = orig_bm_tokens
+	BillingManager._pending_ack_tokens = orig_bm_ack
+	BillingManager._price_cache = orig_bm_prices
+	BillingManager._is_release_override = orig_bm_release_override
+	if BillingManager._client != null:
+		BillingManager._connect_client_signals(BillingManager._client)
+
+	AdManager._banner_visible = orig_banner_visible
+	AdManager._ad_view = orig_ad_view
+	AdManager._interstitial_ad = orig_interstitial_ad
+	AdManager._interstitial_loading = orig_interstitial_loading
+	AdManager._interstitial_retry_pending = orig_interstitial_retry_pending
+	AdManager._interstitial_retry_attempt = orig_interstitial_retry_attempt
+	AdManager._interstitial_load_cb = orig_load_cb
+	AdManager._is_android_runtime = orig_is_android_ad
+	SaveManager.data["remove_ads"] = orig_remove_ads
+	if not had_ads_removed_conn and EventBus.ads_removed_changed.is_connected(AdManager._on_ads_removed_changed):
+		EventBus.ads_removed_changed.disconnect(AdManager._on_ads_removed_changed)
