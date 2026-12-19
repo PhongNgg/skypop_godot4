@@ -1201,6 +1201,50 @@ func _spawn_shop_buy_feedback(host_card: Control, s: float) -> void:
 	tw.tween_property(fb, "modulate:a", 0.0, 0.55).set_delay(0.12)
 	tw.chain().tween_callback(fb.queue_free)
 
+func _spawn_iap_feedback(host: Control, message: String, fill_color: Color, s: float) -> void:
+	if not is_instance_valid(host):
+		return
+	var toast := PanelContainer.new()
+	toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	toast.z_index = 20
+	var sb_t := StyleBoxFlat.new()
+	sb_t.bg_color = Color(0.05, 0.12, 0.24, 0.94)
+	sb_t.border_color = fill_color
+	sb_t.set_border_width_all(3)
+	sb_t.set_corner_radius_all(int(roundf(20.0 * s)))
+	var t_pad_x: int = int(roundf(22.0 * s))
+	var t_pad_y: int = int(roundf(12.0 * s))
+	sb_t.content_margin_left = t_pad_x
+	sb_t.content_margin_right = t_pad_x
+	sb_t.content_margin_top = t_pad_y
+	sb_t.content_margin_bottom = t_pad_y
+	sb_t.shadow_color = Color(0.0, 0.0, 0.0, 0.35)
+	sb_t.shadow_size = 10
+	sb_t.shadow_offset = Vector2(0, 4)
+	toast.add_theme_stylebox_override("panel", sb_t)
+
+	var lbl := Label.new()
+	lbl.text = message
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lbl.add_theme_font_size_override("font_size", int(roundf(28.0 * s)))
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UiTheme.style_label(lbl, fill_color)
+	toast.add_child(lbl)
+
+	toast.custom_minimum_size = Vector2(maxf(host.size.x - 32.0 * s, 320.0 * s), 0.0)
+	toast.position = Vector2(16.0 * s, maxf(16.0 * s, host.size.y * 0.22))
+	host.add_child(toast)
+
+	toast.modulate.a = 0.0
+	var tw: Tween = toast.create_tween()
+	tw.tween_property(toast, "modulate:a", 1.0, 0.16)
+	tw.tween_interval(1.9)
+	tw.set_parallel(true)
+	tw.tween_property(toast, "position:y", toast.position.y - 42.0 * s, 0.45).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(toast, "modulate:a", 0.0, 0.45)
+	tw.chain().tween_callback(toast.queue_free)
+
 func _open_shop_popup() -> void:
 	if popup_host.get_child_count() > 0:
 		return
@@ -1228,6 +1272,207 @@ func _open_shop_popup() -> void:
 	var bal_panel: PanelContainer = bal_info["panel"] as PanelContainer
 	var bal_lbl: Label = bal_info["label"] as Label
 	body.add_child(bal_panel)
+
+	# Full-Width Non-Consumable Remove Ads Hero Card (above the 2-column booster grid)
+	var iap_card := PanelContainer.new()
+	iap_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	iap_card.mouse_filter = Control.MOUSE_FILTER_PASS
+	var sb_iap := StyleBoxFlat.new()
+	sb_iap.bg_color = Color("#0369A1")
+	sb_iap.border_color = Color("#FDE047")
+	sb_iap.set_border_width_all(5)
+	sb_iap.border_width_bottom = 9
+	sb_iap.set_corner_radius_all(int(roundf(28.0 * s)))
+	var iap_pad: int = int(roundf(20.0 * s))
+	sb_iap.content_margin_left = iap_pad
+	sb_iap.content_margin_right = iap_pad
+	sb_iap.content_margin_top = int(roundf(18.0 * s))
+	sb_iap.content_margin_bottom = iap_pad
+	sb_iap.shadow_color = Color(0.02, 0.14, 0.30, 0.42)
+	sb_iap.shadow_size = 12
+	sb_iap.shadow_offset = Vector2(0, 5)
+	iap_card.add_theme_stylebox_override("panel", sb_iap)
+	body.add_child(iap_card)
+
+	var iap_vb := VBoxContainer.new()
+	iap_vb.add_theme_constant_override("separation", int(roundf(14.0 * s)))
+	iap_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	iap_card.add_child(iap_vb)
+
+	var iap_top := HBoxContainer.new()
+	iap_top.add_theme_constant_override("separation", int(roundf(18.0 * s)))
+	iap_top.alignment = BoxContainer.ALIGNMENT_CENTER
+	iap_top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	iap_vb.add_child(iap_top)
+
+	var iap_icon_box := PanelContainer.new()
+	var iap_ic_sz: float = 98.0 * s
+	iap_icon_box.custom_minimum_size = Vector2(iap_ic_sz, iap_ic_sz)
+	iap_icon_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb_iap_ic := StyleBoxFlat.new()
+	sb_iap_ic.bg_color = Color("#0C4A6E")
+	sb_iap_ic.border_color = Color("#FDE047")
+	sb_iap_ic.set_border_width_all(4)
+	sb_iap_ic.set_corner_radius_all(int(roundf(26.0 * s)))
+	iap_icon_box.add_theme_stylebox_override("panel", sb_iap_ic)
+	iap_top.add_child(iap_icon_box)
+
+	var iap_icon_lbl := Label.new()
+	iap_icon_lbl.text = "NO\nADS"
+	iap_icon_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	iap_icon_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	iap_icon_lbl.add_theme_font_size_override("font_size", int(roundf(26.0 * s)))
+	iap_icon_lbl.add_theme_constant_override("line_spacing", -4)
+	iap_icon_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UiTheme.style_cartoon_title(iap_icon_lbl, Color("#FEF08A"), Color("#78350F"), 5)
+	iap_icon_box.add_child(iap_icon_lbl)
+
+	var iap_text_vb := VBoxContainer.new()
+	iap_text_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	iap_text_vb.add_theme_constant_override("separation", int(roundf(6.0 * s)))
+	iap_text_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	iap_top.add_child(iap_text_vb)
+
+	var iap_title_lbl := Label.new()
+	iap_title_lbl.text = tr("IAP_REMOVE_ADS_TITLE")
+	iap_title_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	iap_title_lbl.add_theme_font_size_override("font_size", int(roundf(34.0 * s)))
+	iap_title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UiTheme.style_cartoon_title(iap_title_lbl, Color("#FEF08A"), Color("#0F172A"), 6)
+	iap_text_vb.add_child(iap_title_lbl)
+
+	var iap_desc_lbl := Label.new()
+	iap_desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	iap_desc_lbl.add_theme_font_size_override("font_size", int(roundf(23.0 * s)))
+	iap_desc_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UiTheme.style_label(iap_desc_lbl, Color("#E2E8F0"))
+	iap_text_vb.add_child(iap_desc_lbl)
+
+	var iap_actions := HBoxContainer.new()
+	iap_actions.add_theme_constant_override("separation", int(roundf(14.0 * s)))
+	iap_actions.mouse_filter = Control.MOUSE_FILTER_PASS
+	iap_vb.add_child(iap_actions)
+
+	var btn_remove_ads := Button.new()
+	btn_remove_ads.custom_minimum_size = Vector2(0.0, 96.0 * s)
+	btn_remove_ads.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_remove_ads.mouse_filter = Control.MOUSE_FILTER_PASS
+	btn_remove_ads.add_theme_font_size_override("font_size", int(roundf(32.0 * s)))
+	UiTheme.attach_press_bounce(btn_remove_ads)
+	iap_actions.add_child(btn_remove_ads)
+
+	var btn_restore := Button.new()
+	btn_restore.custom_minimum_size = Vector2(0.0, 96.0 * s)
+	btn_restore.mouse_filter = Control.MOUSE_FILTER_PASS
+	btn_restore.text = tr("IAP_RESTORE_PURCHASES")
+	btn_restore.add_theme_font_size_override("font_size", int(roundf(24.0 * s)))
+	UiTheme.style_glossy_cta(btn_restore, Color("#0C4A6E"), Color("#7DD3FC"), Color(0.14, 0.64, 0.96, 0.30), int(roundf(22.0 * s)))
+	UiTheme.attach_press_bounce(btn_restore)
+	iap_actions.add_child(btn_restore)
+
+	var refresh_iap_state := func() -> void:
+		if not is_instance_valid(btn_remove_ads) or not is_instance_valid(iap_desc_lbl):
+			return
+		var owned: bool = SaveManager.is_ads_removed()
+		var store_ready: bool = BillingManager.is_store_ready()
+		var busy: bool = BillingManager.is_busy()
+		if owned:
+			iap_desc_lbl.text = tr("IAP_REMOVE_ADS_OWNED_DESC")
+			btn_remove_ads.text = tr("IAP_REMOVE_ADS_OWNED")
+			btn_remove_ads.disabled = true
+			UiTheme.style_glossy_cta(btn_remove_ads, Color("#15803D"), Color("#86EFAC"), Color(0.16, 0.78, 0.38, 0.40), int(roundf(24.0 * s)))
+			if is_instance_valid(btn_restore):
+				btn_restore.visible = false
+		else:
+			iap_desc_lbl.text = tr("IAP_REMOVE_ADS_DESC")
+			var price: String = BillingManager.get_formatted_price(BillingManager.PRODUCT_REMOVE_ADS)
+			if price.is_empty():
+				btn_remove_ads.text = tr("IAP_REMOVE_ADS_BTN_FALLBACK")
+			else:
+				btn_remove_ads.text = tr("IAP_REMOVE_ADS_BTN") % price
+			btn_remove_ads.disabled = busy or not store_ready
+			if btn_remove_ads.disabled:
+				UiTheme.style_glossy_cta(btn_remove_ads, Color("#334155"), Color("#64748B"), Color(0.0, 0.0, 0.0, 0.22), int(roundf(24.0 * s)))
+			else:
+				UiTheme.style_glossy_cta(btn_remove_ads, Color("#D97706"), Color("#FDE047"), Color(0.96, 0.68, 0.16, 0.45), int(roundf(24.0 * s)))
+			if is_instance_valid(btn_restore):
+				btn_restore.visible = true
+				btn_restore.disabled = busy or not store_ready
+
+	btn_remove_ads.pressed.connect(func() -> void:
+		if popup.is_scroll_dragging() or btn_remove_ads.disabled:
+			return
+		EventBus.sfx_requested.emit("ui_click", 1.0)
+		BillingManager.purchase_remove_ads()
+		refresh_iap_state.call()
+	)
+	btn_restore.pressed.connect(func() -> void:
+		if popup.is_scroll_dragging() or btn_restore.disabled:
+			return
+		EventBus.sfx_requested.emit("ui_click", 1.0)
+		BillingManager.restore_purchases()
+		refresh_iap_state.call()
+	)
+
+	var on_iap_ready_changed := func(_ready: bool) -> void:
+		refresh_iap_state.call()
+	var on_iap_price_updated := func(pid: String, _price: String) -> void:
+		if pid == BillingManager.PRODUCT_REMOVE_ADS:
+			refresh_iap_state.call()
+	var on_iap_ads_removed_changed := func(_removed: bool) -> void:
+		refresh_iap_state.call()
+	var on_iap_succeeded := func(_pid: String) -> void:
+		refresh_iap_state.call()
+		EventBus.sfx_requested.emit("coin", 1.15)
+		_spawn_iap_feedback(popup, tr("IAP_SUCCESS"), Color("#86EFAC"), s)
+	var on_iap_pending := func(_pid: String) -> void:
+		refresh_iap_state.call()
+		_spawn_iap_feedback(popup, tr("IAP_PENDING"), Color("#FEF08A"), s)
+	var on_iap_cancelled := func(_pid: String) -> void:
+		refresh_iap_state.call()
+		_spawn_iap_feedback(popup, tr("IAP_CANCELLED"), Color("#CBD5E1"), s)
+	var on_iap_failed := func(_pid: String, reason: String) -> void:
+		refresh_iap_state.call()
+		var msg_key: String = "IAP_ERROR_UNAVAILABLE" if reason == "unavailable" else "IAP_ERROR_FAILED"
+		_spawn_iap_feedback(popup, tr(msg_key), Color("#FCA5A5"), s)
+	var on_iap_restore_completed := func(found: bool) -> void:
+		refresh_iap_state.call()
+		if found:
+			EventBus.sfx_requested.emit("coin", 1.1)
+			_spawn_iap_feedback(popup, tr("IAP_RESTORE_OK"), Color("#86EFAC"), s)
+		else:
+			_spawn_iap_feedback(popup, tr("IAP_RESTORE_EMPTY"), Color("#CBD5E1"), s)
+
+	BillingManager.store_ready_changed.connect(on_iap_ready_changed)
+	BillingManager.product_price_updated.connect(on_iap_price_updated)
+	EventBus.ads_removed_changed.connect(on_iap_ads_removed_changed)
+	BillingManager.purchase_succeeded.connect(on_iap_succeeded)
+	BillingManager.purchase_pending.connect(on_iap_pending)
+	BillingManager.purchase_cancelled.connect(on_iap_cancelled)
+	BillingManager.purchase_failed.connect(on_iap_failed)
+	BillingManager.restore_completed.connect(on_iap_restore_completed)
+
+	var cleanup_iap_signals := func() -> void:
+		if BillingManager.store_ready_changed.is_connected(on_iap_ready_changed):
+			BillingManager.store_ready_changed.disconnect(on_iap_ready_changed)
+		if BillingManager.product_price_updated.is_connected(on_iap_price_updated):
+			BillingManager.product_price_updated.disconnect(on_iap_price_updated)
+		if EventBus.ads_removed_changed.is_connected(on_iap_ads_removed_changed):
+			EventBus.ads_removed_changed.disconnect(on_iap_ads_removed_changed)
+		if BillingManager.purchase_succeeded.is_connected(on_iap_succeeded):
+			BillingManager.purchase_succeeded.disconnect(on_iap_succeeded)
+		if BillingManager.purchase_pending.is_connected(on_iap_pending):
+			BillingManager.purchase_pending.disconnect(on_iap_pending)
+		if BillingManager.purchase_cancelled.is_connected(on_iap_cancelled):
+			BillingManager.purchase_cancelled.disconnect(on_iap_cancelled)
+		if BillingManager.purchase_failed.is_connected(on_iap_failed):
+			BillingManager.purchase_failed.disconnect(on_iap_failed)
+		if BillingManager.restore_completed.is_connected(on_iap_restore_completed):
+			BillingManager.restore_completed.disconnect(on_iap_restore_completed)
+
+	popup.closed.connect(cleanup_iap_signals)
+	popup.tree_exiting.connect(cleanup_iap_signals)
+	refresh_iap_state.call()
 
 	# 2-Column Tactile Storefront Grid (switches to 1-column only on ultra-narrow viewports < 700px)
 	var grid := GridContainer.new()
