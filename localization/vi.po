@@ -363,3 +363,15 @@ msgstr "ĐANG TẢI..."
 
 msgid "FX_FINAL_CLEAR"
 msgstr "CHỐT MÀN!"
+
+msgid "BOOSTER_EMPTY_TITLE"
+msgstr "HẾT LƯỢT DÙNG"
+
+msgid "BOOSTER_EMPTY_MSG"
+msgstr "%s đã hết lượt.\nXem quảng cáo để nhận thêm +%d lượt?"
+
+msgid "BOOSTER_EMPTY_AD_BTN"
+msgstr "Xem Ads (+%d)"
+
+msgid "BOOSTER_EMPTY_CANCEL"
+msgstr "Đóng"

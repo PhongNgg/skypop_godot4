@@ -363,3 +363,15 @@ msgstr "LOADING..."
 
 msgid "FX_FINAL_CLEAR"
 msgstr "FINAL CLEAR!"
+
+msgid "BOOSTER_EMPTY_TITLE"
+msgstr "OUT OF USES"
+
+msgid "BOOSTER_EMPTY_MSG"
+msgstr "%s is out of uses.\nWatch an ad to get +%d more?"
+
+msgid "BOOSTER_EMPTY_AD_BTN"
+msgstr "Watch Ad (+%d)"
+
+msgid "BOOSTER_EMPTY_CANCEL"
+msgstr "Close"

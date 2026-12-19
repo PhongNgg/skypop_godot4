@@ -116,6 +116,7 @@ var _skyfall_drop_fill_sb: StyleBoxTexture = null
 
 var _guide_banner: BoosterGuideBanner = null
 var _guide_booster_id: String = ""
+var _booster_ad_pending: bool = false
 var _active_hint: Dictionary = {}
 var _preview_cache_key: String = ""
 var _preview_direct: Array[Vector2i] = []
@@ -386,6 +387,8 @@ func _apply_ui_theme() -> void:
 		_attach_badge(b, str(item[2]))
 
 func _adjust_for_banner(_banner_h: int) -> void:
+	if popup_layer != null and popup_layer.get_child_count() > 0:
+		return
 	_apply_adaptive_layout()
 
 func _apply_adaptive_layout() -> void:
@@ -705,6 +708,8 @@ func _update_shooter_previews() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _game_over or _flying_bubble != null or _is_swapping or _is_skyfall_shifting:
+		return
+	if popup_layer != null and popup_layer.get_child_count() > 0:
 		return
 	if event is InputEventScreenTouch:
 		var touch: InputEventScreenTouch = event as InputEventScreenTouch
@@ -1751,25 +1756,24 @@ func _handle_level_win() -> void:
 	else:
 		score += shots_left * 150
 	var stars: int = GameManager.compute_classic_stars(shots_used, star_shot_limits)
-	var reward_coins: int = 15
+	var reward_coins: int = 0
 	var was_cleared: bool = false
 	if game_mode == "CLASSIC":
 		was_cleared = SaveManager.is_level_cleared(GameManager.current_level_id)
-		if was_cleared:
-			reward_coins = 10 if stars >= 3 else (8 if stars == 2 else 5)
-		else:
-			reward_coins = 40 if stars >= 3 else (25 if stars == 2 else 15)
+		var prev_stars: int = SaveManager.get_level_stars(GameManager.current_level_id)
+		reward_coins = GameManager.compute_win_reward_coins(game_mode, stars, prev_stars, was_cleared)
 		SaveManager.record_level_win(GameManager.current_level_id, stars, false)
-	else:
-		reward_coins = 45 if stars >= 3 else (30 if stars == 2 else 20)
-		if game_mode == "TIMED":
-			SaveManager.record_timed_stage(GameManager.timed_stage_id, score, false)
-		elif game_mode == "BOSS":
-			SaveManager.record_boss_stage(GameManager.boss_stage_id, false)
-		elif game_mode == "SKY_FALL":
-			was_cleared = SaveManager.is_skyfall_cleared(GameManager.skyfall_stage_id)
-			SaveManager.record_skyfall_stage(GameManager.skyfall_stage_id, score, stars, false)
-	SaveManager.add_coins(reward_coins, false)
+	elif game_mode == "SKY_FALL":
+		was_cleared = SaveManager.is_skyfall_cleared(GameManager.skyfall_stage_id)
+		var prev_stars: int = SaveManager.get_skyfall_stars(GameManager.skyfall_stage_id)
+		reward_coins = GameManager.compute_win_reward_coins(game_mode, stars, prev_stars, was_cleared)
+		SaveManager.record_skyfall_stage(GameManager.skyfall_stage_id, score, stars, false)
+	elif game_mode == "TIMED":
+		SaveManager.record_timed_stage(GameManager.timed_stage_id, score, false)
+	elif game_mode == "BOSS":
+		SaveManager.record_boss_stage(GameManager.boss_stage_id, false)
+	if reward_coins > 0:
+		SaveManager.add_coins(reward_coins, false)
 	SaveManager.save_now()
 	var is_reward_stage: bool = false
 	var cleared_lv: int = GameManager.current_level_id
@@ -1978,7 +1982,7 @@ func _show_end_popup(won: bool, stars: int, reward_coins: int) -> void:
 		"sub_info": sub_txt,
 		"chest_icon": null,
 		"chest_text": "",
-		"ad_text": (tr("WIN_AD_X2") % reward_coins) if won else lose_ad_label,
+		"ad_text": ((tr("WIN_AD_X2") % reward_coins) if reward_coins > 0 else "") if won else lose_ad_label,
 		"ad_claimed_text": tr("WIN_AD_CLAIMED"),
 		"coin_continue_text": "" if won else lose_coin_label,
 		"coin_continue_enabled": int(SaveManager.data.get("coins", 0)) >= COIN_CONTINUE_COST,
@@ -2043,11 +2047,159 @@ func _trigger_first_time_booster_guide(pid: String) -> void:
 		_active_hint = hint_res
 	_redraw_overlays()
 
+static func get_booster_ad_refill_amount(pid: String) -> int:
+	return 1 if pid == "lightning" else 2
+
+func _get_powerup_button(pid: String) -> Button:
+	match pid:
+		"bomb":
+			return btn_bomb
+		"rainbow":
+			return btn_rainbow
+		"fire":
+			return btn_fire
+		"lightning":
+			return btn_lightning
+		"aim_line":
+			return btn_aim
+	return null
+
+func _get_booster_name(pid: String) -> String:
+	match pid:
+		"aim_line":
+			return tr("SHOP_NAME_AIM")
+		"bomb":
+			return tr("SHOP_NAME_BOMB")
+		"fire":
+			return tr("SHOP_NAME_FIRE")
+		"rainbow":
+			return tr("SHOP_NAME_RAINBOW")
+		"lightning":
+			return tr("SHOP_NAME_LIGHTNING")
+	return pid.capitalize()
+
+func _show_booster_refill_popup(pid: String) -> void:
+	if popup_layer == null or popup_layer.get_child_count() > 0 or _booster_ad_pending:
+		return
+	_reset_aim_and_guides()
+
+	var s: float = layout.ui_scale if layout != null else 1.0
+	var grant_amount: int = get_booster_ad_refill_amount(pid)
+	var item_name: String = _get_booster_name(pid)
+	var item_icon: Texture2D = _get_booster_icon(pid)
+
+	var popup := SkyPopupCard.new()
+	popup.setup("SHOP", tr("BOOSTER_EMPTY_TITLE"), item_icon, true, true)
+	popup.set_preferred_body_height(460.0)
+	popup.closed.connect(func() -> void:
+		if not _game_over:
+			AdManager.show_banner()
+	)
+	popup_layer.add_child(popup)
+	AdManager.hide_banner()
+
+	var body: VBoxContainer = popup.body_vbox
+	var footer: VBoxContainer = popup.footer_vbox
+	body.alignment = BoxContainer.ALIGNMENT_CENTER
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", int(roundf(28.0 * s)))
+
+	var icon_wrap := CenterContainer.new()
+	icon_wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	icon_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	body.add_child(icon_wrap)
+
+	var orb := PanelContainer.new()
+	var orb_sz: float = 152.0 * s
+	orb.custom_minimum_size = Vector2(orb_sz, orb_sz)
+	orb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb_orb := StyleBoxFlat.new()
+	sb_orb.bg_color = Color("#0369A1")
+	sb_orb.border_color = UiTheme.SKY_FRAME_BORDER
+	sb_orb.set_border_width_all(5)
+	sb_orb.set_corner_radius_all(int(roundf(36.0 * s)))
+	var o_pad: int = int(roundf(22.0 * s))
+	sb_orb.content_margin_left = o_pad
+	sb_orb.content_margin_right = o_pad
+	sb_orb.content_margin_top = o_pad
+	sb_orb.content_margin_bottom = o_pad
+	orb.add_theme_stylebox_override("panel", sb_orb)
+	icon_wrap.add_child(orb)
+
+	var ic := TextureRect.new()
+	ic.texture = item_icon
+	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	orb.add_child(ic)
+
+	var msg_lbl := Label.new()
+	msg_lbl.text = tr("BOOSTER_EMPTY_MSG") % [item_name, grant_amount]
+	msg_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	msg_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	msg_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	msg_lbl.add_theme_font_size_override("font_size", int(roundf(34.0 * s)))
+	msg_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UiTheme.style_label(msg_lbl, Color("#F8FAFC"))
+	body.add_child(msg_lbl)
+
+	var btn_ad := Button.new()
+	btn_ad.custom_minimum_size = Vector2(0.0, 112.0 * s)
+	btn_ad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_ad.add_theme_font_size_override("font_size", int(roundf(38.0 * s)))
+	btn_ad.text = tr("BOOSTER_EMPTY_AD_BTN") % grant_amount
+	UiTheme.style_glossy_cta(btn_ad, Color("#DB2777"), Color("#FBCFE8"), Color(0.92, 0.28, 0.62, 0.46), int(roundf(28.0 * s)))
+	UiTheme.attach_press_bounce(btn_ad)
+	btn_ad.pressed.connect(func() -> void:
+		if btn_ad.disabled:
+			return
+		btn_ad.disabled = true
+		popup.close_popup()
+		_request_booster_reward_ad(pid)
+	)
+	footer.add_child(btn_ad)
+
+	var btn_cancel := Button.new()
+	btn_cancel.custom_minimum_size = Vector2(0.0, 92.0 * s)
+	btn_cancel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_cancel.add_theme_font_size_override("font_size", int(roundf(32.0 * s)))
+	btn_cancel.text = tr("BOOSTER_EMPTY_CANCEL")
+	UiTheme.style_glossy_cta(btn_cancel, Color("#334155"), Color("#94A3B8"), Color(0.0, 0.0, 0.0, 0.24), int(roundf(24.0 * s)))
+	UiTheme.attach_press_bounce(btn_cancel)
+	btn_cancel.pressed.connect(func() -> void:
+		EventBus.sfx_requested.emit("ui_click", 0.92)
+		popup.close_popup()
+	)
+	footer.add_child(btn_cancel)
+
+func _request_booster_reward_ad(pid: String) -> void:
+	if _booster_ad_pending:
+		return
+	_booster_ad_pending = true
+	EventBus.sfx_requested.emit("ui_click", 1.0)
+	var target_pid: String = pid
+	var grant_amount: int = get_booster_ad_refill_amount(target_pid)
+	var release_pending := func() -> void:
+		_booster_ad_pending = false
+	AdManager.show_rewarded("booster_refill_" + target_pid, func() -> void:
+		release_pending.call()
+		SaveManager.add_item(target_pid, grant_amount, true)
+		EventBus.sfx_requested.emit("coin", 1.0)
+		if is_instance_valid(self):
+			_refresh_powerup_buttons()
+			var target_btn: Button = _get_powerup_button(target_pid)
+			var pop_pos: Vector2 = (target_btn.global_position + target_btn.size * 0.5) if target_btn != null else (layout.viewport_size * 0.5 if layout != null else Vector2(540.0, 960.0))
+			_spawn_floating_text(pop_pos, "+%d" % grant_amount, Color("#FDE047"), 42)
+	, release_pending)
+
 func _on_powerup_pressed(pid: String) -> void:
 	if _game_over or _flying_bubble != null or _is_swapping or _is_skyfall_shifting:
 		return
 	if pid == "aim_line":
 		if aim_line_active:
+			return
+		if SaveManager.get_item_count("aim_line") <= 0:
+			_show_booster_refill_popup("aim_line")
 			return
 		if SaveManager.consume_item("aim_line"):
 			aim_line_active = true
@@ -2070,6 +2222,7 @@ func _on_powerup_pressed(pid: String) -> void:
 		return
 
 	if SaveManager.get_item_count(pid) <= 0:
+		_show_booster_refill_popup(pid)
 		return
 
 	armed_special = upper_pid

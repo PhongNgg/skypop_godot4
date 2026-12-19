@@ -20,6 +20,7 @@ func run_all() -> void:
 	_test_procedural_audio_synth()
 	_test_audio_manager_lifecycle()
 	_test_ad_manager_interstitial_rules()
+	_test_win_reward_coins()
 
 	# Clean up isolated test files & restore SaveManager without ever touching real user://save_data.json
 	for p: String in [TEST_SAVE_PATH, TEST_SAVE_TMP_PATH, TEST_SAVE_BAD_PATH]:
@@ -29,6 +30,37 @@ func run_all() -> void:
 	SaveManager.save_tmp_path = orig_save_tmp_path
 	SaveManager.data = orig_data
 	SaveManager._dirty = orig_dirty
+
+func _test_win_reward_coins() -> void:
+	# BOSS and TIMED modes never grant star coins on win
+	assert_eq(GameManager.compute_win_reward_coins("TIMED", 3, 0, false), 0, "TIMED first clear must award 0 coins")
+	assert_eq(GameManager.compute_win_reward_coins("TIMED", 1, 0, true), 0, "TIMED replay must award 0 coins")
+	assert_eq(GameManager.compute_win_reward_coins("BOSS", 3, 0, false), 0, "BOSS first clear must award 0 coins")
+	assert_eq(GameManager.compute_win_reward_coins("BOSS", 2, 0, true), 0, "BOSS replay must award 0 coins")
+
+	# CLASSIC first clear tiers
+	assert_eq(GameManager.compute_win_reward_coins("CLASSIC", 1, 0, false), 15, "CLASSIC 1-star first clear")
+	assert_eq(GameManager.compute_win_reward_coins("CLASSIC", 2, 0, false), 25, "CLASSIC 2-star first clear")
+	assert_eq(GameManager.compute_win_reward_coins("CLASSIC", 3, 0, false), 40, "CLASSIC 3-star first clear")
+
+	# CLASSIC replay without star upgrade
+	assert_eq(GameManager.compute_win_reward_coins("CLASSIC", 1, 3, true), 5, "CLASSIC 1-star replay")
+	assert_eq(GameManager.compute_win_reward_coins("CLASSIC", 2, 3, true), 8, "CLASSIC 2-star replay")
+	assert_eq(GameManager.compute_win_reward_coins("CLASSIC", 3, 3, true), 10, "CLASSIC 3-star replay")
+
+	# CLASSIC replay WITH star upgrade pays difference when larger than replay tier
+	assert_eq(GameManager.compute_win_reward_coins("CLASSIC", 3, 1, true), 25, "CLASSIC 1->3 upgrade delta")
+	assert_eq(GameManager.compute_win_reward_coins("CLASSIC", 2, 1, true), 10, "CLASSIC 1->2 upgrade delta")
+	assert_eq(GameManager.compute_win_reward_coins("CLASSIC", 3, 2, true), 15, "CLASSIC 2->3 upgrade delta")
+
+	# SKY_FALL first clear, replay (no full-reward farm exploit), and upgrade delta
+	assert_eq(GameManager.compute_win_reward_coins("SKY_FALL", 1, 0, false), 20, "SKY_FALL 1-star first clear")
+	assert_eq(GameManager.compute_win_reward_coins("SKY_FALL", 2, 0, false), 30, "SKY_FALL 2-star first clear")
+	assert_eq(GameManager.compute_win_reward_coins("SKY_FALL", 3, 0, false), 45, "SKY_FALL 3-star first clear")
+	assert_eq(GameManager.compute_win_reward_coins("SKY_FALL", 1, 3, true), 6, "SKY_FALL 1-star replay")
+	assert_eq(GameManager.compute_win_reward_coins("SKY_FALL", 2, 3, true), 9, "SKY_FALL 2-star replay")
+	assert_eq(GameManager.compute_win_reward_coins("SKY_FALL", 3, 3, true), 12, "SKY_FALL 3-star replay")
+	assert_eq(GameManager.compute_win_reward_coins("SKY_FALL", 3, 1, true), 25, "SKY_FALL 1->3 upgrade delta")
 
 func _test_save_manager_deep_merge_atomic_and_daily_reset() -> void:
 	# 1. Deep-merge & type validation on partial/corrupt JSON

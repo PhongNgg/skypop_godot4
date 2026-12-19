@@ -485,32 +485,33 @@ func build(cfg: Dictionary) -> void:
 		UiTheme.style_game_text(sc_lbl, Color("#FFFBEB"), Color("#0C4A6E"), 7, Color("#082F49"), Vector2i(0, 3))
 		score_pill.add_child(sc_lbl)
 
-		var coin_pill_box := PanelContainer.new()
-		coin_pill_box.custom_minimum_size = Vector2(210.0 * s, 80.0 * s)
-		coin_pill_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		UiTheme.style_hud_counter_pill(coin_pill_box)
-		stat_row.add_child(coin_pill_box)
+		if reward_coins > 0:
+			var coin_pill_box := PanelContainer.new()
+			coin_pill_box.custom_minimum_size = Vector2(210.0 * s, 80.0 * s)
+			coin_pill_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			UiTheme.style_hud_counter_pill(coin_pill_box)
+			stat_row.add_child(coin_pill_box)
 
-		var coin_grp := HBoxContainer.new()
-		coin_grp.alignment = BoxContainer.ALIGNMENT_CENTER
-		coin_grp.add_theme_constant_override("separation", int(roundf(10.0 * s)))
-		coin_grp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		coin_pill_box.add_child(coin_grp)
+			var coin_grp := HBoxContainer.new()
+			coin_grp.alignment = BoxContainer.ALIGNMENT_CENTER
+			coin_grp.add_theme_constant_override("separation", int(roundf(10.0 * s)))
+			coin_grp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			coin_pill_box.add_child(coin_grp)
 
-		var coin_ic := TextureRect.new()
-		coin_ic.texture = COIN_TEX
-		coin_ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		coin_ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		coin_ic.custom_minimum_size = Vector2(48.0 * s, 48.0 * s)
-		coin_ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		coin_grp.add_child(coin_ic)
+			var coin_ic := TextureRect.new()
+			coin_ic.texture = COIN_TEX
+			coin_ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			coin_ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			coin_ic.custom_minimum_size = Vector2(48.0 * s, 48.0 * s)
+			coin_ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			coin_grp.add_child(coin_ic)
 
-		coin_val_lbl = Label.new()
-		coin_val_lbl.text = "+%d" % reward_coins
-		coin_val_lbl.add_theme_font_size_override("font_size", int(roundf(40.0 * s)))
-		coin_val_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		UiTheme.style_game_text(coin_val_lbl, UiTheme.GAME_TEXT_FILL, UiTheme.GAME_TEXT_OUTLINE, 7, UiTheme.GAME_TEXT_EXTRUDE, Vector2i(0, 3))
-		coin_grp.add_child(coin_val_lbl)
+			coin_val_lbl = Label.new()
+			coin_val_lbl.text = "+%d" % reward_coins
+			coin_val_lbl.add_theme_font_size_override("font_size", int(roundf(40.0 * s)))
+			coin_val_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			UiTheme.style_game_text(coin_val_lbl, UiTheme.GAME_TEXT_FILL, UiTheme.GAME_TEXT_OUTLINE, 7, UiTheme.GAME_TEXT_EXTRUDE, Vector2i(0, 3))
+			coin_grp.add_child(coin_val_lbl)
 
 		if chest_icon != null and not chest_text.is_empty():
 			var ch_row := HBoxContainer.new()

@@ -354,6 +354,27 @@ static func compute_classic_stars(shots_used: int, limits: PackedInt32Array) -> 
 			return 2
 	return 1
 
+static func compute_win_reward_coins(mode: String, stars: int, prev_stars: int, was_cleared: bool) -> int:
+	if mode == "TIMED" or mode == "BOSS":
+		return 0
+	var clamped_stars: int = clampi(stars, 1, 3)
+	var clamped_prev: int = clampi(prev_stars, 0, 3)
+	var first_clear_tiers: Array[int]
+	var replay_tiers: Array[int]
+	if mode == "SKY_FALL":
+		first_clear_tiers = [0, 20, 30, 45]
+		replay_tiers = [0, 6, 9, 12]
+	else:
+		first_clear_tiers = [0, 15, 25, 40]
+		replay_tiers = [0, 5, 8, 10]
+	if not was_cleared:
+		return first_clear_tiers[clamped_stars]
+	var replay_reward: int = replay_tiers[clamped_stars]
+	if clamped_stars > clamped_prev:
+		var upgrade_delta: int = first_clear_tiers[clamped_stars] - first_clear_tiers[clamped_prev]
+		return maxi(replay_reward, upgrade_delta)
+	return replay_reward
+
 func start_level(level_id: int) -> void:
 	play_mode = "CLASSIC"
 	current_level_id = maxi(1, level_id)

@@ -75,7 +75,7 @@ func _get_now_sec() -> float:
 
 
 func _is_gameplay_reward_placement(placement: String) -> bool:
-	return placement == "win_double_coins" or placement == "lose_extra"
+	return placement == "win_double_coins" or placement == "lose_extra" or placement.begins_with("booster_refill")
 
 
 func _ready() -> void:
