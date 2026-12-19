@@ -375,3 +375,45 @@ msgstr "Xem Ads (+%d)"
 
 msgid "BOOSTER_EMPTY_CANCEL"
 msgstr "Đóng"
+
+msgid "IAP_REMOVE_ADS_TITLE"
+msgstr "XÓA QUẢNG CÁO"
+
+msgid "IAP_REMOVE_ADS_DESC"
+msgstr "Tắt vĩnh viễn quảng cáo banner & xen kẽ. Video nhận thưởng tùy chọn vẫn giữ nguyên."
+
+msgid "IAP_REMOVE_ADS_BTN"
+msgstr "Mua %s"
+
+msgid "IAP_REMOVE_ADS_BTN_FALLBACK"
+msgstr "Xóa quảng cáo"
+
+msgid "IAP_REMOVE_ADS_OWNED"
+msgstr "ĐÃ SỞ HỮU"
+
+msgid "IAP_REMOVE_ADS_OWNED_DESC"
+msgstr "Quảng cáo banner & xen kẽ đã tắt vĩnh viễn. Cảm ơn bạn!"
+
+msgid "IAP_RESTORE_PURCHASES"
+msgstr "Khôi phục giao dịch"
+
+msgid "IAP_SUCCESS"
+msgstr "Đã xóa quảng cáo! Cảm ơn bạn đã ủng hộ SkyPop!"
+
+msgid "IAP_PENDING"
+msgstr "Giao dịch đang chờ Google Play xác nhận."
+
+msgid "IAP_RESTORE_OK"
+msgstr "Đã khôi phục! Quảng cáo đã được tắt."
+
+msgid "IAP_RESTORE_EMPTY"
+msgstr "Không tìm thấy giao dịch Xóa quảng cáo trước đó."
+
+msgid "IAP_CANCELLED"
+msgstr "Đã hủy giao dịch."
+
+msgid "IAP_ERROR_UNAVAILABLE"
+msgstr "Cửa hàng tạm thời không khả dụng. Vui lòng thử lại sau."
+
+msgid "IAP_ERROR_FAILED"
+msgstr "Giao dịch thất bại. Vui lòng thử lại."

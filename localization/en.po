@@ -375,3 +375,45 @@ msgstr "Watch Ad (+%d)"
 
 msgid "BOOSTER_EMPTY_CANCEL"
 msgstr "Close"
+
+msgid "IAP_REMOVE_ADS_TITLE"
+msgstr "REMOVE ADS"
+
+msgid "IAP_REMOVE_ADS_DESC"
+msgstr "Removes banner & interstitial ads forever. Optional reward videos stay available."
+
+msgid "IAP_REMOVE_ADS_BTN"
+msgstr "Buy %s"
+
+msgid "IAP_REMOVE_ADS_BTN_FALLBACK"
+msgstr "Remove Ads"
+
+msgid "IAP_REMOVE_ADS_OWNED"
+msgstr "OWNED"
+
+msgid "IAP_REMOVE_ADS_OWNED_DESC"
+msgstr "Banner & interstitial ads are permanently disabled. Thank you!"
+
+msgid "IAP_RESTORE_PURCHASES"
+msgstr "Restore Purchases"
+
+msgid "IAP_SUCCESS"
+msgstr "Ads removed! Thank you for supporting SkyPop!"
+
+msgid "IAP_PENDING"
+msgstr "Purchase pending confirmation from Google Play."
+
+msgid "IAP_RESTORE_OK"
+msgstr "Purchases restored! Ads have been removed."
+
+msgid "IAP_RESTORE_EMPTY"
+msgstr "No previous Remove Ads purchase found."
+
+msgid "IAP_CANCELLED"
+msgstr "Purchase cancelled."
+
+msgid "IAP_ERROR_UNAVAILABLE"
+msgstr "Store unavailable right now. Please try again later."
+
+msgid "IAP_ERROR_FAILED"
+msgstr "Purchase failed. Please try again."

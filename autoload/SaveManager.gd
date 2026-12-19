@@ -266,6 +266,19 @@ func toggle_all_sound() -> bool:
 	EventBus.settings_changed.emit()
 	return next_val
 
+func is_ads_removed() -> bool:
+	return bool(data.get("remove_ads", false))
+
+func set_ads_removed(removed: bool, save_immediately: bool = true) -> void:
+	if is_ads_removed() == removed:
+		return
+	data["remove_ads"] = removed
+	if save_immediately:
+		save_now()
+	else:
+		_dirty = true
+	EventBus.ads_removed_changed.emit(removed)
+
 func add_coins(amount: int, save_immediately: bool = true) -> void:
 	data["coins"] = max(0, int(data["coins"]) + amount)
 	if save_immediately:

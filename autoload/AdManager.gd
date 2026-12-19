@@ -79,6 +79,8 @@ func _is_gameplay_reward_placement(placement: String) -> bool:
 
 
 func _ready() -> void:
+	if not EventBus.ads_removed_changed.is_connected(_on_ads_removed_changed):
+		EventBus.ads_removed_changed.connect(_on_ads_removed_changed)
 	_is_android_runtime = (OS.get_name() == "Android") and Engine.has_singleton("PoingGodotAdMob")
 	if not _is_android_runtime:
 		print("[AdManager] Running in mock/editor mode (Android AdMob Production IDs ready).")
@@ -91,6 +93,8 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	if has_node("/root/EventBus") and EventBus.ads_removed_changed.is_connected(_on_ads_removed_changed):
+		EventBus.ads_removed_changed.disconnect(_on_ads_removed_changed)
 	if has_node("/root/AudioManager"):
 		AudioManager.set_ad_audio_paused(false)
 	_destroy_interstitial()
@@ -113,6 +117,12 @@ func _setup_callbacks() -> void:
 	_banner_listener = AdListener.new()
 	_banner_listener.on_ad_loaded = func() -> void:
 		print("[AdManager] Banner loaded.")
+		if is_ads_removed():
+			if _ad_view != null:
+				_ad_view.hide()
+				_ad_view.destroy()
+				_ad_view = null
+			return
 		if not _banner_visible and _ad_view != null:
 			_ad_view.hide()
 	_banner_listener.on_ad_failed_to_load = func(err: LoadAdError) -> void:
@@ -121,6 +131,13 @@ func _setup_callbacks() -> void:
 	_interstitial_load_cb = InterstitialAdLoadCallback.new()
 	_interstitial_load_cb.on_ad_loaded = func(ad: InterstitialAd) -> void:
 		_interstitial_loading = false
+		if is_ads_removed():
+			if ad != null:
+				ad.destroy()
+			_interstitial_ad = null
+			_interstitial_loaded_at_sec = -999.0
+			print("[AdManager] Interstitial discarded on load (remove_ads active).")
+			return
 		_interstitial_retry_attempt = 0
 		_interstitial_loaded_at_sec = _get_now_sec()
 		_interstitial_ad = ad
@@ -336,6 +353,24 @@ func _schedule_retry_interstitial() -> void:
 		_interstitial_retry_pending = false
 		_load_interstitial()
 	)
+
+
+func _on_ads_removed_changed(removed: bool) -> void:
+	if removed:
+		apply_ads_removed()
+
+
+func apply_ads_removed() -> void:
+	hide_banner()
+	if _ad_view != null:
+		_ad_view.destroy()
+		_ad_view = null
+	_destroy_interstitial()
+	_interstitial_loading = false
+	_interstitial_retry_pending = false
+	_interstitial_retry_attempt = 0
+	EventBus.banner_height_changed.emit(0)
+	print("[AdManager] Applied remove_ads: banner and interstitial torn down.")
 
 
 func is_ads_removed() -> bool:
