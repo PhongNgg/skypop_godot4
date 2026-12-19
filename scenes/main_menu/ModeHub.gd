@@ -1203,6 +1203,63 @@ func _spawn_shop_buy_feedback(host_card: Control, s: float) -> void:
 	tw.tween_property(fb, "modulate:a", 0.0, 0.55).set_delay(0.12)
 	tw.chain().tween_callback(fb.queue_free)
 
+func _show_iap_success_popup(s: float) -> void:
+	if not is_instance_valid(popup_host) or popup_host.has_node("IapSuccessPopup"):
+		return
+	var ok_popup := SkyPopupCard.new()
+	ok_popup.name = "IapSuccessPopup"
+	ok_popup.z_index = 40
+	ok_popup.setup("SHOP", tr("IAP_SUCCESS_TITLE"), IC_NO_ADS, true, true)
+	ok_popup.set_preferred_body_height(340.0)
+	popup_host.add_child(ok_popup)
+
+	var body: VBoxContainer = ok_popup.body_vbox
+	body.alignment = BoxContainer.ALIGNMENT_CENTER
+	body.add_theme_constant_override("separation", int(roundf(20.0 * s)))
+
+	var icon_wrap := CenterContainer.new()
+	icon_wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	icon_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	body.add_child(icon_wrap)
+
+	var icon := TextureRect.new()
+	var ic_sz: float = 148.0 * s
+	icon.texture = IC_NO_ADS
+	icon.custom_minimum_size = Vector2(ic_sz, ic_sz)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var mat := ShaderMaterial.new()
+	mat.shader = SHOP_ICON_POP_SHADER
+	mat.set_shader_parameter("glow_color", Color(1.0, 0.92, 0.52, 0.52))
+	mat.set_shader_parameter("outline_uv", 0.015)
+	mat.set_shader_parameter("shadow_offset_uv", Vector2(0.0, 0.036))
+	icon.material = mat
+	icon_wrap.add_child(icon)
+
+	var msg_lbl := Label.new()
+	msg_lbl.text = tr("IAP_SUCCESS")
+	msg_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	msg_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	msg_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	msg_lbl.add_theme_font_size_override("font_size", int(roundf(34.0 * s)))
+	msg_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UiTheme.style_label(msg_lbl, Color("#E2E8F0"))
+	body.add_child(msg_lbl)
+
+	var ok_btn := Button.new()
+	ok_btn.custom_minimum_size = Vector2(0.0, 112.0 * s)
+	ok_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ok_btn.add_theme_font_size_override("font_size", int(roundf(40.0 * s)))
+	ok_btn.text = tr("IAP_SUCCESS_OK")
+	UiTheme.style_glossy_cta(ok_btn, Color("#16A34A"), Color("#86EFAC"), Color(0.13, 0.77, 0.37, 0.44), int(roundf(26.0 * s)))
+	UiTheme.attach_press_bounce(ok_btn)
+	ok_btn.pressed.connect(func() -> void:
+		EventBus.sfx_requested.emit("ui_click", 1.0)
+		ok_popup.close_popup()
+	)
+	ok_popup.footer_vbox.add_child(ok_btn)
+
 func _spawn_iap_feedback(host: Control, message: String, fill_color: Color, s: float) -> void:
 	if not is_instance_valid(host):
 		return
@@ -1395,7 +1452,7 @@ func _open_shop_popup() -> void:
 	var on_iap_succeeded := func(_pid: String) -> void:
 		refresh_iap_state.call()
 		EventBus.sfx_requested.emit("coin", 1.15)
-		_spawn_iap_feedback(popup, tr("IAP_SUCCESS"), Color("#86EFAC"), s)
+		_show_iap_success_popup(s)
 	var on_iap_pending := func(_pid: String) -> void:
 		refresh_iap_state.call()
 		_spawn_iap_feedback(popup, tr("IAP_PENDING"), Color("#FEF08A"), s)

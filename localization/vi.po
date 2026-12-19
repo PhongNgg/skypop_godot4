@@ -400,6 +400,12 @@ msgstr "Khôi phục giao dịch"
 msgid "IAP_SUCCESS"
 msgstr "Đã xóa quảng cáo! Cảm ơn bạn đã ủng hộ SkyPop!"
 
+msgid "IAP_SUCCESS_TITLE"
+msgstr "MUA THÀNH CÔNG"
+
+msgid "IAP_SUCCESS_OK"
+msgstr "OK"
+
 msgid "IAP_PENDING"
 msgstr "Giao dịch đang chờ Google Play xác nhận."
 

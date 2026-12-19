@@ -400,6 +400,12 @@ msgstr "Restore Purchases"
 msgid "IAP_SUCCESS"
 msgstr "Ads removed! Thank you for supporting SkyPop!"
 
+msgid "IAP_SUCCESS_TITLE"
+msgstr "PURCHASE SUCCESSFUL"
+
+msgid "IAP_SUCCESS_OK"
+msgstr "OK"
+
 msgid "IAP_PENDING"
 msgstr "Purchase pending confirmation from Google Play."
 
