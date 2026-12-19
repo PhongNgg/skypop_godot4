@@ -1373,6 +1373,7 @@ func _open_shop_popup() -> void:
 	var iap_ic_sz: float = 112.0 * s
 	iap_icon.texture = IC_NO_ADS
 	iap_icon.custom_minimum_size = Vector2(iap_ic_sz, iap_ic_sz)
+	iap_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	iap_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	iap_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	iap_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1386,12 +1387,15 @@ func _open_shop_popup() -> void:
 
 	var iap_text_vb := VBoxContainer.new()
 	iap_text_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	iap_text_vb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	iap_text_vb.alignment = BoxContainer.ALIGNMENT_CENTER
 	iap_text_vb.add_theme_constant_override("separation", int(roundf(6.0 * s)))
 	iap_text_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	iap_top.add_child(iap_text_vb)
 
 	var iap_title_lbl := Label.new()
 	iap_title_lbl.text = tr("IAP_REMOVE_ADS_TITLE")
+	iap_title_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	iap_title_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	iap_title_lbl.add_theme_font_size_override("font_size", shop_item_title_sz)
 	iap_title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1399,6 +1403,7 @@ func _open_shop_popup() -> void:
 	iap_text_vb.add_child(iap_title_lbl)
 
 	var iap_desc_lbl := Label.new()
+	iap_desc_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	iap_desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	iap_desc_lbl.add_theme_font_size_override("font_size", shop_item_sub_sz)
 	iap_desc_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE

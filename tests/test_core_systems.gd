@@ -22,6 +22,7 @@ func run_all() -> void:
 	_test_ad_manager_interstitial_rules()
 	_test_win_reward_coins()
 	_test_remove_ads_and_billing_state_machine()
+	_test_ui_theme_texture_invariants()
 
 	# Clean up isolated test files & restore SaveManager without ever touching real user://save_data.json
 	for p: String in [TEST_SAVE_PATH, TEST_SAVE_TMP_PATH, TEST_SAVE_BAD_PATH]:
@@ -1065,3 +1066,40 @@ func _test_remove_ads_and_billing_state_machine() -> void:
 	SaveManager.data["remove_ads"] = orig_remove_ads
 	if not had_ads_removed_conn and EventBus.ads_removed_changed.is_connected(AdManager._on_ads_removed_changed):
 		EventBus.ads_removed_changed.disconnect(AdManager._on_ads_removed_changed)
+
+func _test_ui_theme_texture_invariants() -> void:
+	# 1. style_glossy_cta invariants (9-slice margins cover rounded corners, fit small buttons, opaque disabled)
+	var btn := Button.new()
+	UiTheme.style_glossy_cta(btn, Color("#D97706"), Color("#FDE047"))
+	var sb_n: StyleBoxTexture = btn.get_theme_stylebox("normal") as StyleBoxTexture
+	var sb_d: StyleBoxTexture = btn.get_theme_stylebox("disabled") as StyleBoxTexture
+	assert_true(sb_n != null and sb_n.texture != null, "style_glossy_cta normal must be StyleBoxTexture")
+	assert_true(sb_d != null and sb_d.texture != null, "style_glossy_cta disabled must be StyleBoxTexture")
+	var tex_w: float = float(sb_n.texture.get_width())
+	var tex_h: float = float(sb_n.texture.get_height())
+	assert_true(sb_n.texture_margin_left >= 26.0 and sb_n.texture_margin_right >= 26.0, "glossy CTA horizontal margins must cover outer corner radius (26)")
+	assert_true(sb_n.texture_margin_top >= 26.0 and sb_n.texture_margin_bottom >= 26.0, "glossy CTA vertical margins must cover outer corner radius (26)")
+	assert_true(sb_n.texture_margin_top + sb_n.texture_margin_bottom < tex_h, "glossy CTA top+bottom margins must be < tex_h")
+	assert_true(sb_n.texture_margin_top + sb_n.texture_margin_bottom < 78.0, "glossy CTA top+bottom margins must be < 78px for compact buttons (s=0.85)")
+	assert_true(sb_n.texture_margin_left + sb_n.texture_margin_right < tex_w, "glossy CTA left+right margins must be < tex_w")
+	assert_true(sb_n.texture_margin_left + sb_n.texture_margin_right < 96.0, "glossy CTA left+right margins must be < 96px for close_btn")
+	assert_true(is_equal_approx(sb_d.modulate_color.a, 1.0), "glossy CTA disabled modulate alpha must be 1.0")
+	btn.free()
+
+	# 2. style_progress_bar invariants (cap margins >= cap radius 18px on H=36)
+	var bar := ProgressBar.new()
+	UiTheme.style_progress_bar(bar, Color("#F59E0B"))
+	var sb_fill: StyleBoxTexture = bar.get_theme_stylebox("fill") as StyleBoxTexture
+	assert_true(sb_fill != null and sb_fill.texture != null, "style_progress_bar fill must be StyleBoxTexture")
+	var bar_rad: float = float(sb_fill.texture.get_height()) * 0.5
+	assert_true(sb_fill.texture_margin_left >= bar_rad, "progress bar margin_left must be >= cap radius")
+	assert_true(sb_fill.texture_margin_right >= bar_rad, "progress bar margin_right must be >= cap radius")
+	bar.free()
+
+	# 3. make_play_orb_style invariants (margins cover corner radius without exceeding texture size)
+	var orb_sb: StyleBoxTexture = UiTheme.make_play_orb_style(false, 19)
+	assert_true(orb_sb.texture != null, "make_play_orb_style must have texture")
+	var orb_sz: float = float(orb_sb.texture.get_width())
+	assert_true(orb_sb.texture_margin_left >= 24.0 and orb_sb.texture_margin_right >= 24.0, "play orb margins must cover corner radius")
+	assert_true(orb_sb.texture_margin_left + orb_sb.texture_margin_right < orb_sz, "play orb horizontal margins must be < texture width")
+	assert_true(orb_sb.texture_margin_top + orb_sb.texture_margin_bottom < orb_sz, "play orb vertical margins must be < texture height")

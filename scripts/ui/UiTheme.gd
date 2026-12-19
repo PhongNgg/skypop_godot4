@@ -266,6 +266,10 @@ static func make_play_orb_style(muted: bool = false, pad: int = 19, tint: Color 
 	var sb := StyleBoxTexture.new()
 	sb.texture = _get_play_orb_texture(muted)
 	sb.modulate_color = tint
+	sb.texture_margin_left = 24.0
+	sb.texture_margin_right = 24.0
+	sb.texture_margin_top = 24.0
+	sb.texture_margin_bottom = 24.0
 	sb.content_margin_left = pad
 	sb.content_margin_right = pad
 	sb.content_margin_top = pad + press_shift
@@ -296,13 +300,13 @@ static func _get_glossy_pill_texture(bg_col: Color) -> ImageTexture:
 	var bytes: PackedByteArray = PackedByteArray()
 	bytes.resize(W * H * 4)
 	var cx: float = W * 0.5
-	var cy: float = H * 0.5 - 2.0
+	var cy: float = 46.0
 	var out_hx: float = W * 0.5 - 4.0
-	var out_hy: float = H * 0.5 - 5.0
-	var out_r: float = out_hy * 0.80
+	var out_hy: float = 40.0
+	var out_r: float = 26.0
 	var in_hx: float = out_hx - 11.0
-	var in_hy: float = out_hy - 10.0
-	var in_r: float = in_hy * 0.78
+	var in_hy: float = 30.0
+	var in_r: float = 18.0
 
 	# Bright pastel sky-blue outer 3D rim matching reference PLAY button
 	var c_fr_top := Color("#A5F3FC")
@@ -346,27 +350,25 @@ static func _get_glossy_pill_texture(bg_col: Color) -> ImageTexture:
 						col = col.lerp(c_fr_bot, (ty - 0.60) / 0.40)
 				else:
 					var ct: float = clampf((py + 2.0 + in_hy) / (in_hy * 2.0), 0.0, 1.0)
-					col = c_top.lerp(c_mid, clampf(ct * 1.35, 0.0, 1.0))
-					if ct > 0.72:
-						col = col.lerp(c_bot, (ct - 0.72) / 0.28)
-					# Glossy upper half reflection band
-					if ct < 0.46 and d_in < -2.5:
-						var dome: float = clampf((0.46 - ct) / 0.46, 0.0, 1.0)
-						col = col.lerp(Color("#FFFFFF"), dome * 0.26)
-					# Signature twin white specular highlights in top-left (inside unstretched left margin)
-					var s1x: float = (px + in_hx - 32.0) / 20.0
-					var s1y: float = (py + in_hy - 7.5) / 4.2
+					col = c_top.lerp(c_mid, smoothstep(0.0, 0.74, ct))
+					col = col.lerp(c_bot, smoothstep(0.68, 1.0, ct))
+					# Glossy upper half reflection band (smooth transition to avoid horizontal seams on stretch)
+					var dome_mask: float = smoothstep(1.5, 5.5, -d_in) * (1.0 - smoothstep(0.18, 0.56, ct))
+					col = col.lerp(Color("#FFFFFF"), dome_mask * 0.26)
+					# Signature twin white specular highlights in top-left (strictly inside left margin < 47px)
+					var s1x: float = (px + in_hx - 16.0) / 8.0
+					var s1y: float = (py + 2.0 + in_hy - 6.5) / 3.8
 					var d1: float = s1x * s1x + s1y * s1y
 					if d1 < 1.0:
 						col = col.lerp(Color("#FFFFF8"), pow(1.0 - d1, 1.2) * 0.90)
-					var s2x: float = (px + in_hx - 62.0) / 7.5
-					var s2y: float = (py + in_hy - 7.5) / 3.8
+					var s2x: float = (px + in_hx - 28.0) / 3.0
+					var s2y: float = (py + 2.0 + in_hy - 6.5) / 3.4
 					var d2: float = s2x * s2x + s2y * s2y
 					if d2 < 1.0:
 						col = col.lerp(Color("#FFFFF8"), pow(1.0 - d2, 1.2) * 0.88)
-					# Deep bottom bevel rim inside the candy core
-					if d_in > -4.0 and py > 4.0:
-						col = col.darkened(0.22)
+					# Deep bottom bevel rim inside the candy core (smoothstep transition)
+					var bevel_mask: float = smoothstep(-5.5, -1.0, d_in) * smoothstep(2.0, 12.0, py)
+					col = col.lerp(col.darkened(0.22), bevel_mask)
 
 				var out_a: float = cov + out_col.a * (1.0 - cov)
 				if out_a > 0.001:
@@ -393,10 +395,10 @@ static func style_glossy_cta(btn: Button, bg: Color, _border: Color, _glow_col: 
 		var sb := StyleBoxTexture.new()
 		sb.texture = _get_glossy_pill_texture(tex_col)
 		sb.modulate_color = tint
-		sb.texture_margin_left = 74.0
-		sb.texture_margin_right = 46.0
-		sb.texture_margin_top = 30.0
-		sb.texture_margin_bottom = 34.0
+		sb.texture_margin_left = 47.0
+		sb.texture_margin_right = 47.0
+		sb.texture_margin_top = 34.0
+		sb.texture_margin_bottom = 40.0
 		sb.content_margin_left = 26
 		sb.content_margin_right = 26
 		sb.content_margin_top = 12 + shift_y
@@ -405,7 +407,7 @@ static func style_glossy_cta(btn: Button, bg: Color, _border: Color, _glow_col: 
 	btn.add_theme_stylebox_override("normal", mk.call(bg, Color.WHITE, 0))
 	btn.add_theme_stylebox_override("hover", mk.call(bg, Color(1.08, 1.06, 1.04, 1.0), 0))
 	btn.add_theme_stylebox_override("pressed", mk.call(bg, Color(0.90, 0.88, 0.88, 1.0), 3))
-	btn.add_theme_stylebox_override("disabled", mk.call(Color("#64748B"), Color(0.92, 0.95, 1.0, 0.90), 0))
+	btn.add_theme_stylebox_override("disabled", mk.call(Color("#64748B"), Color(0.92, 0.95, 1.0, 1.0), 0))
 	btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	btn.add_theme_font_override("font", get_cartoon_font())
 	btn.add_theme_color_override("font_color", Color("#FFFFFF"))
@@ -486,8 +488,8 @@ static func style_progress_bar(bar: ProgressBar, fill_col: Color, bg_col: Color 
 	sb_bg.set_corner_radius_all(radius)
 	var sb_fill := StyleBoxTexture.new()
 	sb_fill.texture = _get_striped_bar_texture(fill_col)
-	sb_fill.texture_margin_left = 14.0
-	sb_fill.texture_margin_right = 14.0
+	sb_fill.texture_margin_left = 20.0
+	sb_fill.texture_margin_right = 20.0
 	sb_fill.texture_margin_top = 4.0
 	sb_fill.texture_margin_bottom = 4.0
 	sb_fill.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
@@ -540,6 +542,43 @@ static func _make_rounded_rect_poly(rect: Rect2, radius: float, segs_per_corner:
 			pts.append(c + Vector2(cos(a) * r, sin(a) * r))
 	return pts
 
+static func _draw_aa_polygon(canvas: Control, pts: PackedVector2Array, col: Color, aa_width: float = 1.6) -> void:
+	if pts.size() < 3:
+		return
+	canvas.draw_colored_polygon(pts, col)
+	var closed := PackedVector2Array(pts)
+	closed.append(pts[0])
+	var edge_col: Color = col if col.a >= 0.99 else Color(col.r, col.g, col.b, col.a * 0.5)
+	canvas.draw_polyline(closed, edge_col, aa_width, true)
+
+static func _draw_aa_gradient_polygon(canvas: Control, pts: PackedVector2Array, cols: PackedColorArray, aa_width: float = 1.6) -> void:
+	if pts.size() < 3 or cols.size() != pts.size():
+		return
+	canvas.draw_polygon(pts, cols)
+	var closed_pts := PackedVector2Array(pts)
+	closed_pts.append(pts[0])
+	var closed_cols := PackedColorArray(cols)
+	closed_cols.append(cols[0])
+	canvas.draw_polyline_colors(closed_pts, closed_cols, aa_width, true)
+
+static func _draw_aa_circle(canvas: Control, center: Vector2, radius: float, col: Color, segs: int = 28, aa_width: float = 1.8) -> void:
+	var pts := PackedVector2Array()
+	pts.resize(segs)
+	for i: int in range(segs):
+		var a: float = TAU * float(i) / float(segs)
+		pts[i] = center + Vector2(cos(a) * radius, sin(a) * radius)
+	_draw_aa_polygon(canvas, pts, col, aa_width)
+
+static func _draw_vertical_gradient_rounded_rect(canvas: Control, rect: Rect2, radius: float, segs_per_corner: int, col_top: Color, col_bot: Color) -> void:
+	var pts: PackedVector2Array = _make_rounded_rect_poly(rect, radius, segs_per_corner)
+	var cols := PackedColorArray()
+	cols.resize(pts.size())
+	var h: float = maxf(1.0, rect.size.y)
+	for i: int in range(pts.size()):
+		var t: float = clampf((pts[i].y - rect.position.y) / h, 0.0, 1.0)
+		cols[i] = col_top.lerp(col_bot, t)
+	_draw_aa_gradient_polygon(canvas, pts, cols, 1.6)
+
 static func draw_sky_dialog_frame(canvas: Control, sz: Vector2, is_defeat: bool = false) -> void:
 	if sz.x < 60.0 or sz.y < 60.0:
 		return
@@ -548,27 +587,24 @@ static func draw_sky_dialog_frame(canvas: Control, sz: Vector2, is_defeat: bool 
 	var groove_w: float = 5.0
 
 	# 1. Soft drop shadow beneath the whole dialog frame
-	canvas.draw_colored_polygon(_make_rounded_rect_poly(Rect2(Vector2(0.0, 12.0), sz), r_out, 6), Color(0.01, 0.08, 0.22, 0.42))
+	_draw_aa_polygon(canvas, _make_rounded_rect_poly(Rect2(Vector2(0.0, 12.0), sz), r_out, 10), Color(0.01, 0.08, 0.22, 0.42), 1.6)
 
-	# 2. Thick pastel sky-blue 3D outer frame (bottom darker bevel -> bright top)
-	canvas.draw_colored_polygon(_make_rounded_rect_poly(Rect2(Vector2.ZERO, sz), r_out, 7), Color("#38BDF8"))
-	canvas.draw_colored_polygon(_make_rounded_rect_poly(Rect2(Vector2(0.0, 0.0), Vector2(sz.x, sz.y - 8.0)), r_out, 7), Color("#7DD3FC"))
-	canvas.draw_colored_polygon(_make_rounded_rect_poly(Rect2(Vector2(4.0, 3.0), Vector2(sz.x - 8.0, sz.y * 0.46)), r_out - 4.0, 6), Color("#BAE6FD"))
+	# 2. Thick pastel sky-blue 3D outer frame (bottom darker bevel -> smooth vertical gradient)
+	_draw_aa_polygon(canvas, _make_rounded_rect_poly(Rect2(Vector2.ZERO, sz), r_out, 10), Color("#38BDF8"), 1.6)
+	_draw_vertical_gradient_rounded_rect(canvas, Rect2(Vector2.ZERO, Vector2(sz.x, sz.y - 8.0)), r_out, 10, Color("#BAE6FD"), Color("#7DD3FC"))
 
 	# 3. Crisp recessed inner ocean-blue bevel border
 	var groove_rect := Rect2(Vector2(rim_w, rim_w), sz - Vector2(rim_w * 2.0, rim_w * 2.0 + 4.0))
-	canvas.draw_colored_polygon(_make_rounded_rect_poly(groove_rect, r_out - rim_w * 0.65, 6), Color("#0284C7"))
+	_draw_aa_polygon(canvas, _make_rounded_rect_poly(groove_rect, r_out - rim_w * 0.65, 10), Color("#0284C7"), 1.6)
 
-	# 4. Deep ocean-blue dialog interior (vertical depth gradient via layered bands)
+	# 4. Deep ocean-blue dialog interior (smooth per-vertex vertical gradient, no hard bands)
 	var in_rect := Rect2(groove_rect.position + Vector2(groove_w, groove_w), groove_rect.size - Vector2(groove_w * 2.0, groove_w * 2.0))
 	var in_r: float = maxf(14.0, r_out - rim_w - 4.0)
 	var bg_bot: Color = Color("#0369A1") if not is_defeat else Color("#075985")
 	var bg_top: Color = Color("#0B3B8C") if not is_defeat else Color("#1E2952")
-	canvas.draw_colored_polygon(_make_rounded_rect_poly(in_rect, in_r, 6), bg_bot)
-	canvas.draw_colored_polygon(_make_rounded_rect_poly(Rect2(in_rect.position, Vector2(in_rect.size.x, in_rect.size.y * 0.58)), in_r, 6), bg_bot.lerp(bg_top, 0.55))
-	canvas.draw_colored_polygon(_make_rounded_rect_poly(Rect2(in_rect.position, Vector2(in_rect.size.x, in_rect.size.y * 0.34)), in_r, 6), bg_top)
+	_draw_vertical_gradient_rounded_rect(canvas, in_rect, in_r, 10, bg_top, bg_bot)
 
-	# 5. Crisp diagonal sky-blue stripes clipped neatly inside the inner dialog rect
+	# 5. Crisp diagonal sky-blue stripes clipped neatly inside the inner dialog rect (with AA edges)
 	var x0_lim: float = in_rect.position.x + 8.0
 	var x1_lim: float = in_rect.position.x + in_rect.size.x - 8.0
 	var y0_lim: float = in_rect.position.y + 8.0
@@ -589,7 +625,7 @@ static func draw_sky_dialog_frame(canvas: Control, sz: Vector2, is_defeat: bool 
 			Vector2(clampf(c, x0_lim, x1_lim), y1_lim),
 			Vector2(clampf(d, x0_lim, x1_lim), y1_lim),
 		])
-		canvas.draw_colored_polygon(poly, stripe_col)
+		_draw_aa_polygon(canvas, poly, stripe_col, 1.6)
 		x_off += step
 
 static func draw_dialog_ribbon_header(canvas: Control, center_x: float, top_y: float, width: float, height: float, is_defeat: bool = false, arc_radius: float = 0.0) -> void:
@@ -610,7 +646,7 @@ static func draw_dialog_ribbon_header(canvas: Control, center_x: float, top_y: f
 		var t: float = clampf((dx + hw) / maxf(1.0, width), 0.0, 1.0)
 		return sin(t * PI) * 16.0 * scale_k
 
-	const N: int = 20
+	const N: int = 32
 	# 1. Soft drop shadow cast onto the top of the dialog body
 	var sh_pts := PackedVector2Array()
 	for i: int in range(N + 1):
@@ -621,13 +657,13 @@ static func draw_dialog_ribbon_header(canvas: Control, center_x: float, top_y: f
 		var t: float = float(i) / float(N)
 		var dx: float = lerpf(-hw * 0.94, hw * 0.94, t)
 		sh_pts.append(Vector2(center_x + dx, top_y + height + 12.0 - calc_lift.call(dx, 0.94)))
-	canvas.draw_colored_polygon(sh_pts, Color(0.02, 0.08, 0.22, 0.36))
+	_draw_aa_polygon(canvas, sh_pts, Color(0.02, 0.08, 0.22, 0.36), 1.8)
 
-	# 2. Left & right 3D curled ribbon ears at both ends
-	canvas.draw_circle(Vector2(center_x - hw + 8.0, top_y + 20.0), 18.0, c_curl)
-	canvas.draw_circle(Vector2(center_x + hw - 8.0, top_y + 20.0), 18.0, c_curl)
+	# 2. Left & right 3D curled ribbon ears at both ends (anti-aliased circles)
+	_draw_aa_circle(canvas, Vector2(center_x - hw + 8.0, top_y + 20.0), 18.0, c_curl, 28, 1.8)
+	_draw_aa_circle(canvas, Vector2(center_x + hw - 8.0, top_y + 20.0), 18.0, c_curl, 28, 1.8)
 
-	# 3. Main curved 3D ribbon body (dark bottom rim -> bright mid -> sunlit top arch)
+	# 3. Main curved 3D ribbon body (dark bottom rim -> bright mid -> smooth sunlit top gradient)
 	var body_pts := PackedVector2Array()
 	for i: int in range(N + 1):
 		var t: float = float(i) / float(N)
@@ -637,7 +673,7 @@ static func draw_dialog_ribbon_header(canvas: Control, center_x: float, top_y: f
 		var t: float = float(i) / float(N)
 		var dx: float = lerpf(-hw * 0.93, hw * 0.93, t)
 		body_pts.append(Vector2(center_x + dx, top_y + height - calc_lift.call(dx, 0.96)))
-	canvas.draw_colored_polygon(body_pts, c_bot)
+	_draw_aa_polygon(canvas, body_pts, c_bot, 1.8)
 
 	var mid_pts := PackedVector2Array()
 	for i: int in range(N + 1):
@@ -648,26 +684,31 @@ static func draw_dialog_ribbon_header(canvas: Control, center_x: float, top_y: f
 		var t: float = float(i) / float(N)
 		var dx: float = lerpf(-hw * 0.93 + 4.0, hw * 0.93 - 4.0, t)
 		mid_pts.append(Vector2(center_x + dx, top_y + height - 9.0 - calc_lift.call(dx, 0.96)))
-	canvas.draw_colored_polygon(mid_pts, c_mid)
+	_draw_aa_polygon(canvas, mid_pts, c_mid, 1.8)
 
+	# Smooth top highlight gradient aligned flush with mid_pts ends (no corner notch or hard cut)
+	var top_hw_bot: float = lerpf(hw - 4.0, hw * 0.93 - 4.0, 0.52)
 	var top_pts := PackedVector2Array()
+	var top_cols := PackedColorArray()
 	for i: int in range(N + 1):
 		var t: float = float(i) / float(N)
-		var dx: float = lerpf(-hw + 10.0, hw - 10.0, t)
-		top_pts.append(Vector2(center_x + dx, top_y + 3.0 - calc_lift.call(dx, 1.0)))
+		var dx: float = lerpf(-hw + 4.0, hw - 4.0, t)
+		top_pts.append(Vector2(center_x + dx, top_y + 2.0 - calc_lift.call(dx, 1.0)))
+		top_cols.append(c_top)
 	for i: int in range(N, -1, -1):
 		var t: float = float(i) / float(N)
-		var dx: float = lerpf(-hw + 14.0, hw - 14.0, t)
-		top_pts.append(Vector2(center_x + dx, top_y + height * 0.34 - calc_lift.call(dx, 0.98)))
-	canvas.draw_colored_polygon(top_pts, c_top)
+		var dx: float = lerpf(-top_hw_bot, top_hw_bot, t)
+		top_pts.append(Vector2(center_x + dx, top_y + height * 0.52 - calc_lift.call(dx, 0.98)))
+		top_cols.append(c_mid)
+	_draw_aa_gradient_polygon(canvas, top_pts, top_cols, 1.6)
 
 	# 4. Crisp glossy specular shine following the exact arc crest of the ribbon
 	var shine_pts := PackedVector2Array()
-	for i: int in range(12):
-		var t: float = lerpf(0.16, 0.74, float(i) / 11.0)
+	for i: int in range(20):
+		var t: float = lerpf(0.16, 0.74, float(i) / 19.0)
 		var dx: float = lerpf(-hw, hw, t)
 		shine_pts.append(Vector2(center_x + dx, top_y + 9.0 - calc_lift.call(dx, 1.0)))
-	canvas.draw_polyline(shine_pts, Color(1.0, 0.99, 0.92, 0.62), 6.0, false)
+	canvas.draw_polyline(shine_pts, Color(1.0, 0.99, 0.92, 0.62), 6.0, true)
 
 static func attach_press_bounce(btn: BaseButton) -> void:
 	btn.button_down.connect(func() -> void:
