@@ -37,6 +37,7 @@ var _reconnect_timer: Timer = null
 var _price_cache: Dictionary = {}
 var _emitted_success_tokens: Dictionary = {}
 var _pending_ack_tokens: Dictionary = {}
+var _ack_in_flight_tokens: Dictionary = {}
 var _is_release_override: int = -1
 var _last_sync_msec: int = -1
 
@@ -86,6 +87,7 @@ func _exit_tree() -> void:
 	_stop_reconnect_timer()
 	_purchase_in_flight = false
 	_restore_in_flight = false
+	_ack_in_flight_tokens.clear()
 	_set_store_ready(false)
 	if _client != null:
 		_disconnect_client_signals(_client)
@@ -98,7 +100,7 @@ func _exit_tree() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_RESUMED:
-		if _store_ready and _client != null and (not SaveManager.is_ads_removed() or not _pending_ack_tokens.is_empty()):
+		if _store_ready and _client != null and not is_busy() and _ack_in_flight_tokens.is_empty() and (not SaveManager.is_ads_removed() or not _pending_ack_tokens.is_empty()):
 			_query_existing_purchases()
 
 
@@ -289,6 +291,7 @@ func _on_billing_disconnected() -> void:
 	var was_restore: bool = _restore_in_flight
 	_purchase_in_flight = false
 	_restore_in_flight = false
+	_ack_in_flight_tokens.clear()
 	_set_store_ready(false)
 	_log_event("disconnected")
 	if was_restore:
@@ -300,6 +303,7 @@ func _on_billing_connect_error(response_code: int, debug_message: String) -> voi
 	var was_restore: bool = _restore_in_flight
 	_purchase_in_flight = false
 	_restore_in_flight = false
+	_ack_in_flight_tokens.clear()
 	_set_store_ready(false)
 	_log_event("connect_error", "code=%d msg=%s" % [response_code, debug_message])
 	if was_restore:
@@ -366,10 +370,12 @@ func _process_purchase_dict(purchase: Dictionary, emit_success_signal: bool) -> 
 		SaveManager.set_ads_removed(true)
 		if not acknowledged and not token.is_empty():
 			_pending_ack_tokens[token] = true
-			if _client != null and _client.has_method("acknowledge_purchase"):
+			if not _ack_in_flight_tokens.has(token) and _client != null and _client.has_method("acknowledge_purchase"):
+				_ack_in_flight_tokens[token] = true
 				_client.call("acknowledge_purchase", token)
 		elif acknowledged and not token.is_empty():
 			_pending_ack_tokens.erase(token)
+			_ack_in_flight_tokens.erase(token)
 		if emit_success_signal:
 			var dedupe_key: String = token if not token.is_empty() else PRODUCT_REMOVE_ADS
 			if not _emitted_success_tokens.has(dedupe_key):
@@ -444,6 +450,10 @@ func _on_purchase_updated(response: Dictionary) -> void:
 func _on_acknowledge_purchase_response(response: Dictionary) -> void:
 	var code: int = int(response.get("response_code", -1))
 	var token: String = str(response.get("token", ""))
+	if not token.is_empty():
+		_ack_in_flight_tokens.erase(token)
+	else:
+		_ack_in_flight_tokens.clear()
 	if code == BillingClient.BillingResponseCode.OK:
 		if not token.is_empty():
 			_pending_ack_tokens.erase(token)

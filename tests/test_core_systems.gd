@@ -886,9 +886,18 @@ func _test_remove_ads_and_billing_state_machine() -> void:
 	fake_client.on_purchase_updated.emit(purchased_payload)
 	fake_client.on_purchase_updated.emit(purchased_payload)
 	assert_true(SaveManager.is_ads_removed(), "PURCHASED must grant remove_ads")
-	assert_eq(fake_client.ack_tokens.size(), 2, "Unacknowledged PURCHASED must invoke acknowledge_purchase")
+	assert_eq(fake_client.ack_tokens.size(), 1, "Unacknowledged PURCHASED must invoke acknowledge_purchase once while in-flight")
 	assert_eq(fake_client.ack_tokens[0], "tok_ok_1", "Must acknowledge exact purchase token")
 	assert_eq(ok_hits.size(), 1, "Duplicate callback for same token must emit purchase_succeeded only once")
+	# Failed ack clears in-flight guard while keeping pending token for retry
+	fake_client.acknowledge_purchase_response.emit({"response_code": BillingClient.BillingResponseCode.ERROR, "token": "tok_ok_1"})
+	assert_true(BillingManager._pending_ack_tokens.has("tok_ok_1"), "Failed ack must retain token in _pending_ack_tokens")
+	assert_true(not BillingManager._ack_in_flight_tokens.has("tok_ok_1"), "Failed ack must clear token from _ack_in_flight_tokens")
+	fake_client.on_purchase_updated.emit(purchased_payload)
+	assert_eq(fake_client.ack_tokens.size(), 2, "Retry after failed ack must invoke acknowledge_purchase again")
+	fake_client.acknowledge_purchase_response.emit({"response_code": BillingClient.BillingResponseCode.OK, "token": "tok_ok_1"})
+	assert_true(not BillingManager._pending_ack_tokens.has("tok_ok_1"), "OK ack must clear _pending_ack_tokens")
+	assert_true(not BillingManager._ack_in_flight_tokens.has("tok_ok_1"), "OK ack must clear _ack_in_flight_tokens")
 
 	# 5e. restore_purchases() with owned item -> grants remove_ads, emits RestoreResult.FOUND
 	SaveManager.set_ads_removed(false)

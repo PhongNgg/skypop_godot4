@@ -380,7 +380,7 @@ msgid "IAP_REMOVE_ADS_TITLE"
 msgstr "REMOVE ADS"
 
 msgid "IAP_REMOVE_ADS_DESC"
-msgstr "Removes banner & interstitial ads forever. Optional reward videos stay available."
+msgstr "Removes banner & interstitial ads forever."
 
 msgid "IAP_REMOVE_ADS_BTN"
 msgstr "Buy %s"

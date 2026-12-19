@@ -380,7 +380,7 @@ msgid "IAP_REMOVE_ADS_TITLE"
 msgstr "XÓA QUẢNG CÁO"
 
 msgid "IAP_REMOVE_ADS_DESC"
-msgstr "Tắt vĩnh viễn quảng cáo banner & xen kẽ. Video nhận thưởng tùy chọn vẫn giữ nguyên."
+msgstr "Tắt vĩnh viễn quảng cáo banner & xen kẽ."
 
 msgid "IAP_REMOVE_ADS_BTN"
 msgstr "Mua %s"
