@@ -732,6 +732,7 @@ func _test_remove_ads_and_billing_state_machine() -> void:
 	var orig_bm_ack: Dictionary = BillingManager._pending_ack_tokens.duplicate()
 	var orig_bm_prices: Dictionary = BillingManager._price_cache.duplicate()
 	var orig_bm_release_override: int = BillingManager._is_release_override
+	var orig_bm_last_sync_msec: int = BillingManager._last_sync_msec
 
 	# 1. SaveManager helpers: persist & emit only on change
 	SaveManager.data["remove_ads"] = false
@@ -816,18 +817,19 @@ func _test_remove_ads_and_billing_state_machine() -> void:
 	BillingManager._restore_in_flight = false
 	BillingManager._emitted_success_tokens.clear()
 	BillingManager._pending_ack_tokens.clear()
+	BillingManager._last_sync_msec = -1
 	BillingManager._connect_client_signals(fake_client)
 
 	var ok_hits: Array[String] = []
 	var pending_hits: Array[String] = []
 	var cancel_hits: Array[String] = []
 	var fail_hits: Array[String] = []
-	var restore_hits: Array[bool] = []
+	var restore_hits: Array[String] = []
 	var on_ok := func(pid: String) -> void: ok_hits.append(pid)
 	var on_pend := func(pid: String) -> void: pending_hits.append(pid)
 	var on_cancel := func(pid: String) -> void: cancel_hits.append(pid)
 	var on_fail := func(pid: String, reason: String) -> void: fail_hits.append(pid + ":" + reason)
-	var on_restore := func(found: bool) -> void: restore_hits.append(found)
+	var on_restore := func(status: int, reason: String) -> void: restore_hits.append("%d:%s" % [status, reason])
 	BillingManager.purchase_succeeded.connect(on_ok)
 	BillingManager.purchase_pending.connect(on_pend)
 	BillingManager.purchase_cancelled.connect(on_cancel)
@@ -888,7 +890,7 @@ func _test_remove_ads_and_billing_state_machine() -> void:
 	assert_eq(fake_client.ack_tokens[0], "tok_ok_1", "Must acknowledge exact purchase token")
 	assert_eq(ok_hits.size(), 1, "Duplicate callback for same token must emit purchase_succeeded only once")
 
-	# 5e. restore_purchases() with owned item -> grants remove_ads, emits restore_completed(true)
+	# 5e. restore_purchases() with owned item -> grants remove_ads, emits RestoreResult.FOUND
 	SaveManager.set_ads_removed(false)
 	BillingManager.restore_purchases()
 	assert_true(BillingManager.is_busy(), "restore_purchases must set busy flag")
@@ -904,9 +906,9 @@ func _test_remove_ads_and_billing_state_machine() -> void:
 	assert_true(not BillingManager.is_busy(), "query_purchases_response must clear busy flag")
 	assert_true(SaveManager.is_ads_removed(), "Restore with owned item must grant remove_ads")
 	assert_eq(restore_hits.size(), 1, "Restore must emit restore_completed")
-	assert_true(restore_hits[0], "Restore with owned item must emit true")
+	assert_eq(restore_hits[0], "%d:" % BillingManager.RestoreResult.FOUND, "Restore with owned item must emit FOUND")
 
-	# 5f. restore_purchases() with empty list -> emits restore_completed(false)
+	# 5f. restore_purchases() with empty list -> emits RestoreResult.EMPTY
 	SaveManager.set_ads_removed(false)
 	BillingManager.restore_purchases()
 	fake_client.query_purchases_response.emit({
@@ -914,7 +916,98 @@ func _test_remove_ads_and_billing_state_machine() -> void:
 		"purchases": []
 	})
 	assert_eq(restore_hits.size(), 2, "Empty restore must emit restore_completed")
-	assert_true(not restore_hits[1], "Empty restore must emit false")
+	assert_eq(restore_hits[1], "%d:" % BillingManager.RestoreResult.EMPTY, "Empty restore must emit EMPTY")
+
+	# 5f2. restore_purchases() query error -> emits RestoreResult.ERROR:unavailable or ERROR:code_<n>
+	SaveManager.set_ads_removed(false)
+	BillingManager.restore_purchases()
+	fake_client.query_purchases_response.emit({
+		"response_code": BillingClient.BillingResponseCode.SERVICE_UNAVAILABLE,
+		"purchases": []
+	})
+	assert_true(not BillingManager.is_busy(), "Error restore must clear busy flag")
+	assert_eq(restore_hits.size(), 3, "Error restore must emit restore_completed")
+	assert_eq(restore_hits[2], "%d:unavailable" % BillingManager.RestoreResult.ERROR, "Service unavailable restore must emit ERROR:unavailable")
+
+	BillingManager.restore_purchases()
+	fake_client.query_purchases_response.emit({
+		"response_code": BillingClient.BillingResponseCode.ERROR,
+		"purchases": []
+	})
+	assert_true(not BillingManager.is_busy(), "Generic error restore must clear busy flag")
+	assert_eq(restore_hits.size(), 4, "Generic error restore must emit restore_completed")
+	assert_eq(restore_hits[3], "%d:code_%d" % [BillingManager.RestoreResult.ERROR, BillingClient.BillingResponseCode.ERROR], "Generic error restore must emit ERROR:code_<n>")
+
+	# 5f3. disconnect mid-restore -> resets flag and emits RestoreResult.ERROR:unavailable
+	SaveManager.set_ads_removed(false)
+	BillingManager.restore_purchases()
+	assert_true(BillingManager.is_busy(), "restore_purchases must set busy flag before disconnect")
+	fake_client.disconnected.emit()
+	assert_true(not BillingManager.is_busy(), "Disconnect mid-restore must clear busy flag")
+	assert_eq(restore_hits.size(), 5, "Disconnect mid-restore must emit restore_completed")
+	assert_eq(restore_hits[4], "%d:unavailable" % BillingManager.RestoreResult.ERROR, "Disconnect mid-restore must emit ERROR:unavailable")
+
+	# 5f4. silent auto-restore via sync_purchases_if_needed() -> guards, cooldown, and false->true FOUND only
+	BillingManager._store_ready = true
+	BillingManager._last_sync_msec = -1
+	BillingManager._pending_ack_tokens.clear()
+	SaveManager.set_ads_removed(false)
+	var q_before: int = fake_client.query_purchases_calls
+	BillingManager.sync_purchases_if_needed()
+	assert_eq(fake_client.query_purchases_calls, q_before + 1, "sync_purchases_if_needed must invoke query_purchases")
+	BillingManager.sync_purchases_if_needed()
+	assert_eq(fake_client.query_purchases_calls, q_before + 1, "sync_purchases_if_needed must respect cooldown")
+	BillingManager._last_sync_msec = -1
+	BillingManager._purchase_in_flight = true
+	BillingManager.sync_purchases_if_needed()
+	assert_eq(fake_client.query_purchases_calls, q_before + 1, "sync_purchases_if_needed must skip while busy")
+	BillingManager._purchase_in_flight = false
+	SaveManager.set_ads_removed(true)
+	BillingManager.sync_purchases_if_needed()
+	assert_eq(fake_client.query_purchases_calls, q_before + 1, "sync_purchases_if_needed must skip when already owned and no pending ack")
+	BillingManager._pending_ack_tokens["tok_pending_ack"] = true
+	BillingManager.sync_purchases_if_needed()
+	assert_eq(fake_client.query_purchases_calls, q_before + 2, "sync_purchases_if_needed must still sync when pending ack exists")
+	BillingManager._pending_ack_tokens.clear()
+	fake_client.query_purchases_response.emit({
+		"response_code": BillingClient.BillingResponseCode.OK,
+		"purchases": [{
+			"product_ids": ["remove_ads"],
+			"purchase_token": "tok_already_owned_silent",
+			"purchase_state": BillingClient.PurchaseState.PURCHASED,
+			"is_acknowledged": true
+		}]
+	})
+	assert_eq(restore_hits.size(), 5, "Silent query when already owned must NOT emit restore_completed")
+	SaveManager.set_ads_removed(false)
+	BillingManager._last_sync_msec = -1
+	BillingManager._query_existing_purchases()
+	assert_true(BillingManager._last_sync_msec >= 0, "_query_existing_purchases must stamp _last_sync_msec")
+	var q_after_direct: int = fake_client.query_purchases_calls
+	BillingManager.sync_purchases_if_needed()
+	assert_eq(fake_client.query_purchases_calls, q_after_direct, "sync_purchases_if_needed must respect cooldown stamped by _query_existing_purchases")
+	fake_client.query_purchases_response.emit({
+		"response_code": BillingClient.BillingResponseCode.OK,
+		"purchases": []
+	})
+	assert_eq(restore_hits.size(), 5, "Silent empty query must NOT emit restore_completed")
+	fake_client.query_purchases_response.emit({
+		"response_code": BillingClient.BillingResponseCode.NETWORK_ERROR,
+		"purchases": []
+	})
+	assert_eq(restore_hits.size(), 5, "Silent error query must NOT emit restore_completed")
+	fake_client.query_purchases_response.emit({
+		"response_code": BillingClient.BillingResponseCode.OK,
+		"purchases": [{
+			"product_ids": ["remove_ads"],
+			"purchase_token": "tok_silent_1",
+			"purchase_state": BillingClient.PurchaseState.PURCHASED,
+			"is_acknowledged": true
+		}]
+	})
+	assert_true(SaveManager.is_ads_removed(), "Silent auto-restore must grant remove_ads")
+	assert_eq(restore_hits.size(), 6, "Silent auto-restore transitioning false->true must emit restore_completed")
+	assert_eq(restore_hits[5], "%d:" % BillingManager.RestoreResult.FOUND, "Silent auto-restore must emit FOUND")
 
 	# 5g. Android release mode with missing singleton -> fails gracefully with unavailable
 	BillingManager._disconnect_client_signals(fake_client)
@@ -948,6 +1041,7 @@ func _test_remove_ads_and_billing_state_machine() -> void:
 	BillingManager._pending_ack_tokens = orig_bm_ack
 	BillingManager._price_cache = orig_bm_prices
 	BillingManager._is_release_override = orig_bm_release_override
+	BillingManager._last_sync_msec = orig_bm_last_sync_msec
 	if BillingManager._client != null:
 		BillingManager._connect_client_signals(BillingManager._client)
 

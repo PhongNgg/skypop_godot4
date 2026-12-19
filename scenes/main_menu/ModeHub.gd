@@ -20,6 +20,8 @@ const BUBBLE_RAINBOW_TEX: Texture2D = preload("res://assets/sprites/bubble_rainb
 const BUBBLE_FIRE_TEX: Texture2D = preload("res://assets/sprites/bubble_fire.png")
 const BUBBLE_LIGHTNING_TEX: Texture2D = preload("res://assets/sprites/bubble_lightning.png")
 const IC_AIM: Texture2D = preload("res://assets/ui/ic_aim.svg")
+const IC_NO_ADS: Texture2D = preload("res://assets/ui/ic_no_ads.svg")
+const SHOP_ICON_POP_SHADER: Shader = preload("res://shaders/shop_icon_pop.gdshader")
 
 const ISLAND_CLASSIC: Texture2D = preload("res://assets/sprites/island_classic.png")
 const ISLAND_TIMED: Texture2D = preload("res://assets/sprites/island_timed.png")
@@ -1273,6 +1275,11 @@ func _open_shop_popup() -> void:
 	var bal_lbl: Label = bal_info["label"] as Label
 	body.add_child(bal_panel)
 
+	var shop_item_title_sz: int = int(roundf(32.0 * s))
+	var shop_item_sub_sz: int = int(roundf(24.0 * s))
+	var shop_btn_h: float = 112.0 * s
+	var shop_btn_font_sz: int = int(roundf(40.0 * s))
+
 	# Full-Width Non-Consumable Remove Ads Hero Card (above the 2-column booster grid)
 	var iap_card := PanelContainer.new()
 	iap_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1305,27 +1312,20 @@ func _open_shop_popup() -> void:
 	iap_top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	iap_vb.add_child(iap_top)
 
-	var iap_icon_box := PanelContainer.new()
-	var iap_ic_sz: float = 98.0 * s
-	iap_icon_box.custom_minimum_size = Vector2(iap_ic_sz, iap_ic_sz)
-	iap_icon_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sb_iap_ic := StyleBoxFlat.new()
-	sb_iap_ic.bg_color = Color("#0C4A6E")
-	sb_iap_ic.border_color = Color("#FDE047")
-	sb_iap_ic.set_border_width_all(4)
-	sb_iap_ic.set_corner_radius_all(int(roundf(26.0 * s)))
-	iap_icon_box.add_theme_stylebox_override("panel", sb_iap_ic)
-	iap_top.add_child(iap_icon_box)
-
-	var iap_icon_lbl := Label.new()
-	iap_icon_lbl.text = "NO\nADS"
-	iap_icon_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	iap_icon_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	iap_icon_lbl.add_theme_font_size_override("font_size", int(roundf(26.0 * s)))
-	iap_icon_lbl.add_theme_constant_override("line_spacing", -4)
-	iap_icon_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	UiTheme.style_cartoon_title(iap_icon_lbl, Color("#FEF08A"), Color("#78350F"), 5)
-	iap_icon_box.add_child(iap_icon_lbl)
+	var iap_icon := TextureRect.new()
+	var iap_ic_sz: float = 112.0 * s
+	iap_icon.texture = IC_NO_ADS
+	iap_icon.custom_minimum_size = Vector2(iap_ic_sz, iap_ic_sz)
+	iap_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	iap_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	iap_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var iap_mat := ShaderMaterial.new()
+	iap_mat.shader = SHOP_ICON_POP_SHADER
+	iap_mat.set_shader_parameter("glow_color", Color(1.0, 0.92, 0.52, 0.46))
+	iap_mat.set_shader_parameter("outline_uv", 0.015)
+	iap_mat.set_shader_parameter("shadow_offset_uv", Vector2(0.0, 0.036))
+	iap_icon.material = iap_mat
+	iap_top.add_child(iap_icon)
 
 	var iap_text_vb := VBoxContainer.new()
 	iap_text_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1336,81 +1336,52 @@ func _open_shop_popup() -> void:
 	var iap_title_lbl := Label.new()
 	iap_title_lbl.text = tr("IAP_REMOVE_ADS_TITLE")
 	iap_title_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	iap_title_lbl.add_theme_font_size_override("font_size", int(roundf(34.0 * s)))
+	iap_title_lbl.add_theme_font_size_override("font_size", shop_item_title_sz)
 	iap_title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	UiTheme.style_cartoon_title(iap_title_lbl, Color("#FEF08A"), Color("#0F172A"), 6)
 	iap_text_vb.add_child(iap_title_lbl)
 
 	var iap_desc_lbl := Label.new()
 	iap_desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	iap_desc_lbl.add_theme_font_size_override("font_size", int(roundf(23.0 * s)))
+	iap_desc_lbl.add_theme_font_size_override("font_size", shop_item_sub_sz)
 	iap_desc_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	UiTheme.style_label(iap_desc_lbl, Color("#E2E8F0"))
 	iap_text_vb.add_child(iap_desc_lbl)
 
-	var iap_actions := HBoxContainer.new()
-	iap_actions.add_theme_constant_override("separation", int(roundf(14.0 * s)))
-	iap_actions.mouse_filter = Control.MOUSE_FILTER_PASS
-	iap_vb.add_child(iap_actions)
-
 	var btn_remove_ads := Button.new()
-	btn_remove_ads.custom_minimum_size = Vector2(0.0, 96.0 * s)
+	btn_remove_ads.custom_minimum_size = Vector2(0.0, shop_btn_h)
 	btn_remove_ads.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	btn_remove_ads.mouse_filter = Control.MOUSE_FILTER_PASS
-	btn_remove_ads.add_theme_font_size_override("font_size", int(roundf(32.0 * s)))
+	btn_remove_ads.add_theme_font_size_override("font_size", shop_btn_font_sz)
 	UiTheme.attach_press_bounce(btn_remove_ads)
-	iap_actions.add_child(btn_remove_ads)
-
-	var btn_restore := Button.new()
-	btn_restore.custom_minimum_size = Vector2(0.0, 96.0 * s)
-	btn_restore.mouse_filter = Control.MOUSE_FILTER_PASS
-	btn_restore.text = tr("IAP_RESTORE_PURCHASES")
-	btn_restore.add_theme_font_size_override("font_size", int(roundf(24.0 * s)))
-	UiTheme.style_glossy_cta(btn_restore, Color("#0C4A6E"), Color("#7DD3FC"), Color(0.14, 0.64, 0.96, 0.30), int(roundf(22.0 * s)))
-	UiTheme.attach_press_bounce(btn_restore)
-	iap_actions.add_child(btn_restore)
+	iap_vb.add_child(btn_remove_ads)
 
 	var refresh_iap_state := func() -> void:
-		if not is_instance_valid(btn_remove_ads) or not is_instance_valid(iap_desc_lbl):
+		if not is_instance_valid(iap_card) or not is_instance_valid(btn_remove_ads) or not is_instance_valid(iap_desc_lbl):
 			return
 		var owned: bool = SaveManager.is_ads_removed()
+		iap_card.visible = not owned
+		if owned:
+			return
 		var store_ready: bool = BillingManager.is_store_ready()
 		var busy: bool = BillingManager.is_busy()
-		if owned:
-			iap_desc_lbl.text = tr("IAP_REMOVE_ADS_OWNED_DESC")
-			btn_remove_ads.text = tr("IAP_REMOVE_ADS_OWNED")
-			btn_remove_ads.disabled = true
-			UiTheme.style_glossy_cta(btn_remove_ads, Color("#15803D"), Color("#86EFAC"), Color(0.16, 0.78, 0.38, 0.40), int(roundf(24.0 * s)))
-			if is_instance_valid(btn_restore):
-				btn_restore.visible = false
+		iap_desc_lbl.text = tr("IAP_REMOVE_ADS_DESC")
+		var price: String = BillingManager.get_formatted_price(BillingManager.PRODUCT_REMOVE_ADS)
+		if price.is_empty():
+			btn_remove_ads.text = tr("IAP_REMOVE_ADS_BTN_FALLBACK")
 		else:
-			iap_desc_lbl.text = tr("IAP_REMOVE_ADS_DESC")
-			var price: String = BillingManager.get_formatted_price(BillingManager.PRODUCT_REMOVE_ADS)
-			if price.is_empty():
-				btn_remove_ads.text = tr("IAP_REMOVE_ADS_BTN_FALLBACK")
-			else:
-				btn_remove_ads.text = tr("IAP_REMOVE_ADS_BTN") % price
-			btn_remove_ads.disabled = busy or not store_ready
-			if btn_remove_ads.disabled:
-				UiTheme.style_glossy_cta(btn_remove_ads, Color("#334155"), Color("#64748B"), Color(0.0, 0.0, 0.0, 0.22), int(roundf(24.0 * s)))
-			else:
-				UiTheme.style_glossy_cta(btn_remove_ads, Color("#D97706"), Color("#FDE047"), Color(0.96, 0.68, 0.16, 0.45), int(roundf(24.0 * s)))
-			if is_instance_valid(btn_restore):
-				btn_restore.visible = true
-				btn_restore.disabled = busy or not store_ready
+			btn_remove_ads.text = tr("IAP_REMOVE_ADS_BTN") % price
+		btn_remove_ads.disabled = busy or not store_ready
+		if btn_remove_ads.disabled:
+			UiTheme.style_glossy_cta(btn_remove_ads, Color("#334155"), Color("#64748B"), Color(0.0, 0.0, 0.0, 0.22), int(roundf(24.0 * s)))
+		else:
+			UiTheme.style_glossy_cta(btn_remove_ads, Color("#D97706"), Color("#FDE047"), Color(0.96, 0.68, 0.16, 0.45), int(roundf(24.0 * s)))
 
 	btn_remove_ads.pressed.connect(func() -> void:
 		if popup.is_scroll_dragging() or btn_remove_ads.disabled:
 			return
 		EventBus.sfx_requested.emit("ui_click", 1.0)
 		BillingManager.purchase_remove_ads()
-		refresh_iap_state.call()
-	)
-	btn_restore.pressed.connect(func() -> void:
-		if popup.is_scroll_dragging() or btn_restore.disabled:
-			return
-		EventBus.sfx_requested.emit("ui_click", 1.0)
-		BillingManager.restore_purchases()
 		refresh_iap_state.call()
 	)
 
@@ -1435,13 +1406,17 @@ func _open_shop_popup() -> void:
 		refresh_iap_state.call()
 		var msg_key: String = "IAP_ERROR_UNAVAILABLE" if reason == "unavailable" else "IAP_ERROR_FAILED"
 		_spawn_iap_feedback(popup, tr(msg_key), Color("#FCA5A5"), s)
-	var on_iap_restore_completed := func(found: bool) -> void:
+	var on_iap_restore_completed := func(status: int, reason: String) -> void:
 		refresh_iap_state.call()
-		if found:
-			EventBus.sfx_requested.emit("coin", 1.1)
-			_spawn_iap_feedback(popup, tr("IAP_RESTORE_OK"), Color("#86EFAC"), s)
-		else:
-			_spawn_iap_feedback(popup, tr("IAP_RESTORE_EMPTY"), Color("#CBD5E1"), s)
+		match status:
+			BillingManager.RestoreResult.FOUND:
+				EventBus.sfx_requested.emit("coin", 1.1)
+				_spawn_iap_feedback(popup, tr("IAP_RESTORE_OK"), Color("#86EFAC"), s)
+			BillingManager.RestoreResult.EMPTY:
+				_spawn_iap_feedback(popup, tr("IAP_RESTORE_EMPTY"), Color("#CBD5E1"), s)
+			BillingManager.RestoreResult.ERROR:
+				var msg_key: String = "IAP_ERROR_UNAVAILABLE" if reason == "unavailable" else "IAP_ERROR_FAILED"
+				_spawn_iap_feedback(popup, tr(msg_key), Color("#FCA5A5"), s)
 
 	BillingManager.store_ready_changed.connect(on_iap_ready_changed)
 	BillingManager.product_price_updated.connect(on_iap_price_updated)
@@ -1473,6 +1448,7 @@ func _open_shop_popup() -> void:
 	popup.closed.connect(cleanup_iap_signals)
 	popup.tree_exiting.connect(cleanup_iap_signals)
 	refresh_iap_state.call()
+	BillingManager.sync_purchases_if_needed()
 
 	# 2-Column Tactile Storefront Grid (switches to 1-column only on ultra-narrow viewports < 700px)
 	var grid := GridContainer.new()
@@ -1501,6 +1477,8 @@ func _open_shop_popup() -> void:
 			else:
 				UiTheme.style_glossy_cta(b, Color("#334155"), Color("#64748B"), Color(0.0, 0.0, 0.0, 0.22), int(roundf(24.0 * s)))
 
+	var shared_icon_mat := ShaderMaterial.new()
+	shared_icon_mat.shader = SHOP_ICON_POP_SHADER
 	var catalog: Array[PowerUpConfig] = GameManager.get_shop_powerups()
 	for cfg: PowerUpConfig in catalog:
 		var card := PanelContainer.new()
@@ -1530,43 +1508,27 @@ func _open_shop_popup() -> void:
 		card_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(card_vb)
 
-		# Hero stage with top-right Owned Pill Badge + Center 144x144 Sky-Framed Icon Stage
+		# Hero stage with top-right Owned Pill Badge + frameless glowing Icon
 		var hero_stage := Control.new()
 		hero_stage.custom_minimum_size = Vector2(0.0, 152.0 * s)
 		hero_stage.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		hero_stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card_vb.add_child(hero_stage)
 
-		var orb := PanelContainer.new()
-		var orb_sz: float = 144.0 * s
-		orb.set_anchors_preset(Control.PRESET_CENTER)
-		orb.custom_minimum_size = Vector2(orb_sz, orb_sz)
-		orb.offset_left = -orb_sz * 0.5
-		orb.offset_right = orb_sz * 0.5
-		orb.offset_top = -orb_sz * 0.5 + 4.0 * s
-		orb.offset_bottom = orb_sz * 0.5 + 4.0 * s
-		orb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var sb_orb := StyleBoxFlat.new()
-		sb_orb.bg_color = Color("#0369A1")
-		sb_orb.border_color = UiTheme.SKY_FRAME_BORDER
-		sb_orb.set_border_width_all(4)
-		sb_orb.set_corner_radius_all(int(roundf(32.0 * s)))
-		var o_pad: int = int(roundf(20.0 * s))
-		sb_orb.content_margin_left = o_pad
-		sb_orb.content_margin_right = o_pad
-		sb_orb.content_margin_top = o_pad
-		sb_orb.content_margin_bottom = o_pad
-		sb_orb.shadow_color = Color(0.02, 0.16, 0.34, 0.36)
-		sb_orb.shadow_size = 10
-		orb.add_theme_stylebox_override("panel", sb_orb)
-		hero_stage.add_child(orb)
-
+		var ic_sz: float = 148.0 * s
 		var item_ic := TextureRect.new()
 		item_ic.texture = _get_item_icon(cfg.id)
+		item_ic.set_anchors_preset(Control.PRESET_CENTER)
+		item_ic.custom_minimum_size = Vector2(ic_sz, ic_sz)
+		item_ic.offset_left = -ic_sz * 0.5
+		item_ic.offset_right = ic_sz * 0.5
+		item_ic.offset_top = -ic_sz * 0.5 + 4.0 * s
+		item_ic.offset_bottom = ic_sz * 0.5 + 4.0 * s
 		item_ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		item_ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		item_ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		orb.add_child(item_ic)
+		item_ic.material = shared_icon_mat
+		hero_stage.add_child(item_ic)
 
 		var badge := PanelContainer.new()
 		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1601,7 +1563,7 @@ func _open_shop_popup() -> void:
 		name_lbl.text = texts[0]
 		name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		name_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		name_lbl.add_theme_font_size_override("font_size", int(roundf(32.0 * s)))
+		name_lbl.add_theme_font_size_override("font_size", shop_item_title_sz)
 		name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		UiTheme.style_cartoon_title(name_lbl, Color("#FFFFFF"), Color("#0F172A"), 6)
 		card_vb.add_child(name_lbl)
@@ -1611,17 +1573,17 @@ func _open_shop_popup() -> void:
 		sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		sub_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		sub_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		sub_lbl.add_theme_font_size_override("font_size", int(roundf(24.0 * s)))
+		sub_lbl.add_theme_font_size_override("font_size", shop_item_sub_sz)
 		sub_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		UiTheme.style_label(sub_lbl, Color("#E2E8F0"))
 		card_vb.add_child(sub_lbl)
 
 		# Full-Width Bottom Buy CTA Button (height 112px * s, COIN_TEX 44x44, price 40px)
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(0.0, 112.0 * s)
+		btn.custom_minimum_size = Vector2(0.0, shop_btn_h)
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btn.mouse_filter = Control.MOUSE_FILTER_PASS
-		btn.add_theme_font_size_override("font_size", int(roundf(40.0 * s)))
+		btn.add_theme_font_size_override("font_size", shop_btn_font_sz)
 		btn.add_theme_constant_override("icon_max_width", int(roundf(44.0 * s)))
 		btn.text = "%d" % cfg.coin_cost
 		btn.icon = COIN_TEX

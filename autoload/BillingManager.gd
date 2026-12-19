@@ -8,19 +8,22 @@ extends Node
 ## - SaveManager.data["remove_ads"] is cached locally so paying players remain ad-free offline.
 ## - Local entitlement is NEVER aggressively revoked on transient query errors or disconnects.
 
+enum RestoreResult { FOUND, EMPTY, ERROR }
+
 signal store_ready_changed(ready: bool)
 signal product_price_updated(product_id: String, formatted_price: String)
 signal purchase_succeeded(product_id: String)
 signal purchase_pending(product_id: String)
 signal purchase_cancelled(product_id: String)
 signal purchase_failed(product_id: String, reason: String)
-signal restore_completed(found: bool)
+signal restore_completed(status: int, reason: String)
 
 const PRODUCT_REMOVE_ADS: String = "remove_ads"
 const PRODUCT_TYPE_INAPP: String = "inapp"
 const MOCK_REMOVE_ADS_PRICE: String = "$2.99"
 const MAX_RECONNECT_DELAY_SEC: float = 60.0
 const BASE_RECONNECT_DELAY_SEC: float = 4.0
+const SYNC_COOLDOWN_SEC: float = 10.0
 
 var _client: Object = null
 var _is_android_runtime: bool = false
@@ -35,6 +38,7 @@ var _price_cache: Dictionary = {}
 var _emitted_success_tokens: Dictionary = {}
 var _pending_ack_tokens: Dictionary = {}
 var _is_release_override: int = -1
+var _last_sync_msec: int = -1
 
 
 func _is_release_build() -> bool:
@@ -183,6 +187,7 @@ func _query_product_details() -> void:
 func _query_existing_purchases() -> void:
 	if _client == null or not _client.has_method("query_purchases"):
 		return
+	_last_sync_msec = Time.get_ticks_msec()
 	_client.call("query_purchases", BillingClient.ProductType.INAPP)
 
 
@@ -248,13 +253,26 @@ func restore_purchases() -> void:
 	if _is_mock_mode:
 		var owned: bool = SaveManager.is_ads_removed()
 		_log_event("mock_restore", "found=%s" % str(owned))
-		restore_completed.emit(owned)
+		restore_completed.emit(RestoreResult.FOUND if owned else RestoreResult.EMPTY, "")
 		return
 	if not is_android_billing_available() or not _store_ready:
 		_log_event("restore_unavailable")
-		restore_completed.emit(false)
+		restore_completed.emit(RestoreResult.ERROR, "unavailable")
 		return
 	_restore_in_flight = true
+	_query_existing_purchases()
+
+
+func sync_purchases_if_needed() -> void:
+	if not _store_ready or is_busy():
+		return
+	if not is_android_billing_available():
+		return
+	if SaveManager.is_ads_removed() and _pending_ack_tokens.is_empty():
+		return
+	var now_msec: int = Time.get_ticks_msec()
+	if _last_sync_msec >= 0 and (now_msec - _last_sync_msec) < int(SYNC_COOLDOWN_SEC * 1000.0):
+		return
 	_query_existing_purchases()
 
 
@@ -268,18 +286,24 @@ func _on_billing_connected() -> void:
 
 
 func _on_billing_disconnected() -> void:
+	var was_restore: bool = _restore_in_flight
 	_purchase_in_flight = false
 	_restore_in_flight = false
 	_set_store_ready(false)
 	_log_event("disconnected")
+	if was_restore:
+		restore_completed.emit(RestoreResult.ERROR, "unavailable")
 	_schedule_reconnect()
 
 
 func _on_billing_connect_error(response_code: int, debug_message: String) -> void:
+	var was_restore: bool = _restore_in_flight
 	_purchase_in_flight = false
 	_restore_in_flight = false
 	_set_store_ready(false)
 	_log_event("connect_error", "code=%d msg=%s" % [response_code, debug_message])
+	if was_restore:
+		restore_completed.emit(RestoreResult.ERROR, "unavailable")
 	_schedule_reconnect()
 
 
@@ -365,11 +389,17 @@ func _on_query_purchases_response(response: Dictionary) -> void:
 	_restore_in_flight = false
 	var code: int = int(response.get("response_code", -1))
 	if code != BillingClient.BillingResponseCode.OK:
-		_log_event("query_purchases_error", "code=%d" % code)
+		var reason: String = "unavailable" if (
+			code == BillingClient.BillingResponseCode.SERVICE_UNAVAILABLE
+			or code == BillingClient.BillingResponseCode.BILLING_UNAVAILABLE
+			or code == BillingClient.BillingResponseCode.NETWORK_ERROR
+		) else ("code_%d" % code)
+		_log_event("query_purchases_error", reason)
 		if was_restore:
-			restore_completed.emit(false)
+			restore_completed.emit(RestoreResult.ERROR, reason)
 		return
 
+	var had_ads_removed: bool = SaveManager.is_ads_removed()
 	var found_remove_ads: bool = false
 	var purchases_list: Variant = response.get("purchases", [])
 	if purchases_list is Array:
@@ -380,7 +410,10 @@ func _on_query_purchases_response(response: Dictionary) -> void:
 				found_remove_ads = true
 	if was_restore:
 		_log_event("restore_ok" if found_remove_ads else "restore_empty")
-		restore_completed.emit(found_remove_ads)
+		restore_completed.emit(RestoreResult.FOUND if found_remove_ads else RestoreResult.EMPTY, "")
+	elif found_remove_ads and not had_ads_removed:
+		_log_event("silent_restore_ok")
+		restore_completed.emit(RestoreResult.FOUND, "")
 
 
 func _on_purchase_updated(response: Dictionary) -> void:

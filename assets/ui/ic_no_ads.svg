@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1E40AF"/>
+      <stop offset="100%" stop-color="#0F172A"/>
+    </linearGradient>
+    <linearGradient id="adGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FEF08A"/>
+      <stop offset="100%" stop-color="#F59E0B"/>
+    </linearGradient>
+    <linearGradient id="redGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FF5C6C"/>
+      <stop offset="55%" stop-color="#EF4444"/>
+      <stop offset="100%" stop-color="#B91C1C"/>
+    </linearGradient>
+  </defs>
+  <!-- Outer white cartoon rim -->
+  <circle cx="64" cy="64" r="56" fill="#FFFFFF"/>
+  <!-- Inner dark sky badge -->
+  <circle cx="64" cy="64" r="46" fill="url(#bgGrad)"/>
+  <!-- Subtle glossy top highlight inside badge -->
+  <ellipse cx="64" cy="36" rx="28" ry="13" fill="#FFFFFF" opacity="0.16"/>
+  <!-- Bold vector "AD" emblem -->
+  <g fill="url(#adGrad)" stroke="#0F172A" stroke-width="3" stroke-linejoin="round" fill-rule="evenodd">
+    <path d="M41 44 H50 L61 84 H51.5 L49.3 75 H41.7 L39.5 84 H30 Z M45.5 53 L41.5 68 H49.5 Z"/>
+    <path d="M66 44 H80 C92 44 97 52 97 64 C97 76 92 84 80 84 H66 Z M75 52 H79.5 C85.5 52 88 56.5 88 64 C88 71.5 85.5 76 79.5 76 H75 Z"/>
+  </g>
+  <!-- Red prohibition slash with white halo for crisp contrast -->
+  <line x1="33" y1="33" x2="95" y2="95" stroke="#FFFFFF" stroke-width="18" stroke-linecap="butt"/>
+  <line x1="31" y1="31" x2="97" y2="97" stroke="url(#redGrad)" stroke-width="12" stroke-linecap="butt"/>
+  <!-- Red prohibition ring -->
+  <circle cx="64" cy="64" r="47" fill="none" stroke="url(#redGrad)" stroke-width="13"/>
+  <!-- Glossy arc highlight on upper-left rim -->
+  <path d="M27 51 A47 47 0 0 1 78 19" fill="none" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round" opacity="0.55"/>
+</svg>
