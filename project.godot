@@ -35,6 +35,7 @@ CrashlyticsManager="*res://autoload/CrashlyticsManager.gd"
 SaveManager="*res://autoload/SaveManager.gd"
 AudioManager="*res://autoload/AudioManager.gd"
 AdManager="*res://autoload/AdManager.gd"
+BillingManager="*res://autoload/BillingManager.gd"
 GameManager="*res://autoload/GameManager.gd"
 PerfOverlay="*res://scripts/debug/PerfOverlay.gd"
 
